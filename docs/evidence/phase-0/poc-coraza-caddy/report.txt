@@ -1,0 +1,109 @@
+== PL1 ==
+  PASS block.test benign-get -> 200
+  PASS block.test benign-search -> 200
+  PASS detect.test benign-get -> 200
+  PASS unknown.test unknown-host -> 421
+  PASS block.test sqli-query -> 403
+  PASS block.test xss-query -> 403
+  PASS block.test lfi-query -> 403
+  PASS block.test rce-query -> 403
+  PASS block.test scanner-ua -> 403
+  PASS block.test sqli-json -> 403
+  PASS block.test xss-form -> 403
+  PASS detect.test sqli-query -> 200
+  PASS detect.test xss-query -> 200
+  PASS detect.test lfi-query -> 200
+  PASS detect.test rce-query -> 200
+  PASS detect.test scanner-ua -> 200
+  PASS detect.test sqli-json -> 200
+  PASS detect.test xss-form -> 200
+  distinct rule IDs matched: 913100,930100,930110,930120,932160,941100,941110,941120,941160,941390,942100,942190,942270,949110
+  violation log lines for detect.test (logged, not blocked): 0
+== PL2 ==
+  PASS block.test benign-get -> 200
+  FAIL block.test benign-search -> got 403 expected 200
+  PASS detect.test benign-get -> 200
+  PASS unknown.test unknown-host -> 421
+  PASS block.test sqli-query -> 403
+  PASS block.test xss-query -> 403
+  PASS block.test lfi-query -> 403
+  PASS block.test rce-query -> 403
+  PASS block.test scanner-ua -> 403
+  PASS block.test sqli-json -> 403
+  PASS block.test xss-form -> 403
+  PASS detect.test sqli-query -> 200
+  PASS detect.test xss-query -> 200
+  PASS detect.test lfi-query -> 200
+  PASS detect.test rce-query -> 200
+  PASS detect.test scanner-ua -> 200
+  PASS detect.test sqli-json -> 200
+  PASS detect.test xss-form -> 200
+  distinct rule IDs matched: 913100,930100,930110,930120,932160,932236,932240,941100,941110,941120,941150,941160,941320,941390,942100,942130,942131,942180,942190,942200,942260,942270,942330,942370,942390,942480,942520,949110
+  violation log lines for detect.test (logged, not blocked): 0
+== PL3 ==
+  PASS block.test benign-get -> 200
+  FAIL block.test benign-search -> got 403 expected 200
+  PASS detect.test benign-get -> 200
+  PASS unknown.test unknown-host -> 421
+  PASS block.test sqli-query -> 403
+  PASS block.test xss-query -> 403
+  PASS block.test lfi-query -> 403
+  PASS block.test rce-query -> 403
+  PASS block.test scanner-ua -> 403
+  PASS block.test sqli-json -> 403
+  PASS block.test xss-form -> 403
+  PASS detect.test sqli-query -> 200
+  PASS detect.test xss-query -> 200
+  PASS detect.test lfi-query -> 200
+  PASS detect.test rce-query -> 200
+  PASS detect.test scanner-ua -> 200
+  PASS detect.test sqli-json -> 200
+  PASS detect.test xss-form -> 200
+  distinct rule IDs matched: 913100,930100,930110,930120,932160,932236,932240,932350,941100,941110,941120,941150,941160,941320,941390,942100,942130,942131,942180,942190,942200,942260,942270,942330,942370,942390,942431,942460,942480,942511,942520,949110
+  violation log lines for detect.test (logged, not blocked): 0
+== PL4 ==
+  PASS block.test benign-get -> 200
+  FAIL block.test benign-search -> got 403 expected 200
+  PASS detect.test benign-get -> 200
+  PASS unknown.test unknown-host -> 421
+  PASS block.test sqli-query -> 403
+  PASS block.test xss-query -> 403
+  PASS block.test lfi-query -> 403
+  PASS block.test rce-query -> 403
+  PASS block.test scanner-ua -> 403
+  PASS block.test sqli-json -> 403
+  PASS block.test xss-form -> 403
+  PASS detect.test sqli-query -> 200
+  PASS detect.test xss-query -> 200
+  PASS detect.test lfi-query -> 200
+  PASS detect.test rce-query -> 200
+  PASS detect.test scanner-ua -> 200
+  PASS detect.test sqli-json -> 200
+  PASS detect.test xss-form -> 200
+  distinct rule IDs matched: 913100,920273,930100,930110,930120,932160,932236,932240,932350,941100,941110,941120,941150,941160,941320,941390,942100,942130,942131,942180,942190,942200,942260,942270,942330,942370,942390,942431,942432,942460,942480,942511,942520,949110
+  violation log lines for detect.test (logged, not blocked): 0
+== PL1 ==
+  PASS block.test benign-get -> 200
+  PASS block.test benign-search -> 200
+  PASS detect.test benign-get -> 200
+  PASS unknown.test unknown-host -> 421
+  PASS block.test sqli-query -> 403
+  PASS block.test xss-query -> 403
+  PASS block.test lfi-query -> 403
+  PASS block.test rce-query -> 403
+  PASS block.test scanner-ua -> 403
+  PASS block.test sqli-json -> 403
+  PASS block.test xss-form -> 403
+  PASS detect.test sqli-query -> 200
+  PASS detect.test xss-query -> 200
+  PASS detect.test lfi-query -> 200
+  PASS detect.test rce-query -> 200
+  PASS detect.test scanner-ua -> 200
+  PASS detect.test sqli-json -> 200
+  PASS detect.test xss-form -> 200
+  distinct rule IDs matched: 913100,930100,930110,930120,932160,941100,941110,941120,941160,941390,942100,942190,942270,949110
+  violation log lines for detect.test (logged, not blocked): 0
+== reload loop: 100 forced reloads in 70s; mem before=49.05MiB / 7.696GiB after=59.44MiB / 7.696GiB ==
+  PASS block.test post-reload sqli -> 403
+
+TOTAL: PASS=88 FAIL=3

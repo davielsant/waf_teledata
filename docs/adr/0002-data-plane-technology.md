@@ -11,6 +11,8 @@
 
 **Proposed decision.** Option 1, subject to the go/no-go criteria in `docs/phase0/07-technology-compatibility.md` §1.
 
+**PoC progress (2026-12-07).** The functional matrix passed on Caddy v2.11.9 / coraza-caddy v2.6.2 / Coraza v3.8.1 / CRS v4.25.0. No blocker was found. Open: go-ftw, h2/h3, a 1,000-reload soak, latency on reference hardware, and the maintenance review. See `poc/coraza-caddy/RESULTS.md`.
+
 **Consequences if accepted.** One binary, custom modules in Go, the same language as the control plane. We take on the risk of connector maintenance (R1) and may need to maintain a fork.
 
 **Consequences if rejected.** Evaluate Option 2 first (Apache-2.0 Coraza engine retained, so the CRS behavior stays the same). Custom modules move to SPOE/Lua.

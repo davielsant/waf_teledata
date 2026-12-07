@@ -2,6 +2,7 @@
 # Phase 0 PoC runner: build, start, run the functional matrix at PL1..PL4, run a reload loop, record results.
 # Lab use only: the container binds to 127.0.0.1.
 set -euo pipefail
+export MSYS_NO_PATHCONV=1   # Git Bash on Windows would rewrite container paths like /caddy
 cd "$(dirname "$0")"
 OUT=out; mkdir -p "$OUT"
 IMG=waf-poc-coraza-caddy
@@ -28,7 +29,7 @@ log() { echo "$*" | tee -a "$REPORT"; }
 check() { # host expected desc curl-args...
   local host=$1 exp=$2 desc=$3; shift 3
   local got
-  got=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $host" "$@" "http://127.0.0.1:$PORT/" || echo 000)
+  got=$(curl -s -o "$OUT/.body" -w '%{http_code}' -H "Host: $host" "$@" "http://127.0.0.1:$PORT/") || got="curl-error:$got"
   if [[ "$got" == "$exp" ]]; then PASS=$((PASS+1)); log "  PASS $host $desc -> $got"
   else FAIL=$((FAIL+1)); log "  FAIL $host $desc -> got $got expected $exp"; fi
 }
@@ -48,7 +49,7 @@ run_pl() {
   local pl=$1
   docker rm -f "$NAME" > /dev/null 2>&1 || true
   docker run -d --name "$NAME" -e PL="$pl" -p "127.0.0.1:$PORT:8080" "$IMG" > /dev/null
-  for _ in $(seq 1 60); do curl -s -o /dev/null "http://127.0.0.1:$PORT/" && break; sleep 1; done
+  for _ in $(seq 1 60); do curl -s -o "$OUT/.body" "http://127.0.0.1:$PORT/" && break; sleep 1; done
   if ! docker ps --filter "name=^$NAME$" --format '{{.Names}}' | grep -q "$NAME"; then
     log "PL$pl: container failed to start"; docker logs "$NAME" 2>&1 | tail -20 | tee -a "$REPORT"; FAIL=$((FAIL+1)); return
   fi
@@ -59,7 +60,13 @@ run_pl() {
   check unknown.test 421 "unknown-host"
   attacks block.test 403
   attacks detect.test 200
-  log "  detection log hits (rule IDs seen in logs): $(docker logs "$NAME" 2>&1 | grep -o 'id "[0-9]*"' | sort -u | wc -l)"
+  docker logs "$NAME" > "$OUT/caddy-PL$pl.log" 2>&1
+  log "  distinct rule IDs matched: $(grep -oE '\[id \\"[0-9]+' "$OUT/caddy-PL$pl.log" | sort -u | tr -dc '0-9\n' | paste -sd, -)"
+  # Coraza's rule-match lines carry no hostname; a transaction with warnings but no "Access denied" came from detect.test.
+  local uid='unique_id \\"[A-Za-z0-9]+'
+  log "  transactions logged but not denied (detection-only): $(comm -23 \
+    <(grep 'Coraza: Warning' "$OUT/caddy-PL$pl.log" | grep -oE "$uid" | sort -u) \
+    <(grep 'Access denied' "$OUT/caddy-PL$pl.log" | grep -oE "$uid" | sort -u) | wc -l)"
 }
 
 for pl in 1 2 3 4; do run_pl "$pl"; done
@@ -67,11 +74,12 @@ for pl in 1 2 3 4; do run_pl "$pl"; done
 # Reload loop at PL1 (forced reload rebuilds WAF instances)
 run_pl 1 > /dev/null
 RSS0=$(docker stats --no-stream --format '{{.MemUsage}}' "$NAME")
+T0=$SECONDS
 for _ in $(seq 1 ${RELOADS:-100}); do
   docker exec "$NAME" /caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile --force > /dev/null 2>&1 || { log "reload FAILED"; FAIL=$((FAIL+1)); break; }
 done
 RSS1=$(docker stats --no-stream --format '{{.MemUsage}}' "$NAME")
-log "== reload loop: ${RELOADS:-100} forced reloads; mem before=$RSS0 after=$RSS1 =="
+log "== reload loop: ${RELOADS:-100} forced reloads in $((SECONDS-T0))s; mem before=$RSS0 after=$RSS1 =="
 check block.test 403 "post-reload sqli" -G --data-urlencode "id=1' OR '1'='1"
 docker rm -f "$NAME" > /dev/null
 
