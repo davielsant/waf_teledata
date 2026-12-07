@@ -1,0 +1,53 @@
+# Phase 0 PoC: two virtual sites with independent WAF modes + a local stand-in origin.
+{
+	auto_https off
+	order coraza_waf first
+	admin localhost:2019
+}
+
+(crs) {
+	load_owasp_crs
+}
+
+# Blocking-mode site
+http://block.test:8080 {
+	coraza_waf {
+		import crs
+		directives `
+			Include @coraza.conf-recommended
+			SecRuleEngine On
+			SecRequestBodyAccess On
+			SecRequestBodyLimitAction Reject
+			SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level={$PL}"
+			Include @crs-setup.conf.example
+			Include @owasp_crs/*.conf
+		`
+	}
+	reverse_proxy 127.0.0.1:9000
+}
+
+# Detection-only site
+http://detect.test:8080 {
+	coraza_waf {
+		import crs
+		directives `
+			Include @coraza.conf-recommended
+			SecRuleEngine DetectionOnly
+			SecRequestBodyAccess On
+			SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level={$PL}"
+			Include @crs-setup.conf.example
+			Include @owasp_crs/*.conf
+		`
+	}
+	reverse_proxy 127.0.0.1:9000
+}
+
+# Unknown Host -> refuse (fail-closed default)
+http://:8080 {
+	respond "unknown host" 421
+}
+
+# Stand-in origin (in production: real origin servers on the origin VLAN)
+http://127.0.0.1:9000 {
+	respond "origin ok" 200
+}

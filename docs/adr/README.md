@@ -1,0 +1,13 @@
+# Architecture Decision Records
+
+Format: Context → Decision → Consequences. Status values: Proposed, Accepted, Superseded.
+
+| ADR | Title | Status |
+|-----|-------|--------|
+| [0001](0001-data-plane-control-plane-separation.md) | Data plane / control plane separation | Accepted |
+| [0002](0002-data-plane-technology.md) | Data-plane technology: Caddy + coraza-caddy | **Proposed — pending PoC** |
+| [0003](0003-signed-config-bundles.md) | Signed, versioned config bundles with automatic rollback | Accepted |
+| [0004](0004-fail-closed-inspection.md) | Fail-closed inspection | Accepted |
+| [0005](0005-event-pipeline-spool.md) | Local spool event pipeline | Accepted |
+| [0006](0006-tenancy-model.md) | Tenancy: shared schema, org_id + RLS | Accepted |
+| [0007](0007-learning-isolation.md) | Learning engine isolation and human approval | Accepted |

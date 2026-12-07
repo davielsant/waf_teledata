@@ -1,0 +1,51 @@
+# CLAUDE.md — WAF AI Enterprise
+
+Permanent working instructions for this repository. The full product specification is in `docs/SPEC.md` (to be added by the project owner). The Phase 0 design is in `docs/phase0/`.
+
+## Current phase
+
+**Phase 0 — Architecture & validation.** Do not start Phase 1 until every item in `docs/phase0/12-phase0-acceptance-criteria.md` is checked with evidence.
+
+## Non-negotiable rules
+
+1. Never claim implementation without working code, or claim that tests passed without running them. Store evidence in `docs/evidence/phase-N/`.
+2. Never invent metrics, benchmarks or capacity figures. Dashboards show only real collected data.
+3. Never silently disable a security control, bypass the WAF, or add a path to origins that skips inspection. Inspection fails closed (ADR-0004).
+4. Never expose internal services (PostgreSQL, Valkey, OpenSearch, Prometheus, the Caddy admin API) publicly. Bind host ports to explicit interface IPs only.
+5. Never introduce a mandatory paid service, API or license. Check every new dependency against `docs/phase0/08-dependency-license-inventory.md` §5 and add it there.
+6. Generated rules never reach production without human approval (ADR-0007).
+7. Never modify production infrastructure or configuration without explicit authorization from the project owner.
+8. The data plane must not make synchronous calls to control-plane services while serving requests (ADR-0001).
+9. Use narrowly scoped CRS exclusions. Never disable whole rule categories to fix false positives.
+10. Never log credentials, cookies, tokens or request bodies by default. Redact at the source.
+
+## Repository layout
+
+```
+dataplane/      Caddy custom build + Go modules (waf_intel, waf_ratelimit, waf_bot, waf_events) + waf-agent
+controlplane/   Go: api, ingestor, intel-worker; shared packages
+web/            React + TypeScript dashboard
+learning/       Python learning engine
+rules/          official/ custom/ generated/ testing/ approved/ production/
+deploy/         docker compose, env templates, nftables samples, install/upgrade/backup scripts
+db/migrations/  golang-migrate SQL migrations
+poc/            Phase 0 proof-of-concepts (not production code)
+tests/          cross-component, attack corpus, load tests (k6)
+docs/           phase0 design, adr/, testing/, operations/, evidence/
+sbom/           generated SBOMs
+```
+
+## Conventions
+
+- Go: `slog` JSON logging, `context` everywhere, errors wrapped with `%w`, no panics on request paths. `go test -race` must pass.
+- Every tenant-owned table has `org_id`, RLS enabled and forced. `org_id` comes from the session only.
+- Every privileged API action writes an audit record.
+- Pin versions (Go modules, npm lockfile, Python lock, container digests).
+- Architecture changes need an ADR in `docs/adr/`.
+- Update `docs/KNOWN_LIMITATIONS.md` when you find a limitation.
+- Git: checkpoint commit and tag `phase-N-complete` at each phase gate.
+
+## Dev environment notes
+
+- Developer workstation: Windows 10 + Docker. Go is not installed locally, so build Go inside Docker (`golang` image).
+- Production target: Linux (Debian/Ubuntu LTS) + Docker Engine + Compose v2.

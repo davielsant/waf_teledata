@@ -1,0 +1,17 @@
+# secrets & env
+.env
+*.env
+!*.env.example
+secrets/
+*.key
+*.pem
+# build
+bin/
+dist/
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+# runtime data
+*.ndjson
+poc/coraza-caddy/out/

@@ -1,0 +1,74 @@
+# 08 — Dependency License Inventory
+
+Status: DRAFT — Phase 0.
+
+> **Verification status:** licenses below reflect the engineering team's knowledge as of mid-2026. They have **not yet been re-verified against upstream** for the exact versions that will be pinned. Phase 0 criterion P0-07 requires each entry to be checked at the upstream source, with the version, license file hash and check date recorded. Versions show "pin in PoC" until then. A machine-generated SBOM (`sbom/`) replaces this table as the source of truth once builds exist.
+
+## 1. Runtime — mandatory
+
+| Name | Version | License | Official source | Commercial restrictions | Ops requirements | Maintenance |
+|------|---------|---------|-----------------|------------------------|------------------|-------------|
+| Caddy | v2.x (pin in PoC) | Apache-2.0 | github.com/caddyserver/caddy | None (keep NOTICE) | Go build via xcaddy | Active |
+| Coraza | v3.x (pin) | Apache-2.0 | github.com/corazawaf/coraza | None | In-process library | Active (OWASP) |
+| coraza-caddy | v2.x (pin) | Apache-2.0 | github.com/corazawaf/coraza-caddy | None | Built into Caddy | **To verify** (risk R1) |
+| OWASP CRS | v4.x (pin) | Apache-2.0 | github.com/coreruleset/coreruleset | None | Rule files, verify release signature | Active |
+| Go toolchain | 1.2x (pin) | BSD-3-Clause | go.dev | None | Build only | Active |
+| PostgreSQL | 17.x | PostgreSQL License | postgresql.org | None | Volume, backups | Active |
+| Valkey | 8.x | BSD-3-Clause | github.com/valkey-io/valkey | None | Volume (AOF optional) | Active (Linux Foundation) |
+| React | 18/19 | MIT | react.dev | None | Build only | Active |
+| TypeScript | 5.x | Apache-2.0 | typescriptlang.org | None | Build only | Active |
+| Vite | 6/7 | MIT | vitejs.dev | None | Build only | Active |
+| Python | 3.12+ | PSF-2.0 | python.org | None | Container | Active |
+| scikit-learn | 1.x | BSD-3-Clause | scikit-learn.org | None | CPU | Active |
+| numpy / pandas | current | BSD-3-Clause | numpy.org / pandas.pydata.org | None | — | Active |
+| golang-migrate | v4 | MIT | github.com/golang-migrate/migrate | None | — | Active |
+| pgx (Go PG driver) | v5 | MIT | github.com/jackc/pgx | None | — | Active |
+| chi (Go router) | v5 | MIT | github.com/go-chi/chi | None | — | Active |
+| Docker Engine (Moby) | current | Apache-2.0 | docker.com / mobyproject.org | None for Engine on Linux. **Docker Desktop has paid tiers for large orgs (dev only).** | Linux host | Active |
+| Docker Compose v2 | current | Apache-2.0 | github.com/docker/compose | None | — | Active |
+
+## 2. Runtime — optional modules
+
+| Name | License | Commercial note |
+|------|---------|-----------------|
+| Prometheus | Apache-2.0 | None |
+| Grafana | **AGPL-3.0** | OK to run unmodified as a separate service. Modifying it and offering it to customers triggers AGPL source obligations. Review before Stage 2. |
+| OpenSearch | Apache-2.0 | None. Resource-heavy. |
+| Wazuh (integration target only) | GPL-2.0 | We only send it data. No linking. |
+| MISP (integration target) | AGPL-3.0 | Separate service, integrated via API. No linking. |
+| llama.cpp / Ollama | MIT | **Model weights carry their own licenses.** Review per model. |
+| WireGuard | GPL-2.0 (kernel) | OS component |
+
+## 3. Data sources (threat intel, geo)
+
+| Source | Terms (to re-verify) | Status |
+|--------|----------------------|--------|
+| abuse.ch URLhaus / ThreatFox / Feodo Tracker | Free. Since 2025 API access requires an Auth-Key (free account). Check the terms on commercial/redistribution use. | Candidate |
+| Spamhaus DROP / EDROP | Free lists with usage terms. **Commercial use and redistribution may require a paid data feed.** Verify before enabling for customers in Stage 2. | Candidate, flagged |
+| FireHOL blocklists (aggregator) | Per-list licenses vary | Evaluate per list |
+| Tor exit list (torproject.org) | Public | Candidate (score, not block) |
+| Search-engine crawler IP ranges (Google, Bing published JSON) | Public | For allowlisting / verification |
+| DB-IP Lite (Country/ASN) | CC BY 4.0 (attribution) | Default GeoIP/ASN |
+| MaxMind GeoLite2 | GeoLite2 EULA, account required | Optional, the org accepts the EULA |
+| MISP communities | Per-community sharing terms (TLP) | Optional |
+
+## 4. Test / dev tools (not shipped)
+
+| Name | License | Note |
+|------|---------|------|
+| OWASP ZAP | Apache-2.0 | |
+| OWASP Juice Shop | MIT | Test target only, never exposed |
+| OWASP WebGoat | GPL-2.0 | Test target only |
+| OWASP crAPI | Apache-2.0 | Test target only |
+| go-ftw | Apache-2.0 | CRS regression runner |
+| k6 | **AGPL-3.0** | Used as a tool, not distributed or modified, so no obligation |
+| Syft / Grype | Apache-2.0 | SBOM / vulnerability scanning |
+| Trivy | Apache-2.0 | Image scanning |
+| govulncheck | BSD-3-Clause | Go vulnerability scanning |
+
+## 5. Policy
+
+- Allowed without review: Apache-2.0, MIT, BSD-2/3, ISC, PostgreSQL, PSF, MPL-2.0 (file-level copyleft, unmodified).
+- Review required: LGPL, GPL, AGPL, SSPL, BUSL, Elastic License, "source-available", and any data license with "non-commercial".
+- Forbidden as a mandatory dependency: SSPL, BUSL, Elastic License, anything that requires a paid subscription to function.
+- `sbom/` holds the CycloneDX SBOM generated by Syft per image. CI fails on a new dependency with a license outside the allow-list.
