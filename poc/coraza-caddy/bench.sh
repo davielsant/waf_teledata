@@ -11,6 +11,7 @@ NAME=waf-poc-bench
 K6_IMAGE=${K6_IMAGE:-grafana/k6:latest}
 VUS=${VUS:-20}; DURATION=${DURATION:-30s}
 CSV="$OUT/bench.csv"
+PY=$(command -v python3 || command -v python)
 echo "pl,host,rps,avg_ms,p50_ms,p95_ms,p99_ms,max_ms,ok_rate" > "$CSV"
 docker run --rm "$K6_IMAGE" version | tee "$OUT/bench-k6-version.txt"
 
@@ -22,7 +23,7 @@ for pl in 1 4; do
     docker run --rm --network "container:$NAME" -v "$PWD/k6:/scripts:ro" -v "$PWD/$OUT:/out" \
       -e HOST="$host" -e VUS="$VUS" -e DURATION="$DURATION" "$K6_IMAGE" run -q \
       --summary-export "/out/bench-PL$pl-$host.json" /scripts/baseline.js > /dev/null
-    python -c "
+    "$PY" -c "
 import json,sys
 m=json.load(open('$OUT/bench-PL$pl-$host.json'))['metrics']
 d=m['http_req_duration']; r=m['http_reqs']; c=m['checks']

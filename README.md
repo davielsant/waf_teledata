@@ -114,7 +114,7 @@ El motor de reglas es **OWASP CRS 4.25.2**. Se ejecutó la batería oficial de r
 |---------|-------------------|-----------------------------------------------------------------------|------------------------------|
 | Madurez | PoC, sin producto | Maduros, años en producción | Maduros, con soporte |
 | Detección de firmas | CRS 4.25.2, mismo conjunto de reglas, validado con go-ftw | CRS | Reglas propias y gestionadas |
-| Rendimiento | **Por debajo de lo esperado** en un equipo de desarrollo: +3,6 ms por GET y **+25 ms por un JSON de 1 KB** (riesgo R17) | No comparado | No comparado |
+| Rendimiento | **Por debajo de lo esperado** en un equipo de desarrollo: +3,6 ms por GET, **+25 ms por un JSON de 0,5 KB y +240 a +450 ms por un JSON de 12–16 KB** (riesgo R17) | No comparado | No comparado |
 | Mitigación de DDoS volumétrico | No (solo en las instalaciones) | No | Sí, en las redes globales de los proveedores |
 | Panel, inteligencia de amenazas y aprendizaje | Diseñados, no implementados | Varían según el producto | Sí |
 | Coste de licencia | Ninguno obligatorio | Ninguno | Suscripción |
@@ -142,6 +142,8 @@ bash poc/coraza-caddy/ftw/run.sh
 # Medición de latencia con k6 (sin WAF, detección y bloqueo)
 bash poc/coraza-caddy/bench.sh
 ```
+
+Para la medición válida en un servidor de referencia (Ubuntu Server 24.04 LTS sin escritorio, con el generador de carga en otra máquina) sigue la guía [docs/operations/reference-benchmark-host.md](docs/operations/reference-benchmark-host.md) y usa `poc/coraza-caddy/bench-remote.sh`.
 
 Todo escucha solo en `127.0.0.1` o en redes Docker internas. Los resultados se guardan en `poc/coraza-caddy/out/`.
 
@@ -173,6 +175,7 @@ Todo escucha solo en `127.0.0.1` o en redes Docker internas. Los resultados se g
 | [09 Recursos del servidor](docs/phase0/09-resource-requirements.md) | Dimensionamiento inicial (por validar) |
 | [10 Docker Compose](docs/phase0/10-docker-compose-design.md) | Diseño del despliegue |
 | [11 Hoja de ruta](docs/phase0/11-roadmap.md) | Fases 0–9 |
+| [Servidor de referencia](docs/operations/reference-benchmark-host.md) | Montaje del Ubuntu Server de pruebas y ejecución de la medición |
 | [13 Riesgos](docs/phase0/13-risks-and-mitigations.md) | Registro de riesgos |
 | [ADR](docs/adr/README.md) | Decisiones de arquitectura |
 | [Metodología de pruebas](docs/testing/methodology.md) | Entornos, capas y criterios |

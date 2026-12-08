@@ -1,0 +1,2 @@
+host: Docker Desktop kernel=6.18.58.1-microsoft-standard-WSL2 cpus=4 mem=8263344128
+k6 k6 v2.4.0 (commit/dd9395906d, go1.27.3, linux/amd64); image sha256:0398fa52978d85639127eef048947b48611827018b7fd9851e1426c595044c21; load generator and WAF on the same machine (bench-remote.sh self-test mode, WAF_ADDR=127.0.0.1)

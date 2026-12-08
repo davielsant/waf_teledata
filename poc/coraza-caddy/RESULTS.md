@@ -64,7 +64,7 @@ Note: this soak ran on the run-2 image before XML attribute inspection was enabl
 | Request | No WAF median / p95 | WAF (blocking) median / p95 | Added median |
 |---------|---------------------|-----------------------------|--------------|
 | GET with 3 query params | 1.02 / 7.02 ms | 4.67 / 12.66 ms | **+3.6 ms** |
-| POST JSON ~1 KB (≈ 40 fields) | 0.87 / 2.12 ms | 25.66 / 51.97 ms | **+24.8 ms** |
+| POST JSON ~0.5 KB (514 bytes, 34 fields) | 0.87 / 2.12 ms | 25.66 / 51.97 ms | **+24.8 ms** |
 | POST JSON, `SecRxPreFilter On` (rejected) | — | 11.83 / 24.08 ms | +11 ms |
 
 ### 4.2 Saturation (20 VU, 30 s, 50% GET / 50% JSON POST)
@@ -78,11 +78,26 @@ Note: this soak ran on the run-2 image before XML attribute inspection was enabl
 | 4 | detection | 101 | 180 ms | 422 ms | 552 ms | 100% |
 | 4 | blocking | 43 | 324 ms | 1,300 ms | 1,702 ms | **50%** (the benign JSON POST is blocked at PL4) |
 
+### 4.3 Body shape sweep (1 VU, PL1, 10 s per row, 2026-12-08)
+
+Run with `bench-remote.sh` in self-test mode (WAF and k6 on the same dev machine). Raw data: `docs/evidence/phase-0/poc-coraza-caddy/bench-bodies-vus1.csv` (and `-vus5.csv` for 5 VU).
+
+| JSON body | No WAF median / p95 | Detection median / p95 | Blocking median / p95 |
+|-----------|---------------------|------------------------|-----------------------|
+| 514 bytes, 34 fields | 1.13 / 3.77 ms | 22.0 / 67.6 ms | 15.5 / 33.4 ms |
+| 12.6 KB, 904 fields | 1.05 / 2.85 ms | 559 / 1,327 ms | 451 / 661 ms |
+| 16.5 KB, 34 fields (one long text value) | 1.12 / 4.48 ms | 232 / 582 ms | 243 / 427 ms |
+
+- Cost grows with **both** field count and value length. A single 16 KB text field costs ~240 ms of CPU per request on this machine; ~900 fields cost ~450 ms.
+- At 5 VU the 12.6 KB body drops to 3–4 req/s and the WAF uses ~4 cores. One client sending such bodies can saturate this machine.
+- More than 1,000 JSON fields exceeds `SecArgumentsLimit 1000`; rules 200004/200005 reject the request with 400 (fail-closed, as intended).
+- **Which rules dominate this cost is unknown.** CPU profiling of Coraza on these bodies is required before drawing conclusions about the engine (R17).
+
 ### Interpretation
 
-- **Inspection is CPU-bound, and the cost scales with the number of arguments.** Each JSON field becomes an ARGS entry that every CRS rule evaluates. A 1 KB JSON body costs ~7× more than a small GET.
+- **Inspection is CPU-bound, and the cost scales with the number of arguments.** Each JSON field becomes an ARGS entry that every CRS rule evaluates. A 0.5 KB JSON body costs ~7× more than a small GET.
 - On this machine, CRS PL1 with this traffic mix saturates at **~190 req/s on 4 vCPU** (shared with the load generator). Doc 09 assumed a Stage 1 peak of ≤ 500 req/s. **That assumption is at risk for JSON-heavy sites** and must be re-measured on reference Linux hardware before sizing is final (risk R17).
-- ADR-0002 criterion 6 (p95 overhead < 10 ms at PL1 for requests ≤ 16 KB): **met for small GETs, not met for ~1 KB JSON POSTs on this machine.**
+- ADR-0002 criterion 6 (p95 overhead < 10 ms at PL1 for requests ≤ 16 KB): **met for small GETs, not met even for ~0.5 KB JSON POSTs on this machine, and missed by more than an order of magnitude at 12–16 KB (§4.3).**
 - PL4 blocks the benign JSON POST: strict PLs require per-site tuning.
 
 ## 5. Status against the ADR-0002 go/no-go criteria

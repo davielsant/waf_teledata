@@ -12,7 +12,8 @@ Phase 0 validation for ADR-0002. **This is not production code.** Results are in
 | `test.sh` | Functional matrix at PL1–PL4, TLS protocol parity at PL1, reload soak with memory sampling (`RELOADS`, default 1000) |
 | `h3client/` | Small Go client for HTTP/1.1, HTTP/2 and HTTP/3 that asserts the negotiated protocol |
 | `ftw/` | CRS go-ftw regression harness against our image (adapted from coraza-caddy v2.6.2, Apache-2.0). `FTW_CADDYFILE=Caddyfile.prefilter` runs the experimental pre-filter variant. |
-| `bench.sh`, `k6/` | k6 latency baseline: no WAF / detection / blocking at PL1 and PL4. `MODE=get|post|mixed`, `VUS`, `DURATION`. |
+| `bench.sh`, `k6/` | k6 latency baseline: no WAF / detection / blocking at PL1 and PL4. `MODE=get|post|mixed`, `VUS`, `DURATION`, `ITEMS`/`PAD` (JSON body shape). k6 shares the WAF's CPUs: relative numbers only. |
+| `bench-remote.sh` | Reference-hardware benchmark, run from a separate load generator over SSH. Guide: `docs/operations/reference-benchmark-host.md` |
 
 ## Run
 
