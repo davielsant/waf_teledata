@@ -9,7 +9,7 @@ IMG=waf-poc-coraza-caddy
 NAME=waf-poc
 PORT=${PORT:-18080}
 RELOADS=${RELOADS:-1000}
-CURL_IMAGE=${CURL_IMAGE:-curlimages/curl:8.17.0}   # must report HTTP2 + HTTP3 in `curl -V`
+H3CLIENT=waf-poc-h3client
 
 latest() { curl -fsSL "https://api.github.com/repos/$1/releases/latest" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1; }
 CADDY_VERSION=${CADDY_VERSION:-$(latest caddyserver/caddy)}
@@ -21,6 +21,7 @@ docker build -q -t "$IMG" \
   --build-arg CADDY_VERSION="$CADDY_VERSION" \
   --build-arg CORAZA_CADDY_VERSION="$CORAZA_CADDY_VERSION" \
   --build-arg XCADDY_VERSION="$XCADDY_VERSION" . > /dev/null
+docker build -q -t "$H3CLIENT" h3client > /dev/null
 docker create --name "$NAME-v" "$IMG" > /dev/null && docker cp "$NAME-v:/versions.txt" "$OUT/versions.txt" > /dev/null && docker rm "$NAME-v" > /dev/null
 
 PASS=0; FAIL=0
@@ -39,14 +40,24 @@ check() { # host expected desc curl-args...
   result "$host $desc" "$got" "$exp"
 }
 
-# TLS from a curl container sharing the WAF's network namespace; also asserts the negotiated protocol
-check_tls() { # proto(1.1|2|3) host expected desc curl-args...
+# TLS via h3client (h3client/) in the WAF's network namespace; also asserts the negotiated protocol
+check_tls() { # proto(1.1|2|3) host expected desc h3client-args...
   local proto=$1 host=$2 exp=$3 desc=$4; shift 4
-  local flag got
-  case $proto in 1.1) flag=--http1.1 ;; 2) flag=--http2 ;; 3) flag=--http3-only ;; esac
-  got=$(docker run --rm --network "container:$NAME" "$CURL_IMAGE" -sk -o /dev/null -w '%{http_code}/h%{http_version}' \
-        "$flag" --resolve "$host:8443:127.0.0.1" "$@" "https://$host:8443/") || got="curl-error:$got"
+  local got
+  got=$(docker run --rm --network "container:$NAME" "$H3CLIENT" -proto "$proto" -host "$host" "$@") || true
   result "$host tls-h$proto $desc" "$got" "$exp/h$proto"
+}
+
+attacks_tls() { # proto host expected
+  local p=$1 h=$2 e=$3
+  check_tls "$p" "$h" "$e" "sqli-query" -q "id=1' OR '1'='1"
+  check_tls "$p" "$h" "$e" "xss-query"  -q "q=<script>alert(1)</script>"
+  check_tls "$p" "$h" "$e" "lfi-query"  -q "file=../../../../etc/passwd"
+  check_tls "$p" "$h" "$e" "rce-query"  -q "cmd=;cat /etc/passwd"
+  check_tls "$p" "$h" "$e" "scanner-ua" -ua "Nikto/2.1.6"
+  check_tls "$p" "$h" "$e" "sqli-json"  -json "{\"user\":\"admin' UNION SELECT password FROM users--\"}"
+  check_tls "$p" "$h" "$e" "xss-form"   -form "comment=<img src=x onerror=alert(1)>"
+  check_tls "$p" "$h" "$e" "rce-xml-attr" -xml '<?xml version="1.0"?><root><a probe="; cat /etc/passwd"></a></root>'
 }
 
 attack_args() { # emits one attack per line: name<TAB>curl args (eval'd)
@@ -58,14 +69,15 @@ rce-query	-G --data-urlencode "cmd=;cat /etc/passwd"
 scanner-ua	-A "Nikto/2.1.6"
 sqli-json	-X POST -H "Content-Type: application/json" --data '{"user":"admin\u0027 UNION SELECT password FROM users--"}'
 xss-form	-X POST --data-urlencode "comment=<img src=x onerror=alert(1)>"
+rce-xml-attr	-X POST -H "Content-Type: application/xml" --data '<?xml version="1.0"?><root><a probe="; cat /etc/passwd"></a></root>'
 EOF
 }
 
-attacks() { # checker-prefix-args... ; last two args: host expected
-  local -a pre=("${@:1:$#-2}"); local h=${*: -2:1} e=${*: -1}
+attacks() { # host expected
+  local h=$1 e=$2
   while IFS=$'\t' read -r name args; do
     eval "set -- $args"
-    if [[ ${pre[0]} == check_tls ]]; then check_tls "${pre[1]}" "$h" "$e" "$name" "$@"; else check "$h" "$e" "$name" "$@"; fi
+    check "$h" "$e" "$name" "$@"
   done < <(attack_args)
 }
 
@@ -84,14 +96,14 @@ run_pl() {
   check block.test  200 "benign-search" -G --data-urlencode "q=red shoes size 42"
   check detect.test 200 "benign-get"
   check unknown.test 421 "unknown-host"
-  attacks check block.test 403
-  attacks check detect.test 200
+  attacks block.test 403
+  attacks detect.test 200
   if [[ $pl == 1 ]]; then
     log "  -- TLS protocol parity (PL1) --"
     for p in 1.1 2 3; do
       check_tls "$p" block.test 200 "benign-get"
-      attacks check_tls "$p" block.test 403
-      check_tls "$p" detect.test 200 "sqli-detect-only" -G --data-urlencode "id=1' OR '1'='1"
+      attacks_tls "$p" block.test 403
+      check_tls "$p" detect.test 200 "sqli-detect-only" -q "id=1' OR '1'='1"
     done
   fi
   docker logs "$NAME" > "$OUT/caddy-PL$pl.log" 2>&1

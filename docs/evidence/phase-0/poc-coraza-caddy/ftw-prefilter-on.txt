@@ -1,0 +1,39 @@
+ Volume ftw_logs Creating 
+ Network ftw_default Creating 
+ Volume ftw_logs Created 
+ Network ftw_default Created 
+ Container ftw-backend-1 Creating 
+ Container ftw-chown-1 Creating 
+ Container ftw-backend-1 Created 
+ Container ftw-chown-1 Created 
+ Container ftw-caddy-1 Creating 
+ Container ftw-caddy-1 Created 
+ Container ftw-coraza-logs-1 Creating 
+ Container ftw-coraza-logs-1 Created 
+ Container ftw-backend-1 Starting 
+ Container ftw-chown-1 Starting 
+ Container ftw-backend-1 Started 
+ Container ftw-chown-1 Started 
+ Container ftw-chown-1 Exited 
+ Container ftw-caddy-1 Starting 
+ Container ftw-caddy-1 Started 
+ Container ftw-coraza-logs-1 Starting 
+ Container ftw-coraza-logs-1 Started 
+ Container ftw-ftw-run-82b8870b280b Creating 
+ Container ftw-ftw-run-82b8870b280b Created 
+[1/1] Testing application reachability
+[Ok] Got status code 200, expected 200. Ready to start.
+🛠️ Starting tests!
+🚀 Running go-ftw!
+💥 932311-7 failed in 38.222701ms (RTT 79.230201ms)
+💥 942220-2 failed in 31.580601ms (RTT 64.1911ms)
+💥 942220-4 failed in 27.585801ms (RTT 68.433901ms)
+💥 999999-14 failed in 58.285769ms (RTT 64.934191ms)
+💥 999999-16 failed in 34.671381ms (RTT 64.461692ms)
+💥 999999-27 failed in 36.86868ms (RTT 63.814893ms)
+💥 999999-30 failed in 73.72156ms (RTT 61.897494ms)
+➕ run 4987 total tests in 2m55.931878534s
+⏭ skipped 0 tests
+☝ ignored 45 tests
+👎 7 test(s) failed to run: ["932311-7" "942220-2" "942220-4" "999999-14" "999999-16" "999999-27" "999999-30"]
+Error: failed 7 tests

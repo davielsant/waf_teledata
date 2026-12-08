@@ -18,7 +18,9 @@ const body = JSON.stringify({
 });
 
 export default function () {
-  const res = (__ITER % 2 === 0)
+  const mode = __ENV.MODE || 'mixed'; // mixed | get | post
+  const doGet = mode === 'get' || (mode === 'mixed' && __ITER % 2 === 0);
+  const res = doGet
     ? http.get(`${base}/products?page=2&sort=price&category=shoes`, { headers: { Host: host } })
     : http.post(`${base}/api/orders`, body, { headers: { Host: host, 'Content-Type': 'application/json' } });
   check(res, { 'status 200': (r) => r.status === 200 });

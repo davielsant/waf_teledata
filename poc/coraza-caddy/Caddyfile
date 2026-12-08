@@ -17,6 +17,8 @@ http://block.test:8080, https://block.test:8443 {
 			SecResponseBodyAccess Off
 			SecAuditEngine Off
 			SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level={$PL}"
+			# Close GHSA-6jp8-c2w2-x7wr: CRS 4.25 LTS keeps XML attribute inspection opt-in.
+			SecAction "id:900510,phase:1,pass,t:none,nolog,setvar:tx.crs_xml_attr_inspect=1"
 			Include /etc/caddy/crs/crs-setup.conf.example
 			Include /etc/caddy/crs/rules/*.conf
 		`
@@ -33,6 +35,8 @@ http://detect.test:8080, https://detect.test:8443 {
 			SecResponseBodyAccess Off
 			SecAuditEngine Off
 			SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level={$PL}"
+			# Close GHSA-6jp8-c2w2-x7wr: CRS 4.25 LTS keeps XML attribute inspection opt-in.
+			SecAction "id:900510,phase:1,pass,t:none,nolog,setvar:tx.crs_xml_attr_inspect=1"
 			Include /etc/caddy/crs/crs-setup.conf.example
 			Include /etc/caddy/crs/rules/*.conf
 		`

@@ -176,3 +176,4 @@ build	GOARCH=amd64
 build	GOOS=linux
 build	GOAMD64=v1
 
+crs v4.25.2 sha256:a2d4b2a5bb4f397f7e40d4e22d0346350706a5f17c1cfefc09e8b9740e00d87e

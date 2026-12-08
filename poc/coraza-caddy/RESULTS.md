@@ -1,54 +1,106 @@
 # PoC Results — Caddy + coraza-caddy + OWASP CRS
 
-**Run date:** 2026-12-07 · **Runner:** `test.sh` · **Raw evidence:** [`docs/evidence/phase-0/poc-coraza-caddy/`](../../docs/evidence/phase-0/poc-coraza-caddy/)
+**Runs:** 2026-12-07 (run 1, embedded CRS 4.25.0) and 2026-12-08 (run 2, CRS 4.25.2 LTS from disk, the current configuration). **Raw evidence:** [`docs/evidence/phase-0/poc-coraza-caddy/`](../../docs/evidence/phase-0/poc-coraza-caddy/)
 
 ## Environment
 
 | Item | Value |
 |------|-------|
-| Host | Windows 10 dev workstation, Docker Desktop 29.10.1, WSL2 kernel 6.18.58.1, 4 vCPU / 7.7 GiB for the Docker VM |
-| Image | `waf-poc-coraza-caddy` `sha256:150d9cf3…8da8` (distroless static, non-root) |
+| Host | Windows 10 dev workstation, Docker Desktop 29.10.1, WSL2 kernel 6.18.58.1, **4 vCPU / 7.7 GiB** for the Docker VM |
 | Go | 1.27.4 |
 | Caddy | v2.11.9 |
 | coraza-caddy | v2.6.2 |
 | Coraza | v3.8.1 |
-| CRS | v4.25.0 (embedded via `coraza-coreruleset` v4.25.0) |
-| libinjection-go | v0.3.3 |
-| xcaddy | v0.4.7 |
+| CRS | **v4.25.2 LTS**, loaded from the upstream minimal release on disk (sha256 `a2d4b2a5…0d87e`, matches the GitHub asset digest). `load_owasp_crs` (embedded 4.25.0) is **not** used: see the maintenance review. |
+| Test client (h1/h2/h3) | `h3client/` (Go, quic-go v0.66.0, MIT) |
+| CRS regression | go-ftw 2.5.0 + albedo 0.3.0 backend, harness adapted from coraza-caddy v2.6.2 `ftw/` |
+| Load generator | k6 v2.4.0 |
 
-Versions were the latest GitHub releases on the run date, and are recorded from `caddy build-info` in `versions.txt`.
+> This is a dev workstation, **not** reference hardware. Latency numbers below are for diagnosis and relative comparison only. They are not capacity figures.
 
-> This is a dev workstation, **not** reference hardware. No latency or throughput figures are drawn from this run.
-
-## Results — 88 PASS / 3 FAIL
+## 1. Functional matrix (run 2): 108 PASS / 3 FAIL
 
 | Check | Result |
 |-------|--------|
-| Reproducible build from resolved versions | ✅ Built cleanly, no module conflicts |
-| Full CRS loads at PL1, PL2, PL3, PL4 | ✅ No load errors at any level |
-| Independent per-site modes (`block.test` On, `detect.test` DetectionOnly) in one process | ✅ |
-| Attack samples blocked (403) on the blocking site: SQLi query, SQLi in a JSON body, XSS query, XSS form body, LFI/traversal, command injection, scanner UA | ✅ 7/7 at every PL |
-| The same attacks pass (200) **and are logged** on the detection site | ✅ 7/7 at every PL. At PL1, 14 transactions had rule warnings and 7 were denied, so the 7 detection-site transactions were logged but not blocked. |
-| Benign `GET /` → 200 on both sites | ✅ all PL |
-| Unknown Host → 421 (no default proxying) | ✅ all PL |
-| 100 forced config reloads (rebuilds both WAF instances + full CRS) | ✅ 0 failures, 70 s total (~0.7 s/reload). Memory 49.1 → 59.4 MiB. Blocking still effective afterward. |
-| **Benign search `q=red shoes size 42` on the blocking site** | ❌ **403 at PL2, PL3, PL4** (200 at PL1) |
+| The full CRS 4.25.2 loads at PL1, PL2, PL3, PL4 | ✅ |
+| Independent per-site modes (`block.test` On, `detect.test` DetectionOnly) | ✅ |
+| 8 attacks blocked on the blocking site at every PL: SQLi query/JSON, XSS query/form, LFI, command injection, scanner UA, **command injection in an XML attribute** | ✅ 8/8 × 4 PL |
+| The same attacks pass and are logged on the detection site | ✅ (transactions with warnings but no deny are counted per run) |
+| Benign GET → 200. Unknown Host → 421. | ✅ all PL |
+| **TLS protocol parity at PL1:** all 8 attacks get 403 and the benign request gets 200 over **HTTP/1.1, HTTP/2 and HTTP/3** (negotiated protocol asserted) | ✅ 30/30 |
+| Benign search `q=red shoes size 42` | ❌ 403 at PL2–PL4 (rule 932236, plus 920273 at PL4). 200 at PL1. |
 
-## Findings
+## 2. Reload soak: 1,000 forced reloads (both sites, full CRS)
 
-1. **False positive at PL ≥ 2: rule 932236** (Unix command injection, "command without evasion") fires on ordinary words in a search string. At PL4, 920273 (strict character set) adds to the score as well. This is the expected CRS trade-off at higher paranoia levels, and it confirms the rollout policy: start sites at **PL1 in detection mode**, raise the PL only with tuned, narrowly scoped exclusions (risk R2).
-2. **Coraza's per-rule log lines carry no hostname** (`[hostname ""]`). Only the connector's summary line "WAF rule violation detected" names the host, and it appears only on blocked requests. Site attribution for detection-mode events must therefore come from our own `waf_events` module (already in the design, ADR-0005). The Coraza log text is not suitable as the event source.
-3. **Memory grew by +10 MiB over 100 reloads.** One sample cannot distinguish a leak from heap growth that Go's garbage collector simply hasn't returned yet. A longer soak (1,000+ reloads, multiple samples, `GODEBUG=gctrace`) is needed before criterion 5 is fully met.
-4. **Windows dev note:** Git Bash path conversion breaks container paths. The script sets `MSYS_NO_PATHCONV=1`.
+0 failures. Blocking stays effective afterward. Memory (container RSS):
 
-## Still open for ADR-0002 (go/no-go)
+| Reloads | 0 | 100 | 200 | 300 | 400 | 500 | 700 | 900 | 1000 | idle +60 s |
+|---------|---|-----|-----|-----|-----|-----|-----|-----|------|------------|
+| MiB | 52.5 | 59.8 | 60.5 | 62.5 | 64.4 | 64.4 | 64.8 | 64.9 | 64.9 | 64.8 |
 
-| Item | Criterion | Status |
-|------|-----------|--------|
-| `go-ftw` CRS regression run vs the published Coraza baseline | 07 §1 #3 | ☐ Not run |
-| HTTP/2 and HTTP/3 parity (TLS listener needed) | 07 §1 #4 | ☐ Not run (PoC is HTTP/1.1 only) |
-| 1,000-reload soak with a memory trend | 07 §1 #5 | ◐ 100 reloads done |
-| k6 latency baseline on reference Linux hardware: off / detection / blocking | 07 §1 #6, P0-09 | ☐ Not run |
-| Connector maintenance review (release/commit cadence, issues, CVEs) | 07 §1 #7, P0-08 | ☐ Not done |
+Memory rises for the first ~400 reloads and then plateaus (+0.5 MiB over the last 600). **No unbounded growth.** About 1.1 s per reload on this machine.
+Note: this soak ran on the run-2 image before XML attribute inspection was enabled (a one-line config difference).
 
-**Interim assessment:** no blocker found. The functional behavior required for per-site detection/blocking with the full CRS works on current releases. ADR-0002 stays **Proposed** until the open items close.
+## 3. CRS regression (go-ftw, CRS 4.25.2 test corpus)
+
+| Configuration | Tests | Failed | Ignored |
+|---------------|-------|--------|---------|
+| CRS project's test settings (PL4, response body inspection On, `tx.crs_xml_attr_inspect=1`) | 4,987 | **0** | 45 |
+| Same + experimental `SecRxPreFilter On` | 4,987 | **7** (932311-7, 942220-2, 942220-4, 999999-14/16/27/30) | 45 |
+
+- 45 ignored: 34 are listed with reasons in `ftw/ftw.yml` (inherited from coraza-caddy upstream: Go `net/http` behavior, upstream CRS issues, Caddy dropping `_` and `.` header names). The other 11 were excluded by go-ftw itself and are not individually identified yet.
+- **`SecRxPreFilter` loses detections, so it stays Off.**
+
+### What the first go-ftw runs revealed
+
+1. **XML attribute payloads are not inspected by default in CRS 4.25 LTS.** The fix for GHSA-6jp8-c2w2-x7wr is opt-in (`tx.crs_xml_attr_inspect=1`). Without it, `<a probe="; cat /etc/passwd">` passed (200) while the same payload in element text was blocked. Coraza itself handles `XML://@*` correctly (verified with isolated rules). **Our policy enables it** (id 900510). This needs FP review per site, like any CRS change.
+2. 76 response-body tests (950–956) need `SecResponseBodyAccess On`. Production keeps it Off by default (design decision, opt-in per site), so those rules are inactive unless a site enables it.
+3. CRS 4.25.2's `crs-setup.conf.example` already defines `SecDefaultAction` for phases 3–5. Coraza rejects duplicates at load, which validation catches.
+
+## 4. Latency (k6, benign traffic, k6 and Caddy share the same 4 vCPU)
+
+### 4.1 Single client (1 VU), PL1, run 2 image
+
+| Request | No WAF median / p95 | WAF (blocking) median / p95 | Added median |
+|---------|---------------------|-----------------------------|--------------|
+| GET with 3 query params | 1.02 / 7.02 ms | 4.67 / 12.66 ms | **+3.6 ms** |
+| POST JSON ~1 KB (≈ 40 fields) | 0.87 / 2.12 ms | 25.66 / 51.97 ms | **+24.8 ms** |
+| POST JSON, `SecRxPreFilter On` (rejected) | — | 11.83 / 24.08 ms | +11 ms |
+
+### 4.2 Saturation (20 VU, 30 s, 50% GET / 50% JSON POST)
+
+| PL | Site | req/s | median | p95 | p99 | 200 OK |
+|----|------|-------|--------|-----|-----|--------|
+| 1 | no WAF | 4,496 | 3.0 ms | 11.4 ms | 19.2 ms | 100% |
+| 1 | detection | 199 | 88.5 ms | 209 ms | 295 ms | 100% |
+| 1 | blocking | 187 | 93.3 ms | 226 ms | 332 ms | 100% |
+| 4 | no WAF | 4,715 | 3.0 ms | 10.4 ms | 17.6 ms | 100% |
+| 4 | detection | 101 | 180 ms | 422 ms | 552 ms | 100% |
+| 4 | blocking | 43 | 324 ms | 1,300 ms | 1,702 ms | **50%** (the benign JSON POST is blocked at PL4) |
+
+### Interpretation
+
+- **Inspection is CPU-bound, and the cost scales with the number of arguments.** Each JSON field becomes an ARGS entry that every CRS rule evaluates. A 1 KB JSON body costs ~7× more than a small GET.
+- On this machine, CRS PL1 with this traffic mix saturates at **~190 req/s on 4 vCPU** (shared with the load generator). Doc 09 assumed a Stage 1 peak of ≤ 500 req/s. **That assumption is at risk for JSON-heavy sites** and must be re-measured on reference Linux hardware before sizing is final (risk R17).
+- ADR-0002 criterion 6 (p95 overhead < 10 ms at PL1 for requests ≤ 16 KB): **met for small GETs, not met for ~1 KB JSON POSTs on this machine.**
+- PL4 blocks the benign JSON POST: strict PLs require per-site tuning.
+
+## 5. Status against the ADR-0002 go/no-go criteria
+
+| # | Criterion | Status |
+|---|-----------|--------|
+| 1 | Reproducible build from pinned versions | ✅ |
+| 2 | Full CRS loads at PL1–PL4 | ✅ |
+| 3 | go-ftw within the published baseline | ✅ 0 failures (45 ignored, 34 with documented reasons) |
+| 4 | Attack corpus blocked on h1/h2/h3 | ✅ |
+| 5 | Reload stability, no unbounded memory | ✅ 1,000 reloads, plateau at ~65 MiB |
+| 6 | p95 overhead < 10 ms at PL1 (≤ 16 KB) on reference hardware | ⚠️ **Not met for JSON bodies on the dev machine.** Needs reference hardware. |
+| 7 | Maintenance and CVE status | ✅ (`docs/evidence/phase-0/connector-maintenance-review.md`) |
+
+## Reproduce
+
+```bash
+CADDY_VERSION=v2.11.9 CORAZA_CADDY_VERSION=v2.6.2 XCADDY_VERSION=v0.4.7 bash poc/coraza-caddy/test.sh
+bash poc/coraza-caddy/ftw/run.sh
+bash poc/coraza-caddy/bench.sh
+```

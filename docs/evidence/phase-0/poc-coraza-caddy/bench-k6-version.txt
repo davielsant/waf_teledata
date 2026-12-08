@@ -1,0 +1,2 @@
+k6 v2.4.0 (commit/dd9395906d, go1.27.3, linux/amd64)
+host: Docker Desktop kernel=6.18.58.1-microsoft-standard-WSL2 cpus=4 mem=8263352320

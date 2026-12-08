@@ -11,7 +11,9 @@
 
 **Proposed decision.** Option 1, subject to the go/no-go criteria in `docs/phase0/07-technology-compatibility.md` §1.
 
-**PoC progress (2026-12-07).** The functional matrix passed on Caddy v2.11.9 / coraza-caddy v2.6.2 / Coraza v3.8.1 / CRS v4.25.0. No blocker was found. Open: go-ftw, h2/h3, a 1,000-reload soak, latency on reference hardware, and the maintenance review. See `poc/coraza-caddy/RESULTS.md`.
+**PoC progress (2026-12-08).** Caddy v2.11.9 / coraza-caddy v2.6.2 / Coraza v3.8.1 / CRS v4.25.2 LTS (from disk). Criteria 1–5 and 7 are met: functional matrix, go-ftw 0/4,987 failures, h1/h2/h3 parity, 1,000-reload soak, maintenance review. **Criterion 6 (latency) is not met for JSON bodies on the dev machine** (+25 ms median per 1 KB JSON POST at PL1, ~190 req/s saturation on 4 shared vCPU). The decision waits for a reference-hardware benchmark. The fallbacks that also use Coraza (HAProxy + coraza-spoa) would share the same engine cost. Only NGINX + ModSecurity v3 would change it, and it would need the same benchmark. See `poc/coraza-caddy/RESULTS.md`.
+
+**Configuration constraints learned from the PoC (apply whatever the decision):** load CRS from the pinned upstream release, never `load_owasp_crs`. Set `tx.crs_xml_attr_inspect=1`. Keep `SecRxPreFilter Off` (it loses detections). Response body inspection stays opt-in per site.
 
 **Consequences if accepted.** One binary, custom modules in Go, the same language as the control plane. We take on the risk of connector maintenance (R1) and may need to maintain a fork.
 

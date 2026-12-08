@@ -65,6 +65,9 @@ Status: DRAFT — Phase 0.
 | Syft / Grype | Apache-2.0 | SBOM / vulnerability scanning |
 | Trivy | Apache-2.0 | Image scanning |
 | govulncheck | BSD-3-Clause | Go vulnerability scanning |
+| quic-go | MIT | HTTP/3 test client in the PoC (`h3client/`). Also an indirect dependency of Caddy. |
+| albedo (coreruleset) | To verify | Echo backend for go-ftw (container image, test only) |
+| alpine, debian-slim images | Mixed (distribution packages) | Test harness helper containers only |
 
 ## 5. Policy
 

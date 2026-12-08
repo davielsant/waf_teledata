@@ -12,9 +12,11 @@ services:
 
   caddy:
     image: waf-poc-coraza-caddy
-    depends_on: [chown, backend]
+    depends_on:
+      chown: { condition: service_completed_successfully }
+      backend: { condition: service_started }
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./${FTW_CADDYFILE:-Caddyfile}:/etc/caddy/Caddyfile:ro
       - logs:/logs:rw
 
   coraza-logs:
