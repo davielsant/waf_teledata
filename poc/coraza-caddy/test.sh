@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Phase 0 PoC runner: build, start, run the functional matrix at PL1..PL4, run a reload loop, record results.
-# Lab use only: the container binds to 127.0.0.1.
+# Phase 0 PoC runner: build, functional matrix at PL1..PL4, TLS protocol parity (h1/h2/h3),
+# reload soak with memory trend. Lab use only: the container binds to 127.0.0.1.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1   # Git Bash on Windows would rewrite container paths like /caddy
 cd "$(dirname "$0")"
@@ -8,6 +8,8 @@ OUT=out; mkdir -p "$OUT"
 IMG=waf-poc-coraza-caddy
 NAME=waf-poc
 PORT=${PORT:-18080}
+RELOADS=${RELOADS:-1000}
+CURL_IMAGE=${CURL_IMAGE:-curlimages/curl:8.17.0}   # must report HTTP2 + HTTP3 in `curl -V`
 
 latest() { curl -fsSL "https://api.github.com/repos/$1/releases/latest" | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p' | head -1; }
 CADDY_VERSION=${CADDY_VERSION:-$(latest caddyserver/caddy)}
@@ -19,47 +21,79 @@ docker build -q -t "$IMG" \
   --build-arg CADDY_VERSION="$CADDY_VERSION" \
   --build-arg CORAZA_CADDY_VERSION="$CORAZA_CADDY_VERSION" \
   --build-arg XCADDY_VERSION="$XCADDY_VERSION" . > /dev/null
-docker run --rm --entrypoint /caddy "$IMG" version > /dev/null
 docker create --name "$NAME-v" "$IMG" > /dev/null && docker cp "$NAME-v:/versions.txt" "$OUT/versions.txt" > /dev/null && docker rm "$NAME-v" > /dev/null
 
 PASS=0; FAIL=0
 REPORT="$OUT/report.txt"; : > "$REPORT"
 log() { echo "$*" | tee -a "$REPORT"; }
+result() { # desc got expected
+  if [[ "$2" == "$3" ]]; then PASS=$((PASS+1)); log "  PASS $1 -> $2"
+  else FAIL=$((FAIL+1)); log "  FAIL $1 -> got $2 expected $3"; fi
+}
 
+# HTTP/1.1 cleartext from the host
 check() { # host expected desc curl-args...
   local host=$1 exp=$2 desc=$3; shift 3
   local got
   got=$(curl -s -o "$OUT/.body" -w '%{http_code}' -H "Host: $host" "$@" "http://127.0.0.1:$PORT/") || got="curl-error:$got"
-  if [[ "$got" == "$exp" ]]; then PASS=$((PASS+1)); log "  PASS $host $desc -> $got"
-  else FAIL=$((FAIL+1)); log "  FAIL $host $desc -> got $got expected $exp"; fi
+  result "$host $desc" "$got" "$exp"
 }
 
-attacks() { # host expected
-  local h=$1 e=$2
-  check "$h" "$e" "sqli-query"    -G --data-urlencode "id=1' OR '1'='1"
-  check "$h" "$e" "xss-query"     -G --data-urlencode "q=<script>alert(1)</script>"
-  check "$h" "$e" "lfi-query"     -G --data-urlencode "file=../../../../etc/passwd"
-  check "$h" "$e" "rce-query"     -G --data-urlencode "cmd=;cat /etc/passwd"
-  check "$h" "$e" "scanner-ua"    -A "Nikto/2.1.6"
-  check "$h" "$e" "sqli-json"     -X POST -H "Content-Type: application/json" --data '{"user":"admin\u0027 UNION SELECT password FROM users--"}'
-  check "$h" "$e" "xss-form"      -X POST --data-urlencode "comment=<img src=x onerror=alert(1)>"
+# TLS from a curl container sharing the WAF's network namespace; also asserts the negotiated protocol
+check_tls() { # proto(1.1|2|3) host expected desc curl-args...
+  local proto=$1 host=$2 exp=$3 desc=$4; shift 4
+  local flag got
+  case $proto in 1.1) flag=--http1.1 ;; 2) flag=--http2 ;; 3) flag=--http3-only ;; esac
+  got=$(docker run --rm --network "container:$NAME" "$CURL_IMAGE" -sk -o /dev/null -w '%{http_code}/h%{http_version}' \
+        "$flag" --resolve "$host:8443:127.0.0.1" "$@" "https://$host:8443/") || got="curl-error:$got"
+  result "$host tls-h$proto $desc" "$got" "$exp/h$proto"
+}
+
+attack_args() { # emits one attack per line: name<TAB>curl args (eval'd)
+  cat <<'EOF'
+sqli-query	-G --data-urlencode "id=1' OR '1'='1"
+xss-query	-G --data-urlencode "q=<script>alert(1)</script>"
+lfi-query	-G --data-urlencode "file=../../../../etc/passwd"
+rce-query	-G --data-urlencode "cmd=;cat /etc/passwd"
+scanner-ua	-A "Nikto/2.1.6"
+sqli-json	-X POST -H "Content-Type: application/json" --data '{"user":"admin\u0027 UNION SELECT password FROM users--"}'
+xss-form	-X POST --data-urlencode "comment=<img src=x onerror=alert(1)>"
+EOF
+}
+
+attacks() { # checker-prefix-args... ; last two args: host expected
+  local -a pre=("${@:1:$#-2}"); local h=${*: -2:1} e=${*: -1}
+  while IFS=$'\t' read -r name args; do
+    eval "set -- $args"
+    if [[ ${pre[0]} == check_tls ]]; then check_tls "${pre[1]}" "$h" "$e" "$name" "$@"; else check "$h" "$e" "$name" "$@"; fi
+  done < <(attack_args)
+}
+
+start() { # pl
+  docker rm -f "$NAME" > /dev/null 2>&1 || true
+  docker run -d --name "$NAME" -e PL="$1" -p "127.0.0.1:$PORT:8080" "$IMG" > /dev/null
+  for _ in $(seq 1 60); do curl -s -o "$OUT/.body" "http://127.0.0.1:$PORT/" && return 0; sleep 1; done
+  log "PL$1: container failed to start"; docker logs "$NAME" 2>&1 | tail -20 | tee -a "$REPORT"; FAIL=$((FAIL+1)); return 1
 }
 
 run_pl() {
   local pl=$1
-  docker rm -f "$NAME" > /dev/null 2>&1 || true
-  docker run -d --name "$NAME" -e PL="$pl" -p "127.0.0.1:$PORT:8080" "$IMG" > /dev/null
-  for _ in $(seq 1 60); do curl -s -o "$OUT/.body" "http://127.0.0.1:$PORT/" && break; sleep 1; done
-  if ! docker ps --filter "name=^$NAME$" --format '{{.Names}}' | grep -q "$NAME"; then
-    log "PL$pl: container failed to start"; docker logs "$NAME" 2>&1 | tail -20 | tee -a "$REPORT"; FAIL=$((FAIL+1)); return
-  fi
+  start "$pl" || return
   log "== PL$pl =="
   check block.test  200 "benign-get"
   check block.test  200 "benign-search" -G --data-urlencode "q=red shoes size 42"
   check detect.test 200 "benign-get"
   check unknown.test 421 "unknown-host"
-  attacks block.test 403
-  attacks detect.test 200
+  attacks check block.test 403
+  attacks check detect.test 200
+  if [[ $pl == 1 ]]; then
+    log "  -- TLS protocol parity (PL1) --"
+    for p in 1.1 2 3; do
+      check_tls "$p" block.test 200 "benign-get"
+      attacks check_tls "$p" block.test 403
+      check_tls "$p" detect.test 200 "sqli-detect-only" -G --data-urlencode "id=1' OR '1'='1"
+    done
+  fi
   docker logs "$NAME" > "$OUT/caddy-PL$pl.log" 2>&1
   log "  distinct rule IDs matched: $(grep -oE '\[id \\"[0-9]+' "$OUT/caddy-PL$pl.log" | sort -u | tr -dc '0-9\n' | paste -sd, -)"
   # Coraza's rule-match lines carry no hostname; a transaction with warnings but no "Access denied" came from detect.test.
@@ -71,16 +105,19 @@ run_pl() {
 
 for pl in 1 2 3 4; do run_pl "$pl"; done
 
-# Reload loop at PL1 (forced reload rebuilds WAF instances)
-run_pl 1 > /dev/null
-RSS0=$(docker stats --no-stream --format '{{.MemUsage}}' "$NAME")
+# Reload soak at PL1: forced reloads rebuild both WAF instances + full CRS. Memory sampled every 100.
+start 1
+mem() { docker stats --no-stream --format '{{.MemUsage}}' "$NAME" | cut -d/ -f1 | tr -d ' '; }
+log "== reload soak: $RELOADS forced reloads =="
+log "  mem@0=$(mem)"
 T0=$SECONDS
-for _ in $(seq 1 ${RELOADS:-100}); do
-  docker exec "$NAME" /caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile --force > /dev/null 2>&1 || { log "reload FAILED"; FAIL=$((FAIL+1)); break; }
+for i in $(seq 1 "$RELOADS"); do
+  docker exec "$NAME" /caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile --force > /dev/null 2>&1 || { log "  reload $i FAILED"; FAIL=$((FAIL+1)); break; }
+  (( i % 100 == 0 )) && log "  mem@$i=$(mem) t=$((SECONDS-T0))s"
 done
-RSS1=$(docker stats --no-stream --format '{{.MemUsage}}' "$NAME")
-log "== reload loop: ${RELOADS:-100} forced reloads in $((SECONDS-T0))s; mem before=$RSS0 after=$RSS1 =="
-check block.test 403 "post-reload sqli" -G --data-urlencode "id=1' OR '1'='1"
+sleep 60
+log "  mem@idle+60s=$(mem)"
+check block.test 403 "post-soak sqli" -G --data-urlencode "id=1' OR '1'='1"
 docker rm -f "$NAME" > /dev/null
 
 log ""; log "TOTAL: PASS=$PASS FAIL=$FAIL"

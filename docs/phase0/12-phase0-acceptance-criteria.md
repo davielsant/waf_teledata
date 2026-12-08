@@ -11,7 +11,7 @@ Phase 0 is complete when **every** item is checked, with evidence linked. Status
 | P0-05 | PoC: the full CRS loads at PL1–PL4 with no errors. Two virtual sites with independent modes (detection vs blocking) behave correctly. | RESULTS.md test log | ☑ 2026-12-07 |
 | P0-06 | PoC: the attack sample set (SQLi, XSS, LFI, RCE, scanner UA, path traversal) is blocked in blocking mode and logged-but-passed in detection mode. Benign requests pass. | Automated `poc/coraza-caddy/test.sh` output | ◐ Attacks 7/7 at all PL. A benign search gets a false positive at PL ≥ 2 (rule 932236). Passes at PL1. |
 | P0-07 | Every dependency in the license inventory is verified at the upstream source (license file + version + date) | Updated `08-…md`, verification column | ☐ |
-| P0-08 | The connector maintenance check is done (last release/commit dates, open critical issues, CVEs) and the ADR-0002 decision is recorded (GO / fallback) | ADR-0002 status → Accepted | ☐ |
+| P0-08 | The connector maintenance check is done (last release/commit dates, open critical issues, CVEs) and the ADR-0002 decision is recorded (GO / fallback) | ADR-0002 status → Accepted | ◐ Review done 2026-12-08 (`docs/evidence/phase-0/connector-maintenance-review.md`): criterion met. ADR decision waits for the remaining tests. |
 | P0-09 | A first latency baseline (PoC, k6): proxy-only vs detection vs blocking at PL1, with hardware recorded. No capacity claims beyond what was measured. | RESULTS.md | ☐ |
 | P0-10 | Test methodology document: corpora, tools, environments, pass thresholds per phase | `docs/testing/methodology.md` | ☐ Drafted |
 | P0-11 | Organization answers to the open questions (07 §5), or explicit acceptance of the defaults | Evidence note | ☐ |

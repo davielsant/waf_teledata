@@ -1,44 +1,47 @@
 # Phase 0 PoC: two virtual sites with independent WAF modes + a local stand-in origin.
+# CRS is loaded from the pinned release on disk (/etc/caddy/crs), not the connector's embedded copy.
 {
-	auto_https off
+	auto_https disable_redirects
+	local_certs
+	skip_install_trust
 	order coraza_waf first
 	admin localhost:2019
 }
 
-(crs) {
-	load_owasp_crs
-}
-
-# Blocking-mode site
-http://block.test:8080 {
+# Blocking-mode site (HTTP/1.1 on 8080; TLS with h1/h2/h3 on 8443)
+http://block.test:8080, https://block.test:8443 {
 	coraza_waf {
-		import crs
 		directives `
-			Include @coraza.conf-recommended
+			Include /etc/caddy/coraza.conf-recommended
 			SecRuleEngine On
-			SecRequestBodyAccess On
-			SecRequestBodyLimitAction Reject
+			SecResponseBodyAccess Off
+			SecAuditEngine Off
 			SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level={$PL}"
-			Include @crs-setup.conf.example
-			Include @owasp_crs/*.conf
+			Include /etc/caddy/crs/crs-setup.conf.example
+			Include /etc/caddy/crs/rules/*.conf
 		`
 	}
 	reverse_proxy 127.0.0.1:9000
 }
 
 # Detection-only site
-http://detect.test:8080 {
+http://detect.test:8080, https://detect.test:8443 {
 	coraza_waf {
-		import crs
 		directives `
-			Include @coraza.conf-recommended
+			Include /etc/caddy/coraza.conf-recommended
 			SecRuleEngine DetectionOnly
-			SecRequestBodyAccess On
+			SecResponseBodyAccess Off
+			SecAuditEngine Off
 			SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level={$PL}"
-			Include @crs-setup.conf.example
-			Include @owasp_crs/*.conf
+			Include /etc/caddy/crs/crs-setup.conf.example
+			Include /etc/caddy/crs/rules/*.conf
 		`
 	}
+	reverse_proxy 127.0.0.1:9000
+}
+
+# Benchmark baseline only: proxy without WAF. Never a production pattern.
+http://nowaf.test:8080 {
 	reverse_proxy 127.0.0.1:9000
 }
 

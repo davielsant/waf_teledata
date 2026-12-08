@@ -1,0 +1,40 @@
+# CRS regression (go-ftw) against OUR PoC image, adapted from corazawaf/coraza-caddy v2.6.2 ftw/ (Apache-2.0).
+# Lab only: no ports are published to the host.
+services:
+  backend:
+    image: ghcr.io/coreruleset/albedo:0.3.0
+    command: ["--port", "8081"]
+
+  chown:
+    image: alpine:3.24
+    command: ["/bin/sh", "-c", "touch /logs/caddy.log && chown -R 65532:65532 /logs"]
+    volumes: [logs:/logs:rw]
+
+  caddy:
+    image: waf-poc-coraza-caddy
+    depends_on: [chown, backend]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - logs:/logs:rw
+
+  coraza-logs:
+    image: debian:13-slim
+    depends_on: [caddy]
+    entrypoint: bash
+    command:
+      - -c
+      - tail -c +0 -f /logs/caddy.log | grep --line-buffered -P '\t(\x1B\[[\d;]+m)?(ERROR|WARN|INFO)(\x1B\[0m)?\thttp.handlers.waf' > /logs/ftw.log
+    volumes: [logs:/logs:rw]
+
+  ftw:
+    depends_on: [coraza-logs]
+    build:
+      context: .
+      dockerfile: Dockerfile.ftw
+      args: { CRS_VERSION: "${CRS_VERSION:-v4.25.2}" }
+    environment: [FTW_CLOUDMODE, FTW_INCLUDE, FTW_DEBUG]
+    volumes:
+      - logs:/home/caddy/logs:ro
+
+volumes:
+  logs:
