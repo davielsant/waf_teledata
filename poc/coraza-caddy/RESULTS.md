@@ -93,6 +93,35 @@ Run with `bench-remote.sh` in self-test mode (WAF and k6 on the same dev machine
 - More than 1,000 JSON fields exceeds `SecArgumentsLimit 1000`; rules 200004/200005 reject the request with 400 (fail-closed, as intended).
 - **Which rules dominate this cost is unknown.** CPU profiling of Coraza on these bodies is required before drawing conclusions about the engine (R17).
 
+### 4.4 Linux, separate load generator, shared hypervisor (2026-12-11) — indicative only
+
+`bench-remote.sh`, `VUS_LIST="1 10" DURATION=30s`. WAF host: Ubuntu Server 24.04.4 VM, 4 vCPU, 8 GiB, Docker 29.10.2. Load generator: separate VM, 2 vCPU. Both on a **shared, CPU-overcommitted Proxmox host** (Xeon W-2135, no pinning, node loadavg 5–11 on 12 threads during the run). **These are not reference numbers** (reference host guide §1). Raw data, environment and hypervisor load: `docs/evidence/phase-0/reference-benchmark/2026-12-11-proxmox-shared/`.
+
+PL1, 1 VU (uncontended latency), blocking site vs proxy only:
+
+| Request | No WAF median / p95 | Blocking median / p95 | p95 overhead | Dev machine blocking median (§4.3) |
+|---------|---------------------|-----------------------|--------------|------------------------------------|
+| GET, 3 query params | 0.45 / 0.63 ms | 2.68 / 3.19 ms | +2.6 ms | — |
+| JSON 514 bytes, 34 fields | 0.51 / 0.69 ms | 15.5 / 18.0 ms | +17.3 ms | 15.5 ms |
+| JSON 12.6 KB, 904 fields | 0.59 / 0.84 ms | 386 / 460 ms | +460 ms | 451 ms |
+| JSON 16.5 KB, 34 fields (one long value) | 0.63 / 0.97 ms | 195 / 217 ms | +216 ms | 243 ms |
+
+Throughput at 10 VU (WAF container at ~370–400 % CPU, i.e. all 4 vCPU busy; proxy only stays at ~6,000–10,000 req/s):
+
+| Request | PL1 blocking req/s (p95) | PL4 blocking req/s (p95) |
+|---------|--------------------------|--------------------------|
+| GET | 1,617 (12.3 ms) | 766 (26.5 ms) |
+| JSON 514 bytes | 228 (77.9 ms) | 102 (168 ms) |
+| JSON 12.6 KB, 904 fields | 9 (1,274 ms) | 4 (3,176 ms) |
+| JSON 16.5 KB, 34 fields | 20 (592 ms) | 8 (1,414 ms) |
+
+- **The JSON cost is not an artefact of Docker Desktop.** With the load generator on separate CPUs, per-request inspection time on Linux is within ~0–20 % of the dev machine. The cost is in the engine + CRS, not the environment.
+- One request is inspected on one core: at 1 VU the WAF container sits at ~100 % CPU. Throughput therefore scales with cores at best, and 4 vCPU give ~230 req/s for a 0.5 KB JSON API at PL1.
+- PL4 roughly halves throughput again and blocks all benign JSON POSTs (`ok_rate` 0, expected false positives, L-009).
+- Memory grows with body size and concurrency: up to 1.1 GiB (PL1) and 1.8 GiB (PL4) at 10 VU with the 904-field body.
+- Detection and blocking cost the same for benign traffic, as expected (the same rules run).
+- ADR-0002 criterion 6 is **not met for JSON bodies** here either. Because the host is shared, this does not replace the reference run, but the p95 overhead exceeds the 10 ms limit by ~1.7× for 0.5 KB JSON and by ~22–46× for 12–16 KB JSON. Dedicated cores may close the first gap; they are unlikely to close the second without engine/rule work.
+
 ### Interpretation
 
 - **Inspection is CPU-bound, and the cost scales with the number of arguments.** Each JSON field becomes an ARGS entry that every CRS rule evaluates. A 0.5 KB JSON body costs ~7× more than a small GET.
@@ -109,7 +138,7 @@ Run with `bench-remote.sh` in self-test mode (WAF and k6 on the same dev machine
 | 3 | go-ftw within the published baseline | ✅ 0 failures (45 ignored, 34 with documented reasons) |
 | 4 | Attack corpus blocked on h1/h2/h3 | ✅ |
 | 5 | Reload stability, no unbounded memory | ✅ 1,000 reloads, plateau at ~65 MiB |
-| 6 | p95 overhead < 10 ms at PL1 (≤ 16 KB) on reference hardware | ⚠️ **Not met for JSON bodies on the dev machine.** Needs reference hardware. |
+| 6 | p95 overhead < 10 ms at PL1 (≤ 16 KB) on reference hardware | ⚠️ **Not met for JSON bodies**, neither on the dev machine nor on Linux VMs with a separate load generator (§4.4: +17 ms p95 for 0.5 KB, +216–460 ms for 12–16 KB). Dedicated reference hardware still pending. |
 | 7 | Maintenance and CVE status | ✅ (`docs/evidence/phase-0/connector-maintenance-review.md`) |
 
 ## Reproduce

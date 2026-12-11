@@ -62,7 +62,8 @@ for pl in $PLS; do
     for host in nowaf.test detect.test block.test; do
       for vus in $VUS_LIST; do
         tag="PL$pl-$host-$mode-$items-$pad-$vus"
-        docker run --rm --network host -v "$PWD/k6:/scripts:ro" -v "$PWD/$OUT:/out" \
+        # Run k6 as the invoking user: the image's default uid (12345) cannot write to $OUT on a Linux bind mount
+        docker run --rm --network host --user "$(id -u):$(id -g)" -v "$PWD/k6:/scripts:ro" -v "$PWD/$OUT:/out" \
           -e TARGET="http://$WAF_ADDR:8080" -e HOST="$host" -e MODE="$mode" -e ITEMS="$items" -e PAD="$pad" -e VUS="$vus" -e DURATION="$DURATION" \
           "$K6_IMAGE" run -q --summary-export "/out/$tag.json" /scripts/baseline.js > /dev/null 2>&1 &
         k6pid=$!
