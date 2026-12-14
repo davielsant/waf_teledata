@@ -1,6 +1,6 @@
 # PROJECT_STATUS — resume point
 
-Last updated: 2026-12-14. **Phases 0, 1 and 2 complete** (tags `phase-0-complete`, `phase-1-complete`, `phase-2-complete` once CI is green). **Current phase: Phase 3 — Dashboard (not started).**
+Last updated: 2026-12-14. **Phases 0, 1 and 2 complete** (tags `phase-0-complete`, `phase-1-complete`, `phase-2-complete`; CI green). **Current phase: Phase 3 — Dashboard (not started).**
 
 ## Phase 2 outcome (operational WAF)
 

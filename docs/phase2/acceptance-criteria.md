@@ -11,6 +11,8 @@ Required evidence:
 - false-positive baseline on a legitimate corpus;
 - benchmarks off / detect / block / PL1–4.
 
+**Result (2026-12-14): all 11 criteria checked. Phase 2 complete — tag `phase-2-complete`.**
+
 Evidence: `docs/evidence/phase-2/2026-12-14/` (lab: Proxmox VMs `DAVIEL-waf-bench` and `DAVIEL-waf-loadgen`; full stack from `deploy/compose.yaml` + lab overlay).
 
 | ID | Criterion | Evidence | Status |
@@ -25,7 +27,7 @@ Evidence: `docs/evidence/phase-2/2026-12-14/` (lab: Proxmox VMs `DAVIEL-waf-benc
 | P2-08 | Event store: migrations, partitions, RLS forced, insert-only ingestor role, idempotent ingestion | `tests/phase2/db-test.sh` (migrations up/down/up; idempotence; cross-organization isolation; insert-only role) | ☑ |
 | P2-09 | **Benchmarks off / detect / block / PL1–4** | `bench-pl1-4.csv` (same harness and lab as Phase 0; adopted engine) | ☑ see results section |
 | P2-10 | No regression of Phase 1 | `p2-regress-client.txt` 18/18, `p2-regress-host.txt` 22/22 (backup/restore now includes PostgreSQL) | ☑ |
-| P2-11 | CI covers the new modules | `.github/workflows/ci.yml` (wafevents, controlplane, DB integration job) | ☑ when green |
+| P2-11 | CI covers the new modules | `.github/workflows/ci.yml`: GitHub Actions run 49373988568 on commit `b3742c5`, all jobs passed (wafevents, controlplane, DB integration with PostgreSQL 17, images, shellcheck). The previous run failed because the DB test could not download Go modules on its internal network; fixed in the script | ☑ |
 
 ## Benchmark results (P2-09)
 
