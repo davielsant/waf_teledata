@@ -25,6 +25,8 @@ mig="postgres://waf_migrator:$(cat "$sec/pg_migrator_password")@$net-pg:5432/waf
 ing="postgres://waf_ingestor:$(cat "$sec/pg_ingestor_password")@$net-pg:5432/waf?sslmode=disable"
 m() { docker run --rm --network "$net" -v "$PWD/db/migrations:/migrations:ro" "$MIGRATE" -path /migrations -database "$mig" "$@"; }
 m up && m down -all && m up && echo "MIGRATIONS up/down/up: OK"
+# The test network is internal (no Internet): fetch the Go modules first, outside it.
+docker run --rm -v gomodcache:/go/pkg/mod -v "$PWD/controlplane:/src" -w /src golang:1.27.5-bookworm go mod download
 docker run --rm --network "$net" -v gomodcache:/go/pkg/mod -v "$PWD/controlplane:/src" -w /src \
   -e TEST_DATABASE_URL="$ing" -e TEST_ADMIN_DATABASE_URL="$mig" golang:1.27.5-bookworm \
   go test -count=1 -race -v ./... 2>&1 | grep -E "^(=== RUN|--- |ok|FAIL|PASS)|_test.go"
