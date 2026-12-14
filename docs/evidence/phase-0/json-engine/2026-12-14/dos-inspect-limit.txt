@@ -1,0 +1,7 @@
+    246 benign 503
+     74 benign 200
+     59 attack 503
+     21 attack 403
+requests: 400 | refusals logged by the WAF: 305
+attacks answered 2xx: 0 | benign with unexpected status: 0 | 503 responses: 305
+PASS

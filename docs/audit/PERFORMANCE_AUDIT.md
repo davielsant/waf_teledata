@@ -1,6 +1,6 @@
 # Performance Audit — JSON inspection cost
 
-Date: 2026-12-14. Status: **open** (risk R17, limitation L-015, ADR-0002 criterion 6).
+Date: 2026-12-14. Status: **resolved to the best safe level measured** (ADR-0008), residual cost documented (R17, L-015). Sections 1–6 are the first pass (root cause); §7–§10 are the resolution.
 Evidence: `docs/evidence/phase-0/profiling/2026-12-14/`. Harness: `poc/coraza-profile/`.
 
 ## 1. Problem statement
@@ -111,3 +111,110 @@ docker run --rm -v "$PWD:/src" -v "$PWD/work:/work" -w /src golang:1.27.5-bookwo
 docker run --rm -v "$PWD:/src" -v "$PWD/work:/work" -w /src golang:1.27.5-bookworm \
   sh -c 'bash ruleprof/patch.sh /work/coraza-ruleprof && go build -tags ruleprof -modfile=go.ruleprof.mod -o /work/prof-rules . && cd /work && mkdir -p rp && ./prof-rules -conf /work -crs /work/crs -n 15 -ruleprof /work/rp'
 ```
+
+## 7. Resolution (second pass, 2026-12-14)
+
+Reference point: tag `phase0-poc-baseline` (commit `5b38667`, Go `regexp` engine). Evidence: `docs/evidence/phase-0/json-engine/2026-12-14/`.
+
+### 7.1 Alternatives measured in-process (bench VM, 1 CPU per container, 3 alternating rounds × 30 tx, p50)
+
+| Body (PL1) | Go `regexp` | RE2 WASM (`rx` only) | RE2 native cgo (`rx` only) | RE2 native, all wasilibs operators | Go + per-argument transformation cache | RE2 native + transformation cache |
+|---|---|---|---|---|---|---|
+| GET | 1.73 ms | 2.13 | **1.50** | 1.78 | 1.50 | 1.37 |
+| JSON 0.5 KB / 34 fields | 14.6 | 13.3 | **9.4** | 9.3 | 15.8 | 8.7 |
+| JSON 12.6 KB / 904 fields | 388 | 365 | **251** | 248 | 401 | 249 |
+| JSON 16.5 KB / 1 long field | 191 | 30 | **19** | 20 | 174 | 18 |
+
+Files: `ab-engines-pl1.jsonl`, `ab-txcache.jsonl`. The transformation-cache variant is a patched Coraza that passes Coraza's own tests with `-race`. It brings nothing measurable and multiplies allocations by 2–3.7×, so it is **rejected**.
+
+The hybrid engine (Go for short values, RE2 for long ones) was not built. Native RE2 is equal or faster on every shape, including the shortest, so a hybrid would only add a second engine and a selection rule to audit.
+
+After RE2, the profile of the 904-field case is:
+- transformation pipeline + cache: 41 %;
+- RE2 calls: 34 %, of which the cgo transition is ~23 %;
+- variable lookup: 9 %.
+
+The remaining cost is the number of (rule × argument) evaluations: CRS PL1 evaluates ~100 regex rules on every argument. Reducing it further without skipping evaluations would need changes inside Coraza's rule loop. That was not attempted: the gain is uncertain and a fork would have to be maintained.
+
+### 7.2 Detection parity (non-negotiable)
+
+| Check | Go `regexp` (reference) | RE2 (wasilibs cgo) | RE2 (wasilibs WASM) | RE2 own operator (adopted) |
+|---|---|---|---|---|
+| go-ftw CRS 4.25.2, 4,987 tests | 0 failures in 3 of 4 full runs | 0 in 2 of 3 | 0 in 0 of 3 | **0 in 3 of 3** |
+| Single sporadic failures | 944300-149 once | 999999-29 once | 999999-33, 944300-14 | none |
+| Same tests in isolation (`FTW_INCLUDE`) | pass | pass | pass | — |
+| Own JSON corpus (40 cases) | identical verdicts | identical verdicts | — | 40/40 |
+
+The sporadic failures hit a different test each time, also with the reference engine, and always pass alone. They are `no_match` log checks affected by log timing in the compose harness (TD-15), not engine differences.
+
+### 7.3 Same harness through the full stack (Caddy vs NGINX), PL1
+
+Overhead is measured over each stack's own proxy-only baseline: Caddy `nowaf.test`, and NGINX with `MODSEC_RULE_ENGINE=off`. Load generator VM → WAF VM, k6 2.4.0, 30 s per step.
+
+Same policy for both stacks:
+- CRS 4.25.2, PL1, anomaly threshold 5;
+- request body on, response body off, audit off;
+- JSON depth 1024, 1,000 arguments.
+
+| Request | Coraza + Go `regexp`: p50 / p95 (1 VU) | Coraza + RE2 (wasilibs cgo): p50 / p95 (1 VU) | NGINX + ModSecurity 3.0.17: p50 / p95 (1 VU) | Coraza Go req/s (10 VU) | Coraza RE2 req/s (10 VU) | ModSecurity req/s (10 VU) |
+|---|---|---|---|---|---|---|
+| GET | +2.2 / +2.4 ms | +2.1 / +2.4 ms | +10.7 / +11.9 ms | 1,516 | 1,591 | 406 |
+| JSON 0.5 KB / 34 fields | +15.7 / +18.9 ms | **+9.6 / +11.5 ms** | +47.7 / +59.3 ms | 220 | **367** | 92 |
+| JSON 12.6 KB / 904 fields | +404 / +465 ms | **+270 / +313 ms** | +1,157 / +1,257 ms | 9 | **15** | 4 |
+| JSON 16.5 KB / 1 long field | +187 / +213 ms | **+18.0 / +20.6 ms** | +64.1 / +73.7 ms | 19 | **198** | 66 |
+
+**Adopted operator** (own `rxengine/re2.go`, image `waf-poc-rx:cgo-own`, `bench/caddy-coraza-re2-own.csv`), same harness, run after the others:
+
+| Request | p50 / p95 overhead (1 VU) | req/s (10 VU) |
+|---|---|---|
+| GET | +2.3 / +2.7 ms | 1,521 |
+| JSON 0.5 KB / 34 fields | +9.3 / +11.0 ms | 356 |
+| JSON 12.6 KB / 904 fields | +272 / +307 ms | 14 |
+| JSON 16.5 KB / 1 long field | +17.9 / +20.7 ms | 191 |
+
+It is equivalent to the wasilibs cgo build within run-to-run noise.
+
+Files in `bench/`, each with its environment file:
+- `caddy-coraza-go.csv`
+- `caddy-coraza-re2-wasilibs-cgo.csv`
+- `caddy-coraza-re2-own.csv`
+- `nginx-modsecurity.csv`
+
+All runs used a shared, overcommitted Proxmox host, so the numbers are **indicative**. They are comparable with each other because the host, VMs and harness were identical.
+
+ModSecurity used the official `owasp/modsecurity-crs:4.25-nginx-202612090212-lts` image (libmodsecurity 3.0.17, PCRE2, CRS 4.25.2; digest in the environment file) with the policy above.
+- Its corpus run gives the same CRS verdicts as Coraza, including the same content-type confusion bypass (S-14).
+- It was not tuned beyond the image's documented variables. A differently built ModSecurity might perform differently.
+
+## 8. DoS controls (explicit, per site, fail closed)
+
+| Control | Where | Behaviour when exceeded | Test |
+|---|---|---|---|
+| Concurrent inspections per site (`inspect_limit`, default 16 in `Caddyfile.rx`) | own Caddy module | 503 + `Retry-After` + log; never forwarded | Unit tests (`-race`). `tests/dos/inspect-limit.sh`: 400 heavy requests, 60 parallel, limit 4 → 0 attacks 2xx, 305 × 503 = 305 logged refusals |
+| Body size per site (1 MB) | `SecRequestBodyLimit`, Reject | 413 | corpus `limit-body-1.2mb` |
+| Arguments (1,000) | `SecArgumentsLimit` + rules 200004/200005 | 400 | corpus `limit-args-1200`, `limit-args-1200-attack-last` |
+| JSON depth (1,024) | `SecRequestBodyJsonDepthLimit` | 400 | corpus `limit-depth-1100` |
+| Malformed body | rule 200002 (REQBODY_ERROR) | 400 | corpus `malformed-json-attack` |
+| Content-type confusion | own rule 100100 | 400 | corpus `ct-form-json-*` |
+| Slow headers / bodies | Caddy `read_header 10s`, `read_body 30s` | connection closed | Configuration only (no dedicated slow-loris test yet) |
+
+Worst case per request after these controls, at PL1 with RE2: ~0.3 ms per JSON field, so ~0.3 s for 1,000 fields on one core. `inspect_limit` bounds the CPU one site can take to its slot count. Per-client rate limiting (Phase 5) is still needed so that one client cannot take all of a site's slots.
+
+## 9. Final comparison and selection
+
+| Alternative | Detection | Performance | Security | Maintainability | Licence | Decision |
+|---|---|---|---|---|---|---|
+| Caddy + Coraza + Go `regexp` (baseline) | reference | slowest Coraza option | OK | upstream as is | C | Superseded |
+| `SecRxPreFilter On` | **loses 7 detections** | ~×2 on small JSON | not acceptable | upstream experimental | C | Rejected |
+| RE2 WASM (coraza-wasilibs) | parity | worse on short values | OK | upstream plugin, many transitive deps | C + B (embedded notices) | Rejected |
+| Per-argument transformation cache | parity (Coraza tests) | no gain | OK | Coraza fork | C | Rejected |
+| **RE2 native, own operator + per-site limits + rule 100100** | **parity (go-ftw 3/3, corpus 40/40)** | **×1.5–10 vs baseline** | **DoS bounded, bypass fixed** | ~120 lines of our code, cgo build | **C** (go-re2 MIT, libre2 BSD-3, libstdc++ GCC RLE) | **Selected** (ADR-0008) |
+| NGINX + ModSecurity v3 | same CRS verdicts | 3–5× slower than selected | same bypass | C/C++, modules not in Go | C (to be re-read) | Rejected |
+| HAProxy + coraza-spoa | same engine as Coraza | same regex cost + SPOE hop | — | Lua/SPOE modules | C | Not measured (no advantage expected) |
+
+## 10. Residual problems
+
+- ADR-0002 criterion 6 is not met for JSON with long values (+20.6 ms p95) or with hundreds of fields (+313 ms p95). This needs owner sign-off on the per-shape targets (§5).
+- All numbers come from a shared, overcommitted hypervisor. A dedicated reference host is still required for sizing.
+- PL2–PL4, multipart and malicious-traffic throughput were not re-measured with RE2.
+- Per-client rate limiting does not exist yet (Phase 5).

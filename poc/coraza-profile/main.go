@@ -229,9 +229,13 @@ func main() {
 	ablateIDs := flag.String("ablate-ids", "", "comma-separated rule IDs to measure one at a time with SecRuleRemoveById")
 	extra := flag.String("extra", "", "extra directives inserted before CRS (e.g. SecRxPreFilter On)")
 	ruleprofDir := flag.String("ruleprof", "", "write per-rule cost JSON per shape to this directory (needs -tags ruleprof)")
-	useWasilibs := flag.Bool("wasilibs", false, "replace @rx/@pm/@detectSQLi/@detectXSS with coraza-wasilibs (RE2, aho-corasick, libinjection via wazero)")
+	useWasilibs := flag.Bool("wasilibs", false, "replace @rx/@pm/@detectXSS with coraza-wasilibs (RE2, aho-corasick, libinjection; WASM, or native with -tags re2_cgo)")
+	rxOnly := flag.Bool("rx-only", false, "with -wasilibs: replace only @rx")
 	flag.Parse()
-	if *useWasilibs {
+	switch {
+	case *useWasilibs && *rxOnly:
+		wasilibs.RegisterRX()
+	case *useWasilibs:
 		wasilibs.Register()
 	}
 	if *ruleprofDir != "" && !ruleProfAvailable {

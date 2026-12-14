@@ -1,6 +1,6 @@
 # Implementation Matrix
 
-Date: 2026-12-14. Checked against the repository at commit `8d326cc` plus the profiling work of this audit.
+Date: 2026-12-14 (updated after the JSON engine work, second pass). First pass checked against commit `8d326cc`.
 
 Status codes (from the audit brief):
 1 = implemented and tested · 2 = partial · 3 = code exists, not integrated · 4 = documentation/design only · 5 = does not exist · 6 = exists with defects or risks · 7 = cannot be verified yet.
@@ -24,8 +24,11 @@ Tracked files: 129 at `8d326cc`. Code exists only in `poc/` (PoC + test harnesse
 | Hot reload stability | 1 | 1,000-reload soak, `report-soak-1000.txt` |
 | CRS regression (go-ftw) | 1 / 6 | 4,987 tests, 0 failures, 45 ignored. 10 ignores are marked "TODO investigate" with no reason (`ftw/ftw.yml`) |
 | Latency baseline | 2 | RESULTS.md §4.1–4.4. No dedicated reference hardware |
-| JSON performance root cause | 2 | `docs/audit/PERFORMANCE_AUDIT.md` (this audit): located, not solved |
-| Engine comparison (ModSecurity v3) | 5 | Not started |
+| JSON performance | 1 / 6 | Root cause located; native RE2 operator + per-site limits implemented and tested (ADR-0008). Residual per-field cost and criterion 6 deviation documented |
+| Engine comparison (ModSecurity v3) | 1 | Same harness, same CRS 4.25.2, equivalent policy: ModSecurity 3–5× slower; same CRS detection (`docs/evidence/phase-0/json-engine/2026-12-14/`) |
+| RE2 `@rx` operator (own, cgo) | 1 | `poc/coraza-caddy/rxengine/`: unit + differential tests (`-race`), go-ftw 4,987/0 (3 runs), corpus 40/40 |
+| Own JSON corpus (benign, attacks, encodings, content types, limits) | 1 | `tests/json-corpus/` (40 cases) |
+| Content-type confusion rule 100100 | 1 | `poc/coraza-caddy/teledata-rules.conf`; corpus + go-ftw (no false positives) |
 | License verification at source (P0-07) | 2 | `docs/audit/LICENSE_AUDIT.md`: Go modules of the harness verified from LICENSE files; the rest pending |
 | Connector maintenance review | 1 | `docs/evidence/phase-0/connector-maintenance-review.md` |
 | Test methodology | 4 | `docs/testing/methodology.md` |
@@ -54,6 +57,7 @@ Tracked files: 129 at `8d326cc`. Code exists only in `poc/` (PoC + test harnesse
 | Custom rules (`rules/custom`) | 5 | Empty folder |
 | False-positive handling / scoped exclusions | 5 | — |
 | Signed config bundles, atomic apply, rollback | 4 | ADR-0003 |
+| Per-site inspection concurrency limit (`inspect_limit`) | 1 | `poc/coraza-caddy/inspectlimit/` unit tests (`-race`) + `tests/dos/inspect-limit.sh` (0 leaks) |
 | Fail-closed inspection | 2 | Unknown host → 421, body/argument limit → 400 (`coraza.conf-recommended` 200002–200005). No test of engine failure or config-load failure |
 | Request redaction (cookies, tokens, bodies) | 5 | Audit engine is Off in the PoC. `SecAuditLogParts ABIJDEFHZ` in `coraza.conf-recommended` would log headers and bodies if enabled (SECURITY_FINDINGS S-03) |
 
@@ -78,7 +82,7 @@ Tracked files: 129 at `8d326cc`. Code exists only in `poc/` (PoC + test harnesse
 
 | Feature | Status |
 |---|---|
-| Rate limiting (`waf_ratelimit`), bots (`waf_bot`), brute force, scanners, anomalies, campaigns | 5 (`dataplane/` empty) |
+| Rate limiting (`waf_ratelimit`), bots (`waf_bot`), brute force, scanners, anomalies, campaigns | 5 (`dataplane/` empty). Only the per-site inspection concurrency limit exists (PoC) |
 
 ## Phase 6 — Continuous learning
 

@@ -27,6 +27,7 @@ COPY --from=build /out/versions.txt /versions.txt
 COPY --from=build /out/crs /etc/caddy/crs
 COPY coraza.conf-recommended /etc/caddy/coraza.conf-recommended
 COPY Caddyfile /etc/caddy/Caddyfile
+COPY teledata-rules.conf /etc/caddy/teledata-rules.conf
 ENV XDG_DATA_HOME=/tmp/data XDG_CONFIG_HOME=/tmp/config PL=1
 EXPOSE 8080 8443/tcp 8443/udp
 ENTRYPOINT ["/caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]

@@ -51,6 +51,7 @@
 
 		Include /etc/caddy/crs/crs-setup.conf.example
 		Include /etc/caddy/crs/rules/*.conf
+		Include /etc/caddy/teledata-rules.conf
 		`
 	}
 	reverse_proxy backend:8081

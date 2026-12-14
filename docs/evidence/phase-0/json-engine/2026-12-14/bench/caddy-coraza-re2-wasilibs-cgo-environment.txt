@@ -1,0 +1,19 @@
+date: 2026-12-14T15:48:25Z
+== WAF host ==
+Linux 6.8.0-155-generic x86_64
+Ubuntu 24.04.4 LTS
+CPU(s):                                  4
+Model name:                              Intel(R) Xeon(R) W-2135 CPU @ 3.70GHz
+Thread(s) per core:                      1
+Core(s) per socket:                      4
+Socket(s):                               1
+               total        used        free      shared  buff/cache   available
+Mem:           7.8Gi       696Mi       1.5Gi       1.1Mi       5.8Gi       7.1Gi
+governor: n/a
+docker 29.10.2
+image sha256:16eb225c5eb7a5506a02bebee626ef77ebe78feb0282a61a417f1d720df753e7
+== Load generator ==
+Linux 6.8.0-155-generic x86_64
+CPU(s):                                  2
+Model name:                              Intel(R) Xeon(R) W-2135 CPU @ 3.70GHz
+k6 v2.4.0 (commit/dd9395906d, go1.27.3, linux/amd64)

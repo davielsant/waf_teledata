@@ -52,6 +52,14 @@ Status: DRAFT — Phase 0.
 | MaxMind GeoLite2 | GeoLite2 EULA, account required | Optional, the org accepts the EULA |
 | MISP communities | Per-community sharing terms (TLP) | Optional |
 
+## 3.1 Runtime additions for the selected engine (ADR-0008, verified 2026-12-14)
+
+| Name | Version | License | Verification | Note |
+|------|---------|---------|--------------|------|
+| wasilibs/go-re2 (cgo mode) | v1.6.0 | MIT (wrapper), cre2 BSD-style | Module LICENSE and NOTICE.txt read | Only RE2 dependency linked; no WASM in cgo builds |
+| Debian libre2-9 | 20220601+dfsg-1+b1 | BSD-3-Clause | Debian copyright file read | Ship the copyright file in the image |
+| gcr.io/distroless/cc-debian12 | tag (pin by digest) | glibc LGPL-2.1+, libstdc++/libgcc GPL-3.0 + GCC Runtime Library Exception | Debian copyright files | Runtime base for the cgo build |
+
 ## 4. Test / dev tools (not shipped)
 
 | Name | License | Note |
@@ -67,7 +75,8 @@ Status: DRAFT — Phase 0.
 | govulncheck | BSD-3-Clause | Go vulnerability scanning |
 | quic-go | MIT | HTTP/3 test client in the PoC (`h3client/`). Also an indirect dependency of Caddy. |
 | albedo (coreruleset) | To verify | Echo backend for go-ftw (container image, test only) |
-| coraza-wasilibs v0.3.0 | Apache-2.0 (module LICENSE read 2026-12-14) | Profiling harness only (`poc/coraza-profile`). Candidate regex engine, see `docs/audit/PERFORMANCE_AUDIT.md` |
+| coraza-wasilibs v0.3.0 | Apache-2.0 (module LICENSE read 2026-12-14) | Profiling harness only (`poc/coraza-profile`). Not used by the product: its `rx` operator was ported to `rxengine/re2.go` |
+| owasp/modsecurity-crs:4.25-nginx-202612090212-lts | libmodsecurity Apache-2.0, nginx BSD-2 (per upstream, files not read) | Engine comparison only (`poc/modsecurity`) |
 | wasilibs/go-re2 v1.6.0, go-aho-corasick v0.6.0, go-libinjection v0.5.0 | MIT wrappers; embedded WASM code (RE2, cre2, libc++, Rust aho-corasick, libinjection) has its own licences, notices incomplete | Profiling only. **Category B** until every embedded notice is confirmed (`docs/audit/LICENSE_AUDIT.md` §3) |
 | tetratelabs/wazero v1.12.0 | Apache-2.0 (module LICENSE read 2026-12-14) | WASM runtime used by wasilibs. Profiling only |
 | alpine, debian-slim images | Mixed (distribution packages) | Test harness helper containers only |

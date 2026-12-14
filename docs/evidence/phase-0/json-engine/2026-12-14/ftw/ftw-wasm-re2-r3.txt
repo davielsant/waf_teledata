@@ -1,0 +1,35 @@
+ Volume ftw_logs Creating 
+ Network ftw_default Creating 
+ Volume ftw_logs Created 
+ Network ftw_default Created 
+ Container ftw-backend-1 Creating 
+ Container ftw-chown-1 Creating 
+ Container ftw-backend-1 Created 
+ Container ftw-chown-1 Created 
+ Container ftw-caddy-1 Creating 
+ Container ftw-caddy-1 Created 
+ Container ftw-coraza-logs-1 Creating 
+ Container ftw-coraza-logs-1 Created 
+ Container ftw-backend-1 Starting 
+ Container ftw-chown-1 Starting 
+ Container ftw-backend-1 Started 
+ Container ftw-chown-1 Started 
+ Container ftw-chown-1 Waiting 
+ Container ftw-chown-1 Exited 
+ Container ftw-caddy-1 Starting 
+ Container ftw-caddy-1 Started 
+ Container ftw-coraza-logs-1 Starting 
+ Container ftw-coraza-logs-1 Started 
+ Container ftw-ftw-run-e4651fd27d3e Creating 
+ Container ftw-ftw-run-e4651fd27d3e Created 
+[1/1] Testing application reachability
+[Wait] Waiting for response from http://caddy:8080. Timeout: 15s   [Wait] Waiting for response from http://caddy:8080. Timeout: 14s   
+[Ok] Got status code 200, expected 200. Ready to start.
+🛠️ Starting tests!
+🚀 Running go-ftw!
+💥 999999-33 failed in 9.581303ms (RTT 53.237263ms)
+➕ run 4987 total tests in 48.421999373s
+⏭ skipped 0 tests
+☝ ignored 45 tests
+👎 1 test(s) failed to run: ["999999-33"]
+Error: failed 1 tests

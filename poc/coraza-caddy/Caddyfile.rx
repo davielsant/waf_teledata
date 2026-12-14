@@ -1,0 +1,84 @@
+# Phase 0 PoC, candidate configuration for Dockerfile.rx images: same sites and policies as Caddyfile,
+# plus explicit resource controls against inspection-cost DoS (docs/audit/PERFORMANCE_AUDIT.md §6):
+#   - inspect_limit: at most N requests per site in inspection at once; beyond that 503 + log, never uninspected
+#   - SecRequestBodyLimit per site (413 from Coraza, SecRequestBodyLimitAction Reject)
+#   - SecArgumentsLimit / SecRequestBodyJsonDepthLimit from coraza.conf-recommended (400, rules 200004/200005/200002)
+#   - server timeouts against slow headers and slow bodies
+{
+	auto_https disable_redirects
+	local_certs
+	skip_install_trust
+	order coraza_waf first
+	order inspect_limit before coraza_waf
+	admin localhost:2019
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+			idle 2m
+		}
+	}
+}
+
+# Blocking-mode site (HTTP/1.1 on 8080; TLS with h1/h2/h3 on 8443)
+http://block.test:8080, https://block.test:8443 {
+	inspect_limit {
+		max_concurrent {$INSPECT_MAX:16}
+		wait_timeout 1s
+	}
+	coraza_waf {
+		directives `
+			Include /etc/caddy/coraza.conf-recommended
+			SecRuleEngine On
+			SecResponseBodyAccess Off
+			SecAuditEngine Off
+			SecRequestBodyLimit 1048576
+			SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level={$PL}"
+			# Close GHSA-6jp8-c2w2-x7wr: CRS 4.25 LTS keeps XML attribute inspection opt-in.
+			SecAction "id:900510,phase:1,pass,t:none,nolog,setvar:tx.crs_xml_attr_inspect=1"
+			Include /etc/caddy/crs/crs-setup.conf.example
+			Include /etc/caddy/crs/rules/*.conf
+			Include /etc/caddy/teledata-rules.conf
+		`
+	}
+	reverse_proxy 127.0.0.1:9000
+}
+
+# Detection-only site
+http://detect.test:8080, https://detect.test:8443 {
+	inspect_limit {
+		max_concurrent {$INSPECT_MAX:16}
+		wait_timeout 1s
+	}
+	coraza_waf {
+		directives `
+			Include /etc/caddy/coraza.conf-recommended
+			SecRuleEngine DetectionOnly
+			SecResponseBodyAccess Off
+			SecAuditEngine Off
+			SecRequestBodyLimit 1048576
+			SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level={$PL}"
+			# Close GHSA-6jp8-c2w2-x7wr: CRS 4.25 LTS keeps XML attribute inspection opt-in.
+			SecAction "id:900510,phase:1,pass,t:none,nolog,setvar:tx.crs_xml_attr_inspect=1"
+			Include /etc/caddy/crs/crs-setup.conf.example
+			Include /etc/caddy/crs/rules/*.conf
+			Include /etc/caddy/teledata-rules.conf
+		`
+	}
+	reverse_proxy 127.0.0.1:9000
+}
+
+# Benchmark baseline only: proxy without WAF. Never a production pattern.
+http://nowaf.test:8080 {
+	reverse_proxy 127.0.0.1:9000
+}
+
+# Unknown Host -> refuse (fail-closed default)
+http://:8080 {
+	respond "unknown host" 421
+}
+
+# Stand-in origin (in production: real origin servers on the origin VLAN)
+http://127.0.0.1:9000 {
+	respond "origin ok" 200
+}

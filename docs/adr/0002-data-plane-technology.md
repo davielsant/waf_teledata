@@ -1,6 +1,6 @@
 # ADR-0002 — Data-plane technology
 
-**Status:** Proposed — **decision blocked on the PoC** (`poc/coraza-caddy/`) · 2026-12-07
+**Status:** Accepted (engineering) — option 1, amended by [ADR-0008](0008-regex-engine-and-inspection-limits.md) · 2026-12-14. The deviation from criterion 6 for large JSON bodies awaits the project owner's sign-off (ADR-0008 §5). Proposed 2026-12-07.
 
 **Context.** The spec prefers Caddy + Coraza + CRS, and requires a compatibility, maintenance and performance PoC before final selection.
 
@@ -18,3 +18,5 @@
 **Consequences if accepted.** One binary, custom modules in Go, the same language as the control plane. We take on the risk of connector maintenance (R1) and may need to maintain a fork.
 
 **Consequences if rejected.** Evaluate Option 2 first (Apache-2.0 Coraza engine retained, so the CRS behavior stays the same). Custom modules move to SPOE/Lua.
+
+**Decision (2026-12-14).** Option 1, with the RE2 `@rx` operator and explicit per-site inspection limits of ADR-0008. Option 3 (NGINX + ModSecurity v3.0.17, same CRS 4.25.2, equivalent policy) was measured with the same harness and was 3–5× slower on every request shape, with the same CRS detection (including the same content-type confusion bypass). Option 2 (HAProxy + coraza-spoa) uses the same Coraza engine, so it would carry the same regex cost plus a SPOE hop; it was not measured separately.

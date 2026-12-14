@@ -47,7 +47,7 @@ cat "$OUT/environment.txt"
 echo "pl,host,mode,body_shape,body_bytes,vus,rps,avg_ms,p50_ms,p95_ms,p99_ms,max_ms,ok_rate,waf_cpu_pct,waf_mem" > "$CSV"
 
 for pl in $PLS; do
-  on_waf "docker rm -f $NAME >/dev/null 2>&1 || true; docker run -d --name $NAME -e PL=$pl -p $WAF_ADDR:8080:8080 $IMG >/dev/null"
+  on_waf "docker rm -f $NAME >/dev/null 2>&1 || true; docker run -d --name $NAME -e PL=$pl -e WAF_RX_ENGINE=${WAF_RX_ENGINE:-go} -p $WAF_ADDR:8080:8080 $IMG >/dev/null"
   # Wait for Caddy (421 = unknown-Host default site answered)
   for _ in $(seq 1 30); do
     code=$(docker run --rm --network host curlimages/curl:8.11.1 -s -o /dev/null -w '%{http_code}' "http://$WAF_ADDR:8080/" || true)

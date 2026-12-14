@@ -1,0 +1,14 @@
+
+// transformationArgKey identifies one argument within the current phase (see transformationKey for why
+// the key string is referenced by pointer). Added by waf_teledata txcache.
+type transformationArgKey struct {
+	argKey      *byte
+	argIndex    int
+	argVariable variables.RuleVariable
+}
+
+// transformationEntry is the cached result of one transformation-chain prefix for an argument.
+type transformationEntry struct {
+	id    int
+	value transformationValue
+}

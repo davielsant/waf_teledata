@@ -46,6 +46,16 @@ Source: every `dep` line of `docs/evidence/phase-0/poc-coraza-caddy/versions.txt
 
 **No category A component was found in the repository.**
 
+### 3.1 Components added by the JSON performance work (2026-12-14)
+
+| Component | Version | Licence (verified how) | Category | Decision |
+|---|---|---|---|---|
+| `wasilibs/go-re2` (Go wrapper; cgo mode with `-tags re2_cgo`) | 1.6.0 | MIT (module LICENSE); `internal/cre2` BSD-style (module NOTICE.txt) | C | **Adopted** for the candidate engine. In cgo mode its WebAssembly blob is not compiled in |
+| Debian `libre2-9` (RE2 shared library) | 20220601+dfsg-1+b1 (bookworm) | BSD-3-Clause, Google (Debian copyright file, read in the build container). Debian's `+dfsg` repack removes an upstream file under CC BY-NC 2.5; the binary package does not contain it | C | **Adopted**. Ship `/usr/share/doc/libre2-9/copyright` with the image |
+| `gcr.io/distroless/cc-debian12` (adds glibc, libstdc++, libgcc) | tag, to be pinned by digest | glibc LGPL-2.1+, libstdc++/libgcc GPL-3.0 with GCC Runtime Library Exception (Debian copyright files; the exception allows linking proprietary programs) | C, with notice obligations | Adopted as runtime base for the cgo build; collect copyright files with Syft |
+| `corazawaf/coraza-wasilibs` | 0.3.0 | Apache-2.0 | C | **Not adopted**: importing it links wazero, go-aho-corasick and go-libinjection with embedded WASM (category B notices). Its `rx.go` was ported instead (`rxengine/re2.go`, attribution in THIRD_PARTY_NOTICES) |
+| `owasp/modsecurity-crs:4.25-nginx-202612090212-lts` (comparison only) | digest `sha256:eecd726a…` | libmodsecurity Apache-2.0, nginx BSD-2-Clause, CRS Apache-2.0 (per upstream projects; licence files in the image not read) | B until read | Test tool only, not shipped |
+
 ## 4. Planned components not yet verified (all category B until checked)
 
 These are in `docs/phase0/08-dependency-license-inventory.md` but were **not** verified in this pass:

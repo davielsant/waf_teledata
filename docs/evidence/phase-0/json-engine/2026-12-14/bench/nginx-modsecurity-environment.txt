@@ -1,0 +1,5 @@
+date: 2026-12-14T16:01:20Z
+image: owasp/modsecurity-crs:4.25-nginx-202612090212-lts
+owasp/modsecurity-crs@sha256:eecd726a42ada0c5cb6ed5d99d788b38e362e75811b84de02259f36676022215
+4
+6.8.0-155-generic

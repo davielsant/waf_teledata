@@ -12,7 +12,7 @@ Plataforma **Web Application Firewall** autoalojada, en desarrollo: proxy invers
 
 | Fase | Contenido | Estado |
 |------|-----------|--------|
-| **0 — Arquitectura y validación** | Diseño, modelo de amenazas, licencias, PoC de Caddy + Coraza + CRS | **En curso, casi terminada** |
+| **0 — Arquitectura y validación** | Diseño, modelo de amenazas, licencias, PoC de Caddy + Coraza + CRS, motor JSON | **Trabajo técnico terminado; faltan aprobaciones de la organización** |
 | 1 — Proxy inverso funcional | Despliegue Docker Compose, TLS, multidominio, aislamiento de gestión | No iniciada |
 | 2 — WAF operativo | Coraza + CRS por sitio, eventos, falsos positivos | No iniciada (validada técnicamente en el PoC) |
 | 3 — Panel de gestión | Autenticación con MFA, roles, gestión de sitios y reglas, auditoría | No iniciada |
@@ -28,13 +28,13 @@ Plataforma **Web Application Firewall** autoalojada, en desarrollo: proxy invers
 | Criterio | Estado |
 |----------|--------|
 | Documentos de arquitectura, red, flujo de datos y esquema de BD | ✅ Redactados, **pendientes de revisión por la organización** |
-| Modelo de amenazas y decisiones de arquitectura (ADR) | ✅ Redactados (ADR-0002 pendiente) |
+| Modelo de amenazas y decisiones de arquitectura (ADR) | ✅ Redactados; ADR-0002 aceptada (ingeniería) con ADR-0008 |
 | PoC compilado de forma reproducible con versiones fijadas | ✅ |
 | CRS completo en PL1–PL4, sitios independientes en detección y bloqueo | ✅ |
 | Ataques bloqueados en modo bloqueo y registrados en modo detección | ✅ |
 | Verificación de licencias contra cada fuente oficial | ❌ Pendiente |
 | Revisión de mantenimiento del conector Coraza–Caddy | ✅ |
-| Medición de latencia en hardware Linux de referencia | ⚠️ Medida en el equipo de desarrollo y en máquinas virtuales Linux de un hipervisor compartido (cifras orientativas). Falta un servidor con núcleos dedicados |
+| Medición de latencia y elección del motor | ✅ Motor elegido (RE2 nativo) y comparado con ModSecurity; ⚠️ falta medir en un servidor con núcleos dedicados |
 | Respuestas de la organización (certificados, VPN, SIEM) | ❌ Pendiente |
 
 Detalle completo: [docs/phase0/12-phase0-acceptance-criteria.md](docs/phase0/12-phase0-acceptance-criteria.md).
@@ -55,22 +55,23 @@ Un **PoC del plano de datos** en [`poc/coraza-caddy/`](poc/coraza-caddy/):
 - **Validado también en Linux real** (Ubuntu Server 24.04.4, máquina virtual): mismos resultados funcionales que en Windows (108 pruebas correctas; las 3 que fallan son falsos positivos conocidos de PL2–PL4 en una búsqueda normal), paridad HTTP/1.1-2-3 y 100 recargas estables.
 - **Banco de medición en dos máquinas** ([`bench-remote.sh`](poc/coraza-caddy/bench-remote.sh)): el generador de carga k6 corre en otra máquina y controla el WAF por SSH, para no compartir CPU con él.
 
-### Rendimiento medido (sin WAF frente a WAF en bloqueo, PL1, 1 cliente)
+### Rendimiento medido y motor elegido (PL1, coste añadido sobre el proxy sin WAF)
 
-Cifras **orientativas**: máquinas virtuales Linux en un hipervisor Proxmox compartido y con CPU sobreasignada, generador de carga en otra máquina virtual (2026-12-11). No son cifras de referencia.
+Cifras **orientativas**: máquinas virtuales Linux en un hipervisor Proxmox compartido y con CPU sobreasignada, con el generador de carga en otra máquina virtual (2026-12-14). Las tres opciones se midieron con el mismo banco, los mismos datos y las mismas reglas (CRS 4.25.2).
 
-| Petición | p95 sin WAF | p95 con WAF | Coste añadido (objetivo: < 10 ms) | Peticiones/s con 4 vCPU |
-|----------|-------------|-------------|-----------------------------------|--------------------------|
-| GET | 0,63 ms | 3,19 ms | +2,6 ms ✅ | ~1.600 |
-| JSON 0,5 KB (34 campos) | 0,69 ms | 18,0 ms | +17 ms ❌ | ~230 |
-| JSON 12,6 KB (904 campos) | 0,84 ms | 460 ms | +460 ms ❌ | ~9 |
-| JSON 16,5 KB (1 campo largo) | 0,97 ms | 217 ms | +216 ms ❌ | ~20 |
+| Petición | Coraza con el motor original de Go | **Coraza con RE2 nativo (elegido)** | NGINX + ModSecurity v3 |
+|----------|------------------------------------|--------------------------------------|------------------------|
+| GET | +2,2 ms | **+2,1 ms** | +10,7 ms |
+| JSON 0,5 KB (34 campos) | +15,7 ms | **+9,6 ms** | +47,7 ms |
+| JSON 12,6 KB (904 campos) | +404 ms | **+270 ms** | +1.157 ms |
+| JSON 16,5 KB (1 campo largo) | +187 ms | **+18 ms** | +64 ms |
 
-- El coste por petición coincide (±20 %) con el del equipo de desarrollo: **la lentitud con JSON está en el motor y las reglas**, no en el entorno de pruebas.
-- Cada petición ocupa un núcleo completo mientras se inspecciona; PL4 reduce el rendimiento a la mitad y bloquea JSON legítimo.
-- Sin WAF, el mismo proxy atiende entre 6.000 y 10.000 peticiones/s.
+(mediana con 1 cliente; p95 y peticiones/s en [PERFORMANCE_AUDIT.md §7.3](docs/audit/PERFORMANCE_AUDIT.md))
 
-Detalle: [RESULTS.md §4.4](poc/coraza-caddy/RESULTS.md) · Datos en bruto: [docs/evidence/phase-0/reference-benchmark/](docs/evidence/phase-0/reference-benchmark/2026-12-11-proxmox-shared/hypervisor.md)
+- **Motor elegido ([ADR-0008](docs/adr/0008-regex-engine-and-inspection-limits.md)):** Caddy + Coraza + CRS con un operador `@rx` propio sobre RE2 nativo. **No pierde detecciones**: 4.987 pruebas de CRS con 0 fallos y el corpus JSON propio de 40 casos con los mismos veredictos.
+- **Bypass corregido:** un JSON con ataque enviado como formulario (`application/x-www-form-urlencoded`) pasaba CRS tanto en Coraza como en ModSecurity. La regla propia 100100 lo rechaza.
+- **Protección contra saturación:** límite de inspecciones simultáneas por sitio (503 explícito y registrado, nunca sin inspeccionar), límite de cuerpo de 1 MB y tiempos máximos de lectura. Prueba con 400 peticiones pesadas en paralelo: 0 ataques dejados pasar.
+- **Limitación pendiente:** los JSON con cientos de campos siguen costando ~0,3 ms por campo, una cifra acotada por los límites de cada sitio. El objetivo de < 10 ms no se cumple para JSON grandes con ningún motor medido; la desviación está pendiente de aprobación ([ADR-0008 §5](docs/adr/0008-regex-engine-and-inspection-limits.md)).
 
 Resultados: [poc/coraza-caddy/RESULTS.md](poc/coraza-caddy/RESULTS.md) · Evidencias en bruto: [docs/evidence/phase-0/](docs/evidence/phase-0/)
 
@@ -133,7 +134,7 @@ El motor de reglas es **OWASP CRS 4.25.2**. Se ejecutó la batería oficial de r
 |---------|-------------------|-----------------------------------------------------------------------|------------------------------|
 | Madurez | PoC, sin producto | Maduros, años en producción | Maduros, con soporte |
 | Detección de firmas | CRS 4.25.2, mismo conjunto de reglas, validado con go-ftw | CRS | Reglas propias y gestionadas |
-| Rendimiento | **Por debajo de lo esperado**, en el equipo de desarrollo y en Linux: +2,6 ms (p95) por GET, **+17 ms por un JSON de 0,5 KB y +216 a +460 ms por un JSON de 12–16 KB**; ~230 peticiones JSON/s con 4 vCPU (riesgo R17) | No comparado | No comparado |
+| Rendimiento | GET +2,1 ms; JSON 0,5 KB +9,6 ms; JSON con un campo largo de 16,5 KB +18 ms; JSON de 904 campos +270 ms (riesgo R17, acotado con límites por sitio) | 3–5 veces más lento con el mismo CRS (ModSecurity v3, medido) | No comparado |
 | Mitigación de DDoS volumétrico | No (solo en las instalaciones) | No | Sí, en las redes globales de los proveedores |
 | Panel, inteligencia de amenazas y aprendizaje | Diseñados, no implementados | Varían según el producto | Sí |
 | Coste de licencia | Ninguno obligatorio | Ninguno | Suscripción |
@@ -171,11 +172,10 @@ Todo escucha solo en `127.0.0.1` o en redes Docker internas. Los resultados se g
 ## 6. Qué falta para terminar
 
 1. **Cerrar la Fase 0:**
-   - Perfilar la CPU de Coraza con cuerpos JSON para saber qué reglas concentran el coste.
-   - Medir NGINX + ModSecurity v3 con el mismo banco de pruebas, como alternativa.
-   - Confirmar las cifras en un servidor con núcleos dedicados (Ubuntu Server 24.04 LTS sin escritorio).
-   - Decidir la tecnología del plano de datos ([ADR-0002](docs/adr/0002-data-plane-technology.md)).
-   - Fijar por digest la imagen de compilación de Go del PoC (limitación L-016).
+   - Aprobación de la organización: revisiones P0-01/02/10, respuestas P0-11 y la desviación del objetivo de latencia (ADR-0008 §5).
+   - Verificar en origen las licencias restantes (fuentes de datos, panel y plano de control).
+   - Medir en un servidor con núcleos dedicados (Ubuntu Server 24.04 LTS sin escritorio).
+   - Fijar por digest las imágenes base (limitación L-016).
    - Verificar las licencias.
    - Revisión y aprobación por la organización.
 2. **Fases 1 a 9:** todo el producto (ver la tabla de la sección 1 y [docs/phase0/11-roadmap.md](docs/phase0/11-roadmap.md)).
