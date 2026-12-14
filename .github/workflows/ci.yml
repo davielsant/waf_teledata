@@ -43,10 +43,10 @@ jobs:
           docker build -f dataplane/Dockerfile.agent --target lab-origin -t waf-teledata/lab-origin:ci dataplane
       - name: proxy starts fail-closed
         run: |
-          docker run -d --name p --sysctl net.ipv4.ip_unprivileged_port_start=0 -p 127.0.0.1:18080:80 waf-teledata/proxy:ci
-          for i in $(seq 30); do [ "$(docker inspect -f '{{.State.Health.Status}}' p)" = healthy ] && break; sleep 2; done
+          docker run -d --name waf-proxy-ci --sysctl net.ipv4.ip_unprivileged_port_start=0 -p 127.0.0.1:18080:80 waf-teledata/proxy:ci
+          for i in $(seq 30); do [ "$(docker inspect -f '{{.State.Health.Status}}' waf-proxy-ci)" = healthy ] && break; sleep 2; done
           code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: any.test' http://127.0.0.1:18080/)
-          docker rm -f p
+          docker rm -f waf-proxy-ci
           test "$code" = 503
   scripts:
     runs-on: ubuntu-24.04
