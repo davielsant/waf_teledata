@@ -27,7 +27,7 @@ Evidence: `docs/evidence/phase-3/2026-12-14/`. Design: ADR-0010.
 | P3-09 | Overview and event search on real data | `e2e.txt` (events of real attacks searchable by site + category; overview counts); `screenshots/2-overview.jpg` | ☑ |
 | P3-10 | Management isolation: dashboard bound to loopback by default | `e2e.txt` (`127.0.0.1:8443` only) | ☑ |
 | P3-11 | Web UI usable in a browser: login, MFA, password change, overview, events, sites, audit | `screenshots/1..5` (in-app browser through an SSH tunnel) | ☑ |
-| P3-12 | Licences of new dependencies verified; CI covers API, UI build and the XSS lint | `web-npm-licenses.csv`; `.github/workflows/ci.yml` | ☑ when CI is green |
+| P3-12 | Licences of new dependencies verified; CI covers API, UI build and the XSS lint | `web-npm-licenses.csv`; `.github/workflows/ci.yml`; CI run 49385034926 green (11/11 jobs, incl. `web` and the API image) on commit 26e2f48 | ☑ |
 
 ## Defects found while building and testing Phase 3 (fixed)
 
