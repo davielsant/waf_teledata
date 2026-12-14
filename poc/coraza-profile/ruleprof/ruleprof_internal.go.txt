@@ -1,0 +1,50 @@
+package corazawaf
+
+// Profiling-only addition (poc/coraza-profile/ruleprof). Not part of upstream Coraza.
+
+import (
+	"fmt"
+	"strconv"
+	"sync"
+	"time"
+)
+
+var (
+	profMu    sync.Mutex
+	profTotal = map[string]time.Duration{}
+	profOp    = map[string]time.Duration{}
+)
+
+func profKey(r *Rule) string {
+	id := r.ID_
+	if id == noID {
+		id = r.ParentID_
+	}
+	if id == noID {
+		return fmt.Sprintf("%s#L%d", r.File_, r.Line_)
+	}
+	return strconv.Itoa(id)
+}
+
+func profAdd(m map[string]time.Duration, r *Rule, d time.Duration) {
+	profMu.Lock()
+	m[profKey(r)] += d
+	profMu.Unlock()
+}
+
+// RuleProfileSnapshot returns copies of the accumulated per-rule times and optionally resets them.
+func RuleProfileSnapshot(reset bool) (total, op map[string]time.Duration) {
+	profMu.Lock()
+	defer profMu.Unlock()
+	total, op = make(map[string]time.Duration, len(profTotal)), make(map[string]time.Duration, len(profOp))
+	for k, v := range profTotal {
+		total[k] = v
+	}
+	for k, v := range profOp {
+		op[k] = v
+	}
+	if reset {
+		profTotal, profOp = map[string]time.Duration{}, map[string]time.Duration{}
+	}
+	return total, op
+}

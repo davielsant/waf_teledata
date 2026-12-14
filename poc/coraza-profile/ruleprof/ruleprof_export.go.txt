@@ -1,0 +1,14 @@
+package coraza
+
+// Profiling-only addition (poc/coraza-profile/ruleprof). Not part of upstream Coraza.
+
+import (
+	"time"
+
+	"github.com/corazawaf/coraza/v3/internal/corazawaf"
+)
+
+// RuleProfileSnapshot returns accumulated wall time per rule ID: whole evaluation and operator only.
+func RuleProfileSnapshot(reset bool) (total, op map[string]time.Duration) {
+	return corazawaf.RuleProfileSnapshot(reset)
+}

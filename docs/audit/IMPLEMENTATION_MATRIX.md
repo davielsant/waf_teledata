@@ -1,0 +1,119 @@
+# Implementation Matrix
+
+Date: 2026-12-14. Checked against the repository at commit `8d326cc` plus the profiling work of this audit.
+
+Status codes (from the audit brief):
+1 = implemented and tested · 2 = partial · 3 = code exists, not integrated · 4 = documentation/design only · 5 = does not exist · 6 = exists with defects or risks · 7 = cannot be verified yet.
+
+Rule used: a feature counts as implemented only if working code exists **and** a test ran against it. A directory, design section or `.gitkeep` does not count.
+
+## Repository reality
+
+Tracked files: 129 at `8d326cc`. Code exists only in `poc/` (PoC + test harnesses). `controlplane/`, `dataplane/`, `web/`, `learning/`, `db/migrations/`, `deploy/`, `tests/`, `sbom/` and every `rules/*/` folder contain only `.gitkeep`. There is no CI configuration (no `.github/`).
+
+## Phase 0 — Architecture and validation
+
+| Feature | Status | Evidence / location |
+|---|---|---|
+| Architecture docs 01–05, 07, 09–11 | 4 | `docs/phase0/`. Not reviewed by the organization (P0-01) |
+| Threat model | 4 | `docs/phase0/06-threat-model.md` (P0-02 open) |
+| ADR-0001…0007 | 4 | `docs/adr/`. ADR-0002 still "Proposed" |
+| Reproducible PoC build (pinned Caddy/coraza-caddy/xcaddy, CRS by checksum) | 6 | `poc/coraza-caddy/Dockerfile`. Go builder and distroless base images are pinned by tag, not digest (L-016) |
+| CRS PL1–PL4, two sites (detect / block), unknown host 421 | 1 | `poc/coraza-caddy/test.sh`, `docs/evidence/phase-0/poc-coraza-caddy/report.txt`; Linux run 108/3 (3 = known PL ≥ 2 false positives, L-009) |
+| h1/h2/h3 parity | 1 | `test.sh` + `h3client/` |
+| Hot reload stability | 1 | 1,000-reload soak, `report-soak-1000.txt` |
+| CRS regression (go-ftw) | 1 / 6 | 4,987 tests, 0 failures, 45 ignored. 10 ignores are marked "TODO investigate" with no reason (`ftw/ftw.yml`) |
+| Latency baseline | 2 | RESULTS.md §4.1–4.4. No dedicated reference hardware |
+| JSON performance root cause | 2 | `docs/audit/PERFORMANCE_AUDIT.md` (this audit): located, not solved |
+| Engine comparison (ModSecurity v3) | 5 | Not started |
+| License verification at source (P0-07) | 2 | `docs/audit/LICENSE_AUDIT.md`: Go modules of the harness verified from LICENSE files; the rest pending |
+| Connector maintenance review | 1 | `docs/evidence/phase-0/connector-maintenance-review.md` |
+| Test methodology | 4 | `docs/testing/methodology.md` |
+| Lab benchmark harness on two machines | 1 | `poc/coraza-caddy/bench-remote.sh`, evidence 2026-12-11 |
+
+## Phase 1 — Installable reverse proxy
+
+| Feature | Status | Evidence / location |
+|---|---|---|
+| Docker Compose deployment | 4 | Design in `docs/phase0/10-docker-compose-design.md`; `deploy/` empty |
+| Install / upgrade / backup / restore scripts | 5 | — |
+| Guided initial configuration | 5 | — |
+| TLS / certificate management | 2 | PoC uses Caddy `local_certs` only. No ACME/imported certificates per site |
+| Multi-domain routing | 2 | Two hard-coded sites in the PoC Caddyfile |
+| Origin protection (origins accept only WAF traffic) | 4 | `docs/phase0/03-network-topology.md`; `deploy/` has no nftables samples |
+| Health checks | 5 | — |
+| Secrets management | 5 | — |
+
+## Phase 2 — Operational WAF
+
+| Feature | Status | Evidence / location |
+|---|---|---|
+| Coraza + CRS per site | 2 | PoC only, per-site directives inline in the Caddyfile |
+| Independent policies per site (mode, PL, limits, exclusions) | 2 | Mode and PL only, in the PoC |
+| Structured security events (`waf_events`) | 4 | ADR-0005. Coraza native log lines lack the hostname (L-010) |
+| Custom rules (`rules/custom`) | 5 | Empty folder |
+| False-positive handling / scoped exclusions | 5 | — |
+| Signed config bundles, atomic apply, rollback | 4 | ADR-0003 |
+| Fail-closed inspection | 2 | Unknown host → 421, body/argument limit → 400 (`coraza.conf-recommended` 200002–200005). No test of engine failure or config-load failure |
+| Request redaction (cookies, tokens, bodies) | 5 | Audit engine is Off in the PoC. `SecAuditLogParts ABIJDEFHZ` in `coraza.conf-recommended` would log headers and bodies if enabled (SECURITY_FINDINGS S-03) |
+
+## Phase 3 — Management UI
+
+| Feature | Status |
+|---|---|
+| Dashboard, site management, attack events, rule management, threat-intel view | 5 (`web/` empty) |
+| Map 1 (estimated IP location) and Map 2 (registrant location of the IP block / ASN) | 5 |
+| Management API (Go) | 5 (`controlplane/` empty) |
+| Auth, MFA, RBAC, sessions, CSRF, audit | 4 (design only) |
+| Database schema / migrations / RLS | 4 (`05-database-schema.md`; `db/migrations/` empty) |
+
+## Phase 4 — Threat intelligence
+
+| Feature | Status |
+|---|---|
+| Feed ingestion, dedup, confidence, expiry, provenance, correlation, local cache | 4 (doc 04 data flow; source terms not verified, LICENSE_AUDIT §4) |
+| Geo/ASN databases | 4 (DB-IP Lite named; licence not re-verified) |
+
+## Phase 5 — Behavioural detection
+
+| Feature | Status |
+|---|---|
+| Rate limiting (`waf_ratelimit`), bots (`waf_bot`), brute force, scanners, anomalies, campaigns | 5 (`dataplane/` empty) |
+
+## Phase 6 — Continuous learning
+
+| Feature | Status |
+|---|---|
+| Local ML (clustering, anomaly detection), candidate rules, historical replay, human approval, rollback | 4 (ADR-0007; `learning/` empty) |
+
+## Phase 7 — Advanced protection
+
+| Feature | Status |
+|---|---|
+| API security, adaptive challenges, dynamic rules, controlled automatic response | 5 |
+| SQLi, XSS, RCE, LFI, scanner UA (CRS) | 1 (PoC attack sample + go-ftw) |
+| RFI, PHP, generic, Java, session fixation, protocol, multipart (CRS) | 2 (go-ftw only, no own corpus) |
+| Response inspection (data leakage, web shells) | 6 (rules exist in CRS, disabled by default for latency, L-014) |
+| SSRF, request smuggling beyond CRS 921, credential stuffing, exfiltration, WebSocket frames | 5 / 4 |
+| IP / ASN / geo access policies | 5 |
+
+## Phase 8 — Production hardening
+
+| Feature | Status |
+|---|---|
+| Observability (metrics, logs, alerts), log rotation, retention | 5 |
+| Backups and restore tests | 5 |
+| SBOM | 5 (`sbom/` empty) |
+| CI (build, tests, licence gate, vulnerability scan) | 5 |
+
+## Phase 9 — Multi-tenant readiness
+
+| Feature | Status |
+|---|---|
+| Organizations, isolation (RLS), per-org roles, policies and audit | 4 (ADR-0006, schema doc) |
+
+## Summary
+
+Status 1 (implemented and tested) appears only in Phase 0 PoC validation and the CRS core attack classes. Every Phase 1–9 product feature is status 4 (design) or 5 (absent).
+
+The project is a validated Phase 0 PoC plus design documents. **No product component exists yet.** Phase 0 cannot close until ADR-0002 is decided, and that decision depends on solving or bounding the JSON inspection cost.

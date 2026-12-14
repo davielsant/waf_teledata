@@ -1,0 +1,6 @@
+Mon Dec 14 01:35:10 PM UTC 2026
+6.8.0-155-generic
+CPU(s):                                  4
+Model name:                              Intel(R) Xeon(R) W-2135 CPU @ 3.70GHz
+               total        used        free      shared  buff/cache   available
+Mem:           7.8Gi       685Mi       2.6Gi       1.1Mi       4.8Gi       7.1Gi

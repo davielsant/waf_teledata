@@ -1,0 +1,49 @@
+File: prof
+Build ID: 8fe5c6010ff6115c8c2e29397a83d153e2bf61cb
+Type: cpu
+Time: 2026-12-14 13:16:58 UTC
+Duration: 21.19s, Total samples = 22.13s (104.41%)
+Showing nodes accounting for 19.10s, 86.31% of 22.13s total
+Dropped 299 nodes (cum <= 0.11s)
+Showing top 40 nodes out of 77
+      flat  flat%   sum%        cum   cum%
+        5s 22.59% 22.59%      6.11s 27.61%  regexp.(*machine).add
+     2.45s 11.07% 33.66%      4.58s 20.70%  regexp.(*machine).step
+     2.34s 10.57% 44.24%      2.34s 10.57%  internal/runtime/maps.ctrlGroup.matchH2 (inline)
+     1.49s  6.73% 50.97%      3.08s 13.92%  regexp.(*Regexp).tryBacktrack
+     1.05s  4.74% 55.72%      1.68s  7.59%  regexp/syntax.(*Inst).MatchRunePos
+     0.73s  3.30% 59.01%      0.73s  3.30%  runtime.memmove
+     0.63s  2.85% 61.86%      0.63s  2.85%  unicode.SimpleFold
+     0.53s  2.39% 64.26%      0.53s  2.39%  regexp.(*bitState).shouldVisit (inline)
+     0.47s  2.12% 66.38%     10.56s 47.72%  regexp.(*machine).match
+     0.43s  1.94% 68.32%      0.45s  2.03%  regexp.(*machine).alloc (inline)
+     0.39s  1.76% 70.09%      0.41s  1.85%  regexp.(*inputString).step
+     0.36s  1.63% 71.71%      0.36s  1.63%  internal/runtime/maps.memHashAES
+     0.28s  1.27% 72.98%      0.38s  1.72%  regexp.(*bitState).push (inline)
+     0.26s  1.17% 74.15%      4.63s 20.92%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).transformArg
+     0.24s  1.08% 75.24%      0.63s  2.85%  runtime.scanObject
+     0.22s  0.99% 76.23%      3.53s 15.95%  regexp.(*Regexp).backtrack
+     0.19s  0.86% 77.09%      2.93s 13.24%  runtime.mapaccess2
+     0.19s  0.86% 77.95%      0.32s  1.45%  runtime.tryDeferToSpanScan
+     0.18s  0.81% 78.76%     20.74s 93.72%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).doEvaluate
+     0.18s  0.81% 79.58%      0.18s  0.81%  internal/runtime/maps.ctrlGroup.anyFull
+     0.18s  0.81% 80.39%      0.19s  0.86%  strings.ToLower
+     0.15s  0.68% 81.07%      0.15s  0.68%  runtime.futex
+     0.14s  0.63% 81.70%      0.94s  4.25%  runtime.mapassign
+     0.11s   0.5% 82.20%      0.22s  0.99%  internal/runtime/maps.(*Iter).Next
+     0.11s   0.5% 82.69%      0.19s  0.86%  runtime.scanObjectsSmall
+     0.10s  0.45% 83.15%      0.93s  4.20%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Transaction).GetField
+     0.09s  0.41% 83.55%      1.77s  8.00%  regexp/syntax.(*Inst).MatchRune (inline)
+     0.08s  0.36% 83.91%      0.29s  1.31%  github.com/corazawaf/coraza/v3/internal/collections.(*NamedCollectionNames).FindAll
+     0.07s  0.32% 84.23%      0.18s  0.81%  internal/runtime/maps.MemHash64
+     0.07s  0.32% 84.55%     14.26s 64.44%  regexp.(*Regexp).find
+     0.06s  0.27% 84.82%     14.37s 64.93%  github.com/corazawaf/coraza/v3/internal/operators.(*rx).Evaluate
+     0.06s  0.27% 85.09%      0.41s  1.85%  internal/runtime/maps.MemHash
+     0.05s  0.23% 85.31%     14.82s 66.97%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).executeOperator (inline)
+     0.05s  0.23% 85.54%      0.46s  2.08%  runtime.memhash
+     0.04s  0.18% 85.72%      0.24s  1.08%  github.com/corazawaf/coraza/v3/internal/collections.(*Map).FindAll
+     0.03s  0.14% 85.86%     13.65s 61.68%  regexp.(*Regexp).FindStringSubmatchIndex
+     0.03s  0.14% 85.99%      0.22s  0.99%  runtime.typedmemmove
+     0.03s  0.14% 86.13%      0.70s  3.16%  type:.hash.M17K7M8
+     0.02s  0.09% 86.22%     20.76s 93.81%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).Evaluate
+     0.02s  0.09% 86.31%      0.24s  1.08%  internal/runtime/maps.typedmemmove

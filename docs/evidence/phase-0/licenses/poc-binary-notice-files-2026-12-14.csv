@@ -1,0 +1,8 @@
+github.com/coreos/go-oidc/v3@v3.21.0,NOTICE
+github.com/prometheus/client_golang@v1.24.1,NOTICE
+github.com/prometheus/client_model@v0.6.3,NOTICE
+github.com/prometheus/common@v0.71.0,NOTICE
+github.com/prometheus/procfs@v0.22.0,NOTICE
+go.yaml.in/yaml/v3@v3.0.5,NOTICE
+google.golang.org/grpc@v1.83.2,NOTICE.txt
+gopkg.in/yaml.v3@v3.0.1,NOTICE

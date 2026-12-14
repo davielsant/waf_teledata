@@ -67,6 +67,9 @@ Status: DRAFT — Phase 0.
 | govulncheck | BSD-3-Clause | Go vulnerability scanning |
 | quic-go | MIT | HTTP/3 test client in the PoC (`h3client/`). Also an indirect dependency of Caddy. |
 | albedo (coreruleset) | To verify | Echo backend for go-ftw (container image, test only) |
+| coraza-wasilibs v0.3.0 | Apache-2.0 (module LICENSE read 2026-12-14) | Profiling harness only (`poc/coraza-profile`). Candidate regex engine, see `docs/audit/PERFORMANCE_AUDIT.md` |
+| wasilibs/go-re2 v1.6.0, go-aho-corasick v0.6.0, go-libinjection v0.5.0 | MIT wrappers; embedded WASM code (RE2, cre2, libc++, Rust aho-corasick, libinjection) has its own licences, notices incomplete | Profiling only. **Category B** until every embedded notice is confirmed (`docs/audit/LICENSE_AUDIT.md` §3) |
+| tetratelabs/wazero v1.12.0 | Apache-2.0 (module LICENSE read 2026-12-14) | WASM runtime used by wasilibs. Profiling only |
 | alpine, debian-slim images | Mixed (distribution packages) | Test harness helper containers only |
 
 ## 5. Policy
