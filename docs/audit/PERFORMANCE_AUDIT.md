@@ -85,20 +85,22 @@ Bytes allocated per transaction: 1.3 MB (0.5 KB JSON), 23.6 MB (12.6 KB / 904 fi
 | Multipart, malicious traffic, PL2–PL4 profiles | Targets below require them | Extend the harness shapes |
 | Dedicated reference hardware | All numbers so far are dev machine or shared hypervisor | `docs/operations/reference-benchmark-host.md` |
 
-## 5. Proposed performance targets (to be approved by the project owner)
+## 5. Performance targets — **approved by the project owner on 2026-12-14**
 
-These are **targets**, not measurements. ADR-0002 criterion 6 stays as written until the owner changes it.
+These replace ADR-0002 criterion 6 (the single "p95 overhead < 10 ms for ≤ 16 KB" target). Sign-off: `docs/evidence/phase-0/owner-signoff-2026-12-14-performance-targets.md`. The targets apply to a **dedicated reference host**. The "current" column comes from the shared hypervisor with the adopted engine (§7.3), so it is indicative only.
 
-| Traffic (PL1, blocking, reference host, uncontended) | p95 overhead target | Notes |
-|---|---|---|
-| GET with ≤ 20 query args | ≤ 5 ms | Currently +2.6 ms (shared VM): met |
-| JSON ≤ 1 KB, ≤ 50 fields | ≤ 10 ms | Currently +17 ms: not met |
-| JSON ≤ 16 KB | ≤ 10 ms (ADR) — a realistic interim target is ≤ 50 ms | Currently +216 to +460 ms: not met |
-| JSON > 16 KB up to the site limit | Bounded by the per-site argument and body limits | Defined per site |
-| Multipart upload ≤ 1 MB | To be measured | No data |
-| Malicious requests | Same order as benign (CRS evaluates all rules in anomaly mode) | To be measured |
-| Throughput | Report req/s per vCPU per shape; size from it | ~57 req/s per vCPU for 0.5 KB JSON (shared VM) |
-| Memory | No unbounded growth; peak per worker documented | Soak passed; peak under load 1.1–1.8 GiB with large bodies |
+| Traffic (PL1, blocking, uncontended) | p95 overhead target | Current, RE2 own operator (shared VM) | Status |
+|---|---|---|---|
+| GET with ≤ 20 query args | ≤ 5 ms | +2.7 ms | Met |
+| JSON ≤ 1 KB, ≤ 50 fields | ≤ 10 ms | +11.0 ms (0.5 KB, 34 fields) | **Not met by 1 ms**: confirm on dedicated hardware |
+| JSON ≤ 16 KB (interim target) | ≤ 50 ms | +20.7 ms (one 16.5 KB field); **+307 ms (12.6 KB, 904 fields)** | Met for long values; **not met for hundreds of fields** |
+| JSON > 16 KB up to the site limit | Bounded by per-site argument, body and concurrency limits | Limits implemented and tested (§8) | Met (control in place) |
+| Multipart upload ≤ 1 MB | To be measured | No data | Open |
+| Malicious requests | Same order as benign | Not measured with RE2 | Open |
+| Throughput | Report req/s per vCPU per shape; size from it | ~89 req/s per vCPU for 0.5 KB JSON; ~3.5 for 904 fields | Reported |
+| Memory | No unbounded growth; peak documented | Soak passed with the Go engine; not repeated with RE2 | Open for RE2 |
+
+The 904-field case is the known residual (§10): its cost is the number of (rule × argument) evaluations, not the regex engine. Until it is reduced, sites that receive such bodies must have the argument limit set to what the application needs, and sizing must use the measured per-field cost (~0.3 ms per field per request at PL1).
 
 ## 6. Reproduce
 
@@ -214,7 +216,7 @@ Worst case per request after these controls, at PL1 with RE2: ~0.3 ms per JSON f
 
 ## 10. Residual problems
 
-- ADR-0002 criterion 6 is not met for JSON with long values (+20.6 ms p95) or with hundreds of fields (+313 ms p95). This needs owner sign-off on the per-shape targets (§5).
+- The approved per-shape targets (§5) are met for GET, long values and the large-body controls. They are **not met** for 0.5 KB JSON (+11.0 ms vs ≤ 10 ms, shared VM) or for JSON with hundreds of fields (+307 ms vs ≤ 50 ms).
 - All numbers come from a shared, overcommitted hypervisor. A dedicated reference host is still required for sizing.
 - PL2–PL4, multipart and malicious-traffic throughput were not re-measured with RE2.
 - Per-client rate limiting does not exist yet (Phase 5).

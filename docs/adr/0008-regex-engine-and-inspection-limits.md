@@ -1,6 +1,6 @@
 # ADR-0008 — RE2 regex engine and explicit inspection resource controls
 
-**Status:** Accepted (engineering) · 2026-12-14. Deviation from ADR-0002 criterion 6 for large JSON bodies needs the project owner's sign-off (§5).
+**Status:** Accepted · 2026-12-14. The project owner approved the per-shape targets that replace ADR-0002 criterion 6 on 2026-12-14 (§5).
 
 ## 1. Context
 
@@ -50,6 +50,6 @@ All under `docs/evidence/phase-0/json-engine/2026-12-14/` and `docs/evidence/pha
 - **Maintenance:** the operator is ~120 lines of our code. If coraza-wasilibs or Coraza upstream offer a native RE2 operator without extra dependencies, switch to it after go-ftw parity.
 - **Residual cost:** JSON with hundreds of fields still costs ~0.3 ms per field at PL1 (904 fields ≈ +270 ms p50). That is bounded per site by the argument limit and the concurrency limit, not solved. Per-client rate limiting (Phase 5) remains necessary.
 
-## 5. Deviation from ADR-0002 criterion 6 (needs owner sign-off)
+## 5. Deviation from ADR-0002 criterion 6 (approved by the owner, 2026-12-14)
 
-Criterion 6 (p95 overhead < 10 ms at PL1 for requests ≤ 16 KB) is met for GET (+2.4 ms). It is just above for a 0.5 KB JSON (+11.5 ms p95, shared hypervisor). It is not met for 16.5 KB with one long field (+20.6 ms) or 12.6 KB with 904 fields (+313 ms). No engine measured meets it: ModSecurity is +59 / +74 / +1,257 ms. The proposal is to replace criterion 6 with the per-shape targets in `docs/audit/PERFORMANCE_AUDIT.md` §5, plus mandatory per-site limits, and to re-measure on dedicated hardware.
+Criterion 6 (p95 overhead < 10 ms at PL1 for requests ≤ 16 KB) is met for GET (+2.4 ms). It is just above for a 0.5 KB JSON (+11.5 ms p95, shared hypervisor). It is not met for 16.5 KB with one long field (+20.6 ms) or 12.6 KB with 904 fields (+313 ms). No engine measured meets it: ModSecurity is +59 / +74 / +1,257 ms. Criterion 6 is replaced by the per-shape targets in `docs/audit/PERFORMANCE_AUDIT.md` §5, plus mandatory per-site limits, with re-measurement on dedicated hardware. Approved by the project owner on 2026-12-14 (`docs/evidence/phase-0/owner-signoff-2026-12-14-performance-targets.md`). Against those targets the 904-field case is still not met; it remains an open residual, not an accepted pass.

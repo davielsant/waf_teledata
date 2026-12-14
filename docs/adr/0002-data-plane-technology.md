@@ -1,6 +1,6 @@
 # ADR-0002 — Data-plane technology
 
-**Status:** Accepted (engineering) — option 1, amended by [ADR-0008](0008-regex-engine-and-inspection-limits.md) · 2026-12-14. The deviation from criterion 6 for large JSON bodies awaits the project owner's sign-off (ADR-0008 §5). Proposed 2026-12-07.
+**Status:** Accepted — option 1, amended by [ADR-0008](0008-regex-engine-and-inspection-limits.md) · 2026-12-14. Criterion 6 was replaced by per-shape targets, approved by the project owner on 2026-12-14. Proposed 2026-12-07.
 
 **Context.** The spec prefers Caddy + Coraza + CRS, and requires a compatibility, maintenance and performance PoC before final selection.
 

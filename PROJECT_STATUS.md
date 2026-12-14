@@ -43,7 +43,7 @@ Last updated: 2026-12-14. Current phase: **Phase 0 — technical work complete, 
 
 ## Waiting on the project owner (blocks the formal Phase 0 close)
 
-1. Sign-off of the ADR-0002 criterion 6 deviation and the per-shape targets (`docs/audit/PERFORMANCE_AUDIT.md` §5, ADR-0008 §5).
+1. ~~Per-shape performance targets~~ — **approved 2026-12-14** (`docs/evidence/phase-0/owner-signoff-2026-12-14-performance-targets.md`).
 2. Organization reviews P0-01, P0-02, P0-10, answers P0-11.
 3. Licence verification at source for the remaining inventory (P0-07; data sources and UI/control-plane stack).
 4. Licence for the project's own code (not needed for technical work; the code stays all-rights-reserved until decided).
