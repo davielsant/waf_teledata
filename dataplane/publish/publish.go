@@ -1,0 +1,89 @@
+// Package publish builds a signed bundle from a site configuration. Shared by the waf-bundle CLI and
+// the dashboard API, so both produce identical bundles (ADR-0003).
+package publish
+
+import (
+	"crypto/ed25519"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"sort"
+	"time"
+
+	"github.com/davielsant/waf_teledata/dataplane/bundle"
+	"github.com/davielsant/waf_teledata/dataplane/sitecfg"
+)
+
+// Input is everything a bundle is built from.
+type Input struct {
+	SitesJSON   []byte            // sitecfg.Config as JSON (validated again here)
+	Rules       map[string][]byte // own rule files by name (*.conf)
+	ACMECARoot  []byte            // optional PEM trusted for the ACME server's TLS (lab CAs)
+	Key         ed25519.PrivateKey
+	OutDir      string // e.g. /bundles/inbox
+	ReleasesDir string // where the agent stores releases on the node, e.g. /bundles/releases
+	Seq         int
+	Now         time.Time
+}
+
+// Build writes a signed bundle directory under OutDir and returns its version.
+func Build(in Input) (string, error) {
+	cfg, err := sitecfg.Parse(in.SitesJSON)
+	if err != nil {
+		return "", err
+	}
+	if in.Now.IsZero() {
+		in.Now = time.Now()
+	}
+	version := bundle.NewVersion(in.Now, in.Seq)
+	files := map[string][]byte{"sites.json": in.SitesJSON}
+	if len(in.ACMECARoot) > 0 {
+		cfg.ACME.CARootFile = "acme-ca-root.pem"
+		files["acme-ca-root.pem"] = in.ACMECARoot
+	}
+	for name, b := range in.Rules {
+		if filepath.Ext(name) != ".conf" || filepath.Base(name) != name {
+			return "", fmt.Errorf("invalid rule file name %q", name)
+		}
+		files["rules/"+name] = b
+	}
+	if len(in.Rules) == 0 {
+		// The Caddyfile includes rules/*.conf; an empty placeholder keeps the include valid.
+		files["rules/000-empty.conf"] = []byte("# no own rules in this bundle\n")
+	}
+	caddyfile, err := sitecfg.Render(sitecfg.RenderInput{Version: version, BundleDir: in.ReleasesDir + "/" + version, Config: cfg})
+	if err != nil {
+		return "", err
+	}
+	files["Caddyfile"] = caddyfile
+	m := bundle.Manifest{Version: version, Created: in.Now.UTC(), Entry: "Caddyfile", Probes: Probes(cfg)}
+	if err := bundle.Write(filepath.Join(in.OutDir, version), m, files, in.Key); err != nil {
+		return "", err
+	}
+	return version, nil
+}
+
+// Probes: per site, the probe path must not fail (503 expected in maintenance), and a blocking site
+// must block a classic SQLi probe: proof that inspection is active after every apply (fail closed).
+func Probes(cfg *sitecfg.Config) []bundle.Probe {
+	var ps []bundle.Probe
+	for _, s := range cfg.Sites {
+		h := s.Hosts[0]
+		switch s.Mode {
+		case sitecfg.ModeMaintenance:
+			ps = append(ps, bundle.Probe{Name: s.Name + "-maintenance", Host: h, Path: s.ProbePath, Expect: []int{503}})
+		case sitecfg.ModeBlock:
+			ps = append(ps, bundle.Probe{Name: s.Name + "-reachable", Host: h, Path: s.ProbePath, ExpectNot5xx: true},
+				bundle.Probe{Name: s.Name + "-waf-blocks", Host: h, Path: "/?id=1%27%20OR%20%271%27%3D%271", Expect: []int{403}})
+		default:
+			ps = append(ps, bundle.Probe{Name: s.Name + "-reachable", Host: h, Path: s.ProbePath, ExpectNot5xx: true})
+		}
+	}
+	sort.Slice(ps, func(i, j int) bool { return ps[i].Name < ps[j].Name })
+	return ps
+}
+
+// MarshalConfig serialises a configuration for Build.
+func MarshalConfig(acme sitecfg.ACME, sites []sitecfg.Site) ([]byte, error) {
+	return json.Marshal(sitecfg.Config{ACME: acme, Sites: sites})
+}

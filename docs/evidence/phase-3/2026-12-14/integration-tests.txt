@@ -1,0 +1,22 @@
+MIGRATIONS up/down/up: OK
+--- PASS: TestAuthenticationLockoutMFAAndSessions (3.73s)
+--- PASS: TestPasswordChangeRequired (1.15s)
+--- PASS: TestCSRFProtection (0.62s)
+--- PASS: TestRBACMatrix (2.88s)
+--- PASS: TestTenantIsolation (1.18s)
+--- PASS: TestAuditChainVerificationDetectsTampering (0.68s)
+--- PASS: TestXSSResistanceAndHeaders (0.64s)
+--- PASS: TestPublishSignedBundle (0.65s)
+PASS
+ok  	github.com/davielsant/waf_teledata/controlplane/api	13.062s
+--- PASS: TestPasswordHashAndVerify (1.24s)
+--- PASS: TestPasswordPolicy (0.00s)
+--- PASS: TestTOTPVectorsAndReplay (0.00s)
+--- PASS: TestSealerBindsUser (0.00s)
+PASS
+ok  	github.com/davielsant/waf_teledata/controlplane/authn	2.640s
+--- PASS: TestParseFileSkipsMalformed (0.00s)
+--- PASS: TestIngestIdempotentAndIsolated (0.15s)
+--- PASS: TestSanitizeRemovesNUL (0.00s)
+PASS
+ok  	github.com/davielsant/waf_teledata/controlplane/ingest	1.190s

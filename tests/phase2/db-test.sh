@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Phase 2 database integration test (lab). Starts a throwaway PostgreSQL 17 with the production role
 # setup (deploy/postgres/init-roles.sh), applies db/migrations with golang-migrate (up, down, up), and
-# runs the ingestor integration tests (idempotence, RLS isolation, insert-only role).
+# runs the control-plane integration tests: ingestor (idempotence, RLS, insert-only role) and the
+# dashboard API (authentication, MFA, CSRF, RBAC matrix, tenant isolation, audit chain, publishing).
 #   bash tests/phase2/db-test.sh      (from the repository root)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -10,7 +11,7 @@ MIGRATE=migrate/migrate@sha256:76cc2074cb6642631f34a898ced71e6aeaa6b1a4d78c4daa7
 net=waf-dbtest-$$; sec=$(mktemp -d)
 cleanup() { docker rm -f "$net-pg" >/dev/null 2>&1; docker network rm "$net" >/dev/null 2>&1; rm -rf "$sec"; }
 trap cleanup EXIT
-for f in pg_superuser_password pg_migrator_password pg_ingestor_password; do
+for f in pg_superuser_password pg_migrator_password pg_ingestor_password pg_api_password; do
   openssl rand -hex 24 > "$sec/$f"
 done
 chmod 755 "$sec" && chmod 644 "$sec"/*
@@ -23,10 +24,11 @@ for _ in $(seq 60); do docker exec "$net-pg" pg_isready -U postgres -d waf -q &&
 sleep 2
 mig="postgres://waf_migrator:$(cat "$sec/pg_migrator_password")@$net-pg:5432/waf?sslmode=disable"
 ing="postgres://waf_ingestor:$(cat "$sec/pg_ingestor_password")@$net-pg:5432/waf?sslmode=disable"
+api="postgres://waf_api:$(cat "$sec/pg_api_password")@$net-pg:5432/waf?sslmode=disable"
 m() { docker run --rm --network "$net" -v "$PWD/db/migrations:/migrations:ro" "$MIGRATE" -path /migrations -database "$mig" "$@"; }
 m up && m down -all && m up && echo "MIGRATIONS up/down/up: OK"
 # The test network is internal (no Internet): fetch the Go modules first, outside it.
-docker run --rm -v gomodcache:/go/pkg/mod -v "$PWD/controlplane:/src" -w /src golang:1.27.5-bookworm go mod download
-docker run --rm --network "$net" -v gomodcache:/go/pkg/mod -v "$PWD/controlplane:/src" -w /src \
-  -e TEST_DATABASE_URL="$ing" -e TEST_ADMIN_DATABASE_URL="$mig" golang:1.27.5-bookworm \
+docker run --rm -v gomodcache:/go/pkg/mod -v "$PWD:/repo" -w /repo/controlplane golang:1.27.5-bookworm go mod download
+docker run --rm --network "$net" -v gomodcache:/go/pkg/mod -v "$PWD:/repo" -w /repo/controlplane \
+  -e TEST_DATABASE_URL="$ing" -e TEST_ADMIN_DATABASE_URL="$mig" -e TEST_API_DATABASE_URL="$api" golang:1.27.5-bookworm \
   go test -count=1 -race -v ./... 2>&1 | grep -E "^(=== RUN|--- |ok|FAIL|PASS)|_test.go"

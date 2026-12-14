@@ -1,0 +1,650 @@
+package api
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/davielsant/waf_teledata/controlplane/audit"
+	"github.com/davielsant/waf_teledata/controlplane/authn"
+	"github.com/davielsant/waf_teledata/dataplane/publish"
+	"github.com/davielsant/waf_teledata/dataplane/sitecfg"
+)
+
+// ---- overview and events ----
+
+type count struct {
+	Key   string `json:"key"`
+	Count int    `json:"count"`
+}
+
+func collectCounts(tx pgx.Tx, r *http.Request, q string, args ...any) ([]count, error) {
+	rows, err := tx.Query(r.Context(), q, args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (count, error) {
+		var c count
+		err := row.Scan(&c.Key, &c.Count)
+		return c, err
+	})
+}
+
+func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
+	sess := sessionFrom(r)
+	hours := 24
+	if v, err := strconv.Atoi(r.URL.Query().Get("hours")); err == nil && v >= 1 && v <= 720 {
+		hours = v
+	}
+	since := s.now().Add(-time.Duration(hours) * time.Hour)
+	out := map[string]any{"hours": hours}
+	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
+		var err error
+		queries := map[string]string{
+			"by_action":   `SELECT action, count(*) FROM security_events WHERE ts >= $1 GROUP BY 1 ORDER BY 2 DESC`,
+			"by_category": `SELECT CASE WHEN category = '' THEN 'other' ELSE category END, count(*) FROM security_events WHERE ts >= $1 GROUP BY 1 ORDER BY 2 DESC LIMIT 12`,
+			"by_site":     `SELECT site_name, count(*) FROM security_events WHERE ts >= $1 GROUP BY 1 ORDER BY 2 DESC LIMIT 12`,
+			"top_ips":     `SELECT host(src_ip), count(*) FROM security_events WHERE ts >= $1 AND src_ip IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 10`,
+			"timeline":    `SELECT to_char(date_trunc('hour', ts) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:00"Z"'), count(*) FROM security_events WHERE ts >= $1 GROUP BY 1 ORDER BY 1`,
+		}
+		for k, q := range queries {
+			if out[k], err = collectCounts(tx, r, q, since); err != nil {
+				return err
+			}
+		}
+		var sites, enforcing int
+		if err := tx.QueryRow(r.Context(), `SELECT count(*), count(*) FILTER (WHERE config->>'mode' = 'block') FROM sites WHERE config IS NOT NULL`).Scan(&sites, &enforcing); err != nil {
+			return err
+		}
+		out["sites"], out["sites_blocking"] = sites, enforcing
+		return nil
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	out["bundle"] = s.bundleState()
+	writeJSON(w, http.StatusOK, out)
+}
+
+type eventRow struct {
+	TS        time.Time       `json:"ts"`
+	EventID   string          `json:"event_id"`
+	Site      string          `json:"site"`
+	Host      string          `json:"host"`
+	SrcIP     string          `json:"src_ip"`
+	Method    string          `json:"method"`
+	URI       string          `json:"uri"`
+	Status    *int16          `json:"status"`
+	Action    string          `json:"action"`
+	Severity  string          `json:"severity"`
+	Anomaly   *int32          `json:"anomaly_score"`
+	RuleIDs   []int32         `json:"rule_ids"`
+	Category  string          `json:"category"`
+	UserAgent string          `json:"user_agent"`
+	Detail    json.RawMessage `json:"detail"`
+}
+
+var categoryRE = regexp.MustCompile(`^[a-z0-9-]{1,32}$`)
+
+func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
+	sess := sessionFrom(r)
+	q := r.URL.Query()
+	where := []string{"true"}
+	var args []any
+	add := func(cond string, v any) {
+		args = append(args, v)
+		where = append(where, strings.ReplaceAll(cond, "?", "$"+strconv.Itoa(len(args))))
+	}
+	if v := q.Get("site"); v != "" {
+		add("site_name = ?", v)
+	}
+	if v := q.Get("action"); v == "blocked" || v == "detected" {
+		add("action = ?", v)
+	}
+	if v := q.Get("category"); categoryRE.MatchString(v) {
+		add("category = ?", v)
+	}
+	if v := q.Get("ip"); v != "" {
+		a, err := netip.ParseAddr(v)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid ip")
+			return
+		}
+		add("src_ip = ?", a)
+	}
+	if v := q.Get("rule"); v != "" {
+		id, err := strconv.Atoi(v)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid rule")
+			return
+		}
+		add("? = ANY(rule_ids)", int32(id))
+	}
+	if v := q.Get("q"); v != "" {
+		// Literal substring search: LIKE wildcards in the input are escaped.
+		esc := strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(capStr(v, 200))
+		add("uri ILIKE '%' || ? || '%'", esc)
+	}
+	from := s.now().Add(-24 * time.Hour)
+	if v := q.Get("from"); v != "" {
+		t, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid from (RFC 3339)")
+			return
+		}
+		from = t
+	}
+	add("ts >= ?", from)
+	if v := q.Get("to"); v != "" {
+		t, err := time.Parse(time.RFC3339, v)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, "invalid to (RFC 3339)")
+			return
+		}
+		add("ts < ?", t)
+	}
+	limit := 100
+	if v, err := strconv.Atoi(q.Get("limit")); err == nil && v >= 1 && v <= 500 {
+		limit = v
+	}
+	var events []eventRow
+	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(r.Context(), `SELECT ts, event_id, site_name, host, coalesce(host(src_ip), ''), method, uri, status, action, severity,
+			anomaly_score, rule_ids, category, user_agent, detail FROM security_events WHERE `+strings.Join(where, " AND ")+
+			` ORDER BY ts DESC LIMIT `+strconv.Itoa(limit), args...)
+		if err != nil {
+			return err
+		}
+		events, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (eventRow, error) {
+			var e eventRow
+			err := row.Scan(&e.TS, &e.EventID, &e.Site, &e.Host, &e.SrcIP, &e.Method, &e.URI, &e.Status, &e.Action, &e.Severity,
+				&e.Anomaly, &e.RuleIDs, &e.Category, &e.UserAgent, &e.Detail)
+			return e, err
+		})
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if events == nil {
+		events = []eventRow{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"events": events, "limit": limit})
+}
+
+// ---- sites ----
+
+type siteRow struct {
+	Name      string          `json:"name"`
+	Status    string          `json:"status"`
+	Config    json.RawMessage `json:"config"`
+	UpdatedAt *time.Time      `json:"updated_at"`
+}
+
+func (s *Server) handleSitesList(w http.ResponseWriter, r *http.Request) {
+	sess := sessionFrom(r)
+	var sites []siteRow
+	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(r.Context(), `SELECT name, status, coalesce(config, '{}'::jsonb), updated_at FROM sites ORDER BY name`)
+		if err != nil {
+			return err
+		}
+		sites, err = pgx.CollectRows(rows, pgx.RowToStructByPos[siteRow])
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if sites == nil {
+		sites = []siteRow{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sites": sites})
+}
+
+// validateNode checks the site in the context of every other active site of the node (hostnames
+// must be unique node-wide) using the same validation the bundle builder applies.
+func (s *Server) validateNode(tx pgx.Tx, r *http.Request, site sitecfg.Site, replacing string) (sitecfg.Site, error) {
+	rows, err := tx.Query(r.Context(), `SELECT org_id::text, name, config FROM node_site_configs()`)
+	if err != nil {
+		return site, err
+	}
+	type nodeSite struct {
+		Org    string
+		Name   string
+		Config json.RawMessage
+	}
+	all, err := pgx.CollectRows(rows, pgx.RowToStructByPos[nodeSite])
+	if err != nil {
+		return site, err
+	}
+	var list []sitecfg.Site
+	for _, n := range all {
+		if n.Name == replacing {
+			continue
+		}
+		var other sitecfg.Site
+		if err := json.Unmarshal(n.Config, &other); err != nil {
+			return site, err
+		}
+		list = append(list, other)
+	}
+	list = append(list, site)
+	acme := s.ACME
+	if acme.Email == "" {
+		acme.Email = "unset@invalid.example" // only to validate sites when ACME is not configured
+	}
+	raw, err := publish.MarshalConfig(acme, list)
+	if err != nil {
+		return site, err
+	}
+	cfg, err := sitecfg.Parse(raw)
+	if err != nil {
+		return site, errf(http.StatusUnprocessableEntity, "%s", err.Error())
+	}
+	return cfg.Sites[len(cfg.Sites)-1], nil // normalised (defaults applied, hosts lower-cased)
+}
+
+func (s *Server) handleSiteCreate(w http.ResponseWriter, r *http.Request) { s.upsertSite(w, r, "") }
+
+func (s *Server) handleSiteUpdate(w http.ResponseWriter, r *http.Request) {
+	s.upsertSite(w, r, r.PathValue("name"))
+}
+
+func (s *Server) upsertSite(w http.ResponseWriter, r *http.Request, name string) {
+	sess := sessionFrom(r)
+	var site sitecfg.Site
+	if err := decode(r, &site); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if name != "" && site.Name != name {
+		writeErr(w, http.StatusBadRequest, "renaming a site is not supported; create a new one")
+		return
+	}
+	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
+		norm, err := s.validateNode(tx, r, site, name)
+		if err != nil {
+			return err
+		}
+		cfg, err := json.Marshal(norm)
+		if err != nil {
+			return err
+		}
+		action := "site.update"
+		if name == "" {
+			action = "site.create"
+			tag, err := tx.Exec(r.Context(), `INSERT INTO sites (org_id, name, config, updated_at, updated_by) VALUES ($1,$2,$3,now(),$4)
+				ON CONFLICT DO NOTHING`, sess.OrgID, norm.Name, cfg, sess.UserID)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return errf(http.StatusConflict, "a site with this name already exists")
+			}
+		} else {
+			tag, err := tx.Exec(r.Context(), `UPDATE sites SET config = $2, updated_at = now(), updated_by = $3 WHERE name = $1`, name, cfg, sess.UserID)
+			if err != nil {
+				return err
+			}
+			if tag.RowsAffected() == 0 {
+				return errf(http.StatusNotFound, "site not found")
+			}
+		}
+		return s.record(r.Context(), tx, sess, action, "site", norm.Name, map[string]any{"config": string(cfg)})
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleSiteDelete(w http.ResponseWriter, r *http.Request) {
+	sess := sessionFrom(r)
+	name := r.PathValue("name")
+	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
+		// Sites stay as rows (events reference them); deleting removes the configuration from future bundles.
+		tag, err := tx.Exec(r.Context(), `UPDATE sites SET config = NULL, status = 'deleted', updated_at = now(), updated_by = $2 WHERE name = $1 AND config IS NOT NULL`,
+			name, sess.UserID)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errf(http.StatusNotFound, "site not found")
+		}
+		return s.record(r.Context(), tx, sess, "site.delete", "site", name, nil)
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// ---- publication ----
+
+func (s *Server) readRules() (map[string][]byte, error) {
+	rules := map[string][]byte{}
+	if s.RulesDir == "" {
+		return rules, nil
+	}
+	entries, err := os.ReadDir(s.RulesDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range entries {
+		if e.IsDir() || filepath.Ext(e.Name()) != ".conf" {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(s.RulesDir, e.Name()))
+		if err != nil {
+			return nil, err
+		}
+		rules[e.Name()] = b
+	}
+	return rules, nil
+}
+
+func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
+	sess := sessionFrom(r)
+	if s.SigningKey == nil {
+		writeErr(w, http.StatusServiceUnavailable, "publishing is not configured (no signing key)")
+		return
+	}
+	s.pubMu.Lock() // one publication at a time per API instance
+	defer s.pubMu.Unlock()
+	var version string
+	var count int
+	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(r.Context(), `SELECT config FROM node_site_configs()`)
+		if err != nil {
+			return err
+		}
+		configs, err := pgx.CollectRows(rows, pgx.RowTo[json.RawMessage])
+		if err != nil {
+			return err
+		}
+		if len(configs) == 0 {
+			return errf(http.StatusConflict, "no sites to publish")
+		}
+		sites := make([]sitecfg.Site, 0, len(configs))
+		for _, c := range configs {
+			var st sitecfg.Site
+			if err := json.Unmarshal(c, &st); err != nil {
+				return err
+			}
+			sites = append(sites, st)
+		}
+		raw, err := publish.MarshalConfig(s.ACME, sites)
+		if err != nil {
+			return err
+		}
+		rules, err := s.readRules()
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(filepath.Join(s.BundlesDir, "inbox"), 0o755); err != nil {
+			return err
+		}
+		version, err = publish.Build(publish.Input{SitesJSON: raw, Rules: rules, ACMECARoot: s.ACMECARoot, Key: s.SigningKey,
+			OutDir: filepath.Join(s.BundlesDir, "inbox"), ReleasesDir: filepath.Join(s.BundlesDir, "releases"), Now: s.now()})
+		if err != nil {
+			return errf(http.StatusUnprocessableEntity, "bundle not built: %s", err.Error())
+		}
+		count = len(sites)
+		if _, err := tx.Exec(r.Context(), `INSERT INTO bundle_publications (org_id, version, created_by, site_count, sites) VALUES ($1,$2,$3,$4,$5)`,
+			sess.OrgID, version, sess.UserID, count, raw); err != nil {
+			return err
+		}
+		return s.record(r.Context(), tx, sess, "bundle.publish", "bundle", version, map[string]any{"sites": count})
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"version": version, "sites": count})
+}
+
+func (s *Server) bundleState() map[string]any {
+	b, err := os.ReadFile(filepath.Join(s.BundlesDir, "state.json"))
+	if err != nil {
+		return map[string]any{"available": false}
+	}
+	var st struct {
+		Current  string `json:"current"`
+		LastGood string `json:"last_good"`
+		History  []struct {
+			Time    time.Time `json:"time"`
+			Version string    `json:"version"`
+			Action  string    `json:"action"`
+			Reason  string    `json:"reason"`
+		} `json:"history"`
+	}
+	if json.Unmarshal(b, &st) != nil {
+		return map[string]any{"available": false}
+	}
+	if len(st.History) > 15 {
+		st.History = st.History[len(st.History)-15:]
+	}
+	slices.Reverse(st.History)
+	return map[string]any{"available": true, "current": st.Current, "last_good": st.LastGood, "history": st.History}
+}
+
+func (s *Server) handleBundleStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.bundleState())
+}
+
+// ---- users ----
+
+type userRow struct {
+	ID         string     `json:"id"`
+	Email      string     `json:"email"`
+	Name       string     `json:"display_name"`
+	Status     string     `json:"status"`
+	MFA        bool       `json:"mfa_enrolled"`
+	MustChange bool       `json:"must_change_password"`
+	LastLogin  *time.Time `json:"last_login_at"`
+	Roles      []string   `json:"roles"`
+}
+
+func (s *Server) handleUsersList(w http.ResponseWriter, r *http.Request) {
+	sess := sessionFrom(r)
+	var users []userRow
+	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(r.Context(), `SELECT u.id::text, u.email, u.display_name, u.status, u.mfa_enabled, u.must_change_password, u.last_login_at,
+			coalesce(array_agg(ur.role ORDER BY ur.role) FILTER (WHERE ur.role IS NOT NULL), '{}')
+			FROM users u LEFT JOIN user_roles ur ON ur.user_id = u.id GROUP BY u.id ORDER BY u.email`)
+		if err != nil {
+			return err
+		}
+		users, err = pgx.CollectRows(rows, pgx.RowToStructByPos[userRow])
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"users": users})
+}
+
+var emailRE = regexp.MustCompile(`^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$`)
+
+func validRoles(roles []string) bool {
+	if len(roles) == 0 {
+		return false
+	}
+	for _, r := range roles {
+		if !slices.Contains(Roles, r) {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
+	sess := sessionFrom(r)
+	var req struct {
+		Email       string   `json:"email"`
+		DisplayName string   `json:"display_name"`
+		Roles       []string `json:"roles"`
+	}
+	if err := decode(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	if !emailRE.MatchString(email) || len(email) > 254 || !validRoles(req.Roles) || len(req.DisplayName) > 120 {
+		writeErr(w, http.StatusBadRequest, "invalid email, display name or roles")
+		return
+	}
+	// A temporary password is generated server-side, shown once, and must be changed at first login.
+	temp, err := authn.Token(12)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	hash, err := authn.HashPassword(temp)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	var id string
+	err = s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
+		err := tx.QueryRow(r.Context(), `INSERT INTO users (org_id, email, display_name, password_hash) VALUES ($1,$2,$3,$4)
+			ON CONFLICT DO NOTHING RETURNING id::text`, sess.OrgID, email, req.DisplayName, hash).Scan(&id)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errf(http.StatusConflict, "a user with this email already exists")
+		}
+		if err != nil {
+			return err
+		}
+		for _, role := range req.Roles {
+			if _, err := tx.Exec(r.Context(), `INSERT INTO user_roles (org_id, user_id, role) VALUES ($1,$2,$3)`, sess.OrgID, id, role); err != nil {
+				return err
+			}
+		}
+		return s.record(r.Context(), tx, sess, "user.create", "user", id, map[string]any{"email": email, "roles": strings.Join(req.Roles, ",")})
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"id": id, "temporary_password": temp})
+}
+
+func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request) {
+	sess := sessionFrom(r)
+	id := r.PathValue("id")
+	var req struct {
+		Roles  []string `json:"roles"`
+		Status string   `json:"status"`
+	}
+	if err := decode(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !validRoles(req.Roles) || (req.Status != "active" && req.Status != "disabled") {
+		writeErr(w, http.StatusBadRequest, "invalid roles or status")
+		return
+	}
+	if id == sess.UserID && (req.Status != "active" || !slices.Contains(req.Roles, "admin")) {
+		writeErr(w, http.StatusBadRequest, "you cannot remove your own admin role or disable yourself")
+		return
+	}
+	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(r.Context(), `UPDATE users SET status = $2 WHERE id::text = $1`, id, req.Status)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return errf(http.StatusNotFound, "user not found")
+		}
+		if _, err := tx.Exec(r.Context(), `DELETE FROM user_roles WHERE user_id::text = $1`, id); err != nil {
+			return err
+		}
+		for _, role := range req.Roles {
+			if _, err := tx.Exec(r.Context(), `INSERT INTO user_roles (org_id, user_id, role) VALUES ($1,$2::uuid,$3)`, sess.OrgID, id, role); err != nil {
+				return err
+			}
+		}
+		if req.Status == "disabled" {
+			if _, err := tx.Exec(r.Context(), `UPDATE sessions SET revoked_at = $2 WHERE user_id::text = $1 AND revoked_at IS NULL`, id, s.now()); err != nil {
+				return err
+			}
+		}
+		return s.record(r.Context(), tx, sess, "user.update", "user", id, map[string]any{"roles": strings.Join(req.Roles, ","), "status": req.Status})
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
+}
+
+// ---- audit ----
+
+type auditRow struct {
+	ID         int64           `json:"id"`
+	TS         time.Time       `json:"ts"`
+	ActorType  string          `json:"actor_type"`
+	ActorEmail string          `json:"actor_email"`
+	Action     string          `json:"action"`
+	ObjectType string          `json:"object_type"`
+	ObjectID   string          `json:"object_id"`
+	Detail     json.RawMessage `json:"detail"`
+	IP         string          `json:"ip"`
+}
+
+func (s *Server) handleAuditList(w http.ResponseWriter, r *http.Request) {
+	sess := sessionFrom(r)
+	before := int64(1 << 62)
+	if v, err := strconv.ParseInt(r.URL.Query().Get("before"), 10, 64); err == nil && v > 0 {
+		before = v
+	}
+	var rows []auditRow
+	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
+		res, err := tx.Query(r.Context(), `SELECT id, ts, actor_type, actor_email, action, object_type, object_id, detail, coalesce(host(ip), '')
+			FROM audit_log WHERE id < $1 ORDER BY id DESC LIMIT 200`, before)
+		if err != nil {
+			return err
+		}
+		rows, err = pgx.CollectRows(res, pgx.RowToStructByPos[auditRow])
+		return err
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"records": rows})
+}
+
+func (s *Server) handleAuditVerify(w http.ResponseWriter, r *http.Request) {
+	sess := sessionFrom(r)
+	var res audit.Result
+	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
+		var verr error
+		res, verr = audit.Verify(r.Context(), tx, sess.OrgID)
+		if verr != nil && !errors.Is(verr, audit.ErrBroken) {
+			return verr
+		}
+		return s.record(r.Context(), tx, sess, "audit.verify", "audit_log", "", map[string]any{"ok": res.OK, "records": res.Records})
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, res)
+}

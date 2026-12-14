@@ -15,12 +15,10 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
-	"time"
 
 	"github.com/davielsant/waf_teledata/dataplane/bundle"
-	"github.com/davielsant/waf_teledata/dataplane/sitecfg"
+	"github.com/davielsant/waf_teledata/dataplane/publish"
 )
 
 func main() {
@@ -79,25 +77,16 @@ func build(args []string, logger *slog.Logger) error {
 	if err != nil {
 		return fmt.Errorf("read sites: %w", err)
 	}
-	cfg, err := sitecfg.Parse(raw)
-	if err != nil {
-		return err
-	}
 	priv, err := bundle.ReadPrivateKey(*keyFile)
 	if err != nil {
 		return err
 	}
-	version := bundle.NewVersion(time.Now(), *seq)
-	files := map[string][]byte{"sites.json": raw}
+	in := publish.Input{SitesJSON: raw, Rules: map[string][]byte{}, Key: priv, OutDir: *outDir, ReleasesDir: *releases, Seq: *seq}
 	if *caRoot != "" {
-		pem, err := os.ReadFile(*caRoot)
-		if err != nil {
+		if in.ACMECARoot, err = os.ReadFile(*caRoot); err != nil {
 			return fmt.Errorf("read ca root: %w", err)
 		}
-		cfg.ACME.CARootFile = "acme-ca-root.pem"
-		files["acme-ca-root.pem"] = pem
 	}
-	ruleCount := 0
 	if *rulesDir != "" {
 		entries, err := os.ReadDir(*rulesDir)
 		if err != nil {
@@ -111,45 +100,14 @@ func build(args []string, logger *slog.Logger) error {
 			if err != nil {
 				return fmt.Errorf("read rule file: %w", err)
 			}
-			files["rules/"+e.Name()] = b
-			ruleCount++
+			in.Rules[e.Name()] = b
 		}
 	}
-	if ruleCount == 0 {
-		// The Caddyfile includes rules/*.conf; an empty placeholder keeps the include valid.
-		files["rules/000-empty.conf"] = []byte("# no own rules in this bundle\n")
-	}
-	caddyfile, err := sitecfg.Render(sitecfg.RenderInput{Version: version, BundleDir: *releases + "/" + version, Config: cfg})
+	version, err := publish.Build(in)
 	if err != nil {
 		return err
 	}
-	files["Caddyfile"] = caddyfile
-	m := bundle.Manifest{Version: version, Created: time.Now().UTC(), Entry: "Caddyfile", Probes: probes(cfg)}
-	dir := filepath.Join(*outDir, version)
-	if err := bundle.Write(dir, m, files, priv); err != nil {
-		return err
-	}
-	logger.Info("bundle built", "version", version, "dir", dir, "sites", len(cfg.Sites), "rule_files", ruleCount)
+	logger.Info("bundle built", "version", version, "dir", filepath.Join(*outDir, version), "rule_files", len(in.Rules))
 	fmt.Println(version)
 	return nil
-}
-
-// probes: per site, the probe path must not fail (503 expected in maintenance), and a blocking site
-// must block a classic SQLi probe: proof that inspection is active after every apply (fail closed).
-func probes(cfg *sitecfg.Config) []bundle.Probe {
-	var ps []bundle.Probe
-	for _, s := range cfg.Sites {
-		h := s.Hosts[0]
-		switch s.Mode {
-		case sitecfg.ModeMaintenance:
-			ps = append(ps, bundle.Probe{Name: s.Name + "-maintenance", Host: h, Path: s.ProbePath, Expect: []int{503}})
-		case sitecfg.ModeBlock:
-			ps = append(ps, bundle.Probe{Name: s.Name + "-reachable", Host: h, Path: s.ProbePath, ExpectNot5xx: true},
-				bundle.Probe{Name: s.Name + "-waf-blocks", Host: h, Path: "/?id=1%27%20OR%20%271%27%3D%271", Expect: []int{403}})
-		default:
-			ps = append(ps, bundle.Probe{Name: s.Name + "-reachable", Host: h, Path: s.ProbePath, ExpectNot5xx: true})
-		}
-	}
-	sort.Slice(ps, func(i, j int) bool { return ps[i].Name < ps[j].Name })
-	return ps
 }

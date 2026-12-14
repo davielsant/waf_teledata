@@ -1,4 +1,4 @@
-# Deploying WAF Teledata (Phases 1–2)
+# Deploying WAF Teledata (Phases 1–3)
 
 The data plane is `waf-proxy` (Caddy + Coraza + CRS 4.25.2 + own modules) and `waf-agent`. The proxy starts **fail-closed**: every host answers 503 and nothing is proxied until the agent applies a signed bundle. Configuration changes only arrive as Ed25519-signed bundles (ADR-0003). There is no admin API on TCP; it exists only as a Unix socket shared with the agent.
 
@@ -80,6 +80,28 @@ docker exec -i wafteledata-postgres-1 psql -U postgres -d waf -c   "SET app.org_
 ```
 
 If PostgreSQL or the ingestor stop, the WAF keeps blocking and serving. Events wait in the spool (bounded at 512 MiB) and are delivered when the service returns. Events the database refuses are kept in `spool/quarantine/`.
+
+## 3.3 Management dashboard (Phase 3)
+
+The `api` service serves the dashboard and its API on `${MGMT_IP:-127.0.0.1}:8443`. It is never published on `PUBLIC_IP`. It holds the bundle signing key and publishes bundles itself, so after Phase 3 `publish-bundle.sh` is only needed for scripted installs.
+
+Create the first administrator (prints a temporary password once):
+
+```bash
+docker compose exec api /usr/local/bin/api create-admin -email admin@example.com
+```
+
+From a workstation, open an SSH tunnel and browse to `http://127.0.0.1:18443/`:
+
+```bash
+ssh -N -L 18443:127.0.0.1:8443 admin@waf-host
+```
+
+At first sign-in the dashboard requires TOTP enrolment (any RFC 6238 authenticator app) and a new password. Roles: `admin` (users and everything else), `operator` (sites and publication), `analyst` (events and audit), `viewer` (overview and sites, read only). Audit → *Verify chain* recomputes the audit hash chain.
+
+If the dashboard is reached other than through a tunnel, give it a certificate (`TLS_CERT_FILE`, `TLS_KEY_FILE`) and set `API_SECURE_COOKIES=true` (L-027).
+
+Upgrading an installation from before Phase 3: create the `waf_api` role first (L-031).
 
 ## 4. Backup and restore
 

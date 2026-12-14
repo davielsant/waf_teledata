@@ -31,18 +31,27 @@ docker compose "${files[@]}" build
 mkdir -p secrets && chmod 700 secrets
 if [ ! -f secrets/bundle.key ]; then
   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/secrets:/out" --entrypoint /usr/local/bin/waf-bundle \
-    "${WAF_AGENT_IMAGE:-waf-teledata/agent:phase2}" keygen -out /out/bundle
+    "${WAF_AGENT_IMAGE:-waf-teledata/agent:phase3}" keygen -out /out/bundle
   echo "install: generated secrets/bundle.key (keep it off the data-plane host in production) and bundle.pub"
 fi
 # Database passwords (Docker secrets; files are bind-mounted one by one, the directory stays 0700).
-for f in pg_superuser_password pg_migrator_password pg_ingestor_password; do
+for f in pg_superuser_password pg_migrator_password pg_ingestor_password pg_api_password mfa_key; do
   [ -f "secrets/$f" ] || { openssl rand -hex 32 > "secrets/$f"; chmod 644 "secrets/$f"; }
 done
+# Container users (postgres 999, services 65532) read the secrets through per-file bind mounts; the
+# secrets/ directory itself stays 0700 on the host. The signing key is mounted only into the api.
+chmod 644 secrets/bundle.key
 
 docker compose "${files[@]}" up -d
 for _ in $(seq 60); do
   state=$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose "${files[@]}" ps -q waf-proxy)" 2>/dev/null || true)
-  [ "$state" = healthy ] && { echo "install: waf-proxy healthy (fail-closed until a bundle is published)"; exit 0; }
+  if [ "$state" = healthy ]; then
+    echo "install: waf-proxy healthy (fail-closed until a bundle is published)"
+    echo "install: create the first administrator with:"
+    echo "  docker compose exec api /usr/local/bin/api create-admin -email you@example.org"
+    echo "install: dashboard on http://${MGMT_IP:-127.0.0.1}:8443 (use an SSH tunnel or VPN; never expose it to the Internet)"
+    exit 0
+  fi
   sleep 2
 done
 die "waf-proxy did not become healthy"

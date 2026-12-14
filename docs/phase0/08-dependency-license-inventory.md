@@ -75,6 +75,16 @@ Details and URLs: `docs/evidence/phase-0/licenses/data-sources-2026-12-14.md`.
 | jackc/pgx v5 + pgpassfile, pgservicefile, puddle | v5.11.0 / v1.0.0 / 2024-06 / v2.2.2 | MIT | Module LICENSE files (`docs/evidence/phase-2/2026-12-14/controlplane-go-modules-licenses.csv`) | Ingestor driver |
 | golang.org/x/sync, x/text | v0.17.0 / v0.29.0 | BSD-3-Clause | same CSV | Indirect |
 
+## 3.3 Additions in Phase 3 (verified 2026-12-14)
+
+| Name | Version | License | Verification | Note |
+|------|---------|---------|--------------|------|
+| golang.org/x/crypto (argon2) | v0.57.0 | BSD-3-Clause | Module LICENSE file | Password hashing (API) |
+| golang.org/x/sys | v0.48.0 | BSD-3-Clause | Module LICENSE file | Indirect |
+| React, react-dom, scheduler, loose-envify, js-tokens | 18.3.1 / 18.3.1 / 0.23.2 / 1.4.0 / 4.0.0 | MIT | `package-lock.json` license fields (`docs/evidence/phase-3/2026-12-14/web-npm-licenses.csv`) | Only packages shipped in the UI bundle |
+| Vite, TypeScript, @vitejs/plugin-react and their tree (109 packages) | 5.4.11 / 5.6.3 / 4.3.4 | MIT, Apache-2.0, ISC, BSD-3-Clause; caniuse-lite CC-BY-4.0 | same CSV | Build time only, not shipped |
+| Node.js image `node:22.12.0-bookworm` | pinned by digest | MIT (Node.js) | Upstream LICENSE | Build stage only |
+
 ## 4. Test / dev tools (not shipped)
 
 | Name | License | Note |

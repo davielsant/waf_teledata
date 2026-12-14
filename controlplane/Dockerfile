@@ -1,11 +1,12 @@
-# Control-plane image (Phase 2: ingestor). Build context: controlplane/.
+# Control-plane ingestor image. Build context: repository root (controlplane/go.mod replaces the
+# dataplane module with ../dataplane).
+#   docker build -f controlplane/Dockerfile -t waf-teledata/control .
 ARG GO_IMAGE=golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
 FROM ${GO_IMAGE} AS build
-WORKDIR /src
-COPY go.mod go.sum ./
-RUN go mod download
-COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -o /out/ingestor ./cmd/ingestor && mkdir -p /out/dirs/spool
+WORKDIR /repo
+COPY dataplane/ dataplane/
+COPY controlplane/ controlplane/
+RUN cd controlplane && CGO_ENABLED=0 go build -trimpath -o /out/ingestor ./cmd/ingestor && mkdir -p /out/dirs/spool
 
 FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
 COPY --from=build /out/ingestor /usr/local/bin/ingestor

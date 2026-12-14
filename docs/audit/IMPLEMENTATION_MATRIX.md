@@ -65,11 +65,12 @@ Tracked files: 129 at `8d326cc`. Code exists only in `poc/` (PoC + test harnesse
 
 | Feature | Status |
 |---|---|
-| Dashboard, site management, attack events, rule management, threat-intel view | 5 (`web/` empty) |
+| Dashboard: overview, site management, attack event search, audit view | 1 (`web/`, React; screenshots in `docs/evidence/phase-3/`) |
+| Rule management in the UI (custom rules, generated rules) and threat-intel view | 5 (custom rules ship from `rules/custom`; UI in Phases 4 and 6) |
 | Map 1 (estimated IP location) and Map 2 (registrant location of the IP block / ASN) | 5 |
-| Management API (Go) | 5 (`controlplane/` empty) |
-| Auth, MFA, RBAC, sessions, CSRF, audit | 4 (design only) |
-| Database schema / migrations / RLS | 4 (`05-database-schema.md`; `db/migrations/` empty) |
+| Management API (Go) | 1 (`controlplane/api`, integration tests + lab e2e 31/31) |
+| Auth, MFA, RBAC, sessions, CSRF, audit | 1 (ADR-0010; `api_test.go`, `authn_test.go`) |
+| Database schema / migrations / RLS | 1 (`db/migrations/000001`–`000002`, RLS forced; isolation test) |
 
 ## Phase 4 — Threat intelligence
 

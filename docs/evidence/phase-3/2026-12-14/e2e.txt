@@ -1,0 +1,32 @@
+PASS first administrator created by the CLI -> administrator admin-1797279428@teledata.test created in teledata
+PASS dashboard refuses anonymous access -> 401
+PASS admin session after MFA and password change -> ['admin']
+PASS site shop created via the dashboard
+PASS site blog created via the dashboard
+PASS site juice created via the dashboard
+PASS signed bundle published from the dashboard -> 20261214T201732Z-000
+PASS agent applied the published bundle -> 20261214T201732Z-000
+PASS juice: SQLi blocked
+PASS shop: XSS blocked
+PASS juice: legitimate request served
+PASS events searchable in the dashboard (site + category filter) -> 1
+PASS overview counts real events -> blocked=2 sites=3
+PASS viewer account created by the admin -> 200
+PASS viewer GET /api/overview -> 200
+PASS viewer GET /api/sites -> 200
+PASS viewer GET /api/events -> 403
+PASS viewer POST /api/publish -> 403
+PASS viewer GET /api/users -> 403
+PASS viewer GET /api/audit -> 403
+PASS audit records user.create
+PASS audit records auth.mfa.enrolled
+PASS audit records auth.password.changed
+PASS audit records site.create
+PASS audit records bundle.publish
+PASS audit hash chain verifies -> {'records': 12, 'ok': True}
+PASS UI served with strict CSP
+PASS UI has no inline script
+PASS nosniff and DENY framing
+PASS signing key not mounted in the data plane
+PASS dashboard bound to loopback only
+TOTAL: PASS=31 FAIL=0

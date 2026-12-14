@@ -38,7 +38,9 @@ jobs:
       - name: build waf-proxy
         run: docker build -f dataplane/caddy/Dockerfile -t waf-teledata/proxy:ci dataplane
       - name: build control plane (ingestor)
-        run: docker build -t waf-teledata/control:ci controlplane
+        run: docker build -f controlplane/Dockerfile -t waf-teledata/control:ci .
+      - name: build dashboard (API + UI)
+        run: docker build -f controlplane/Dockerfile.api -t waf-teledata/api:ci .
       - name: build waf-agent and lab-origin
         run: |
           docker build -f dataplane/Dockerfile.agent --target agent -t waf-teledata/agent:ci dataplane
@@ -50,15 +52,26 @@ jobs:
           code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: any.test' http://127.0.0.1:18080/)
           docker rm -f waf-proxy-ci
           test "$code" = 503
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: build UI (type-check + Vite) in the pinned Node image
+        run: docker run --rm -v "$PWD/web:/w" -w /w node:22.12.0-bookworm@sha256:0e910f435308c36ea60b4cfd7b80208044d77a074d16b768a81901ce938a62dc sh -c "npm ci --no-audit --no-fund --ignore-scripts && npm run build"
+      - name: no raw HTML injection in the UI (XSS lint)
+        run: "! grep -rn dangerouslySetInnerHTML web/src"
+      - name: built page has no inline script (CSP script-src 'self')
+        run: |
+          ! grep -P '<script(?![^>]*\bsrc=)' web/dist/index.html
   db:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: migrations up/down/up and ingestor integration tests (PostgreSQL 17, RLS)
+      - name: migrations and control-plane integration tests (ingestor, API auth/CSRF/RBAC/RLS/audit; PostgreSQL 17)
         run: bash tests/phase2/db-test.sh
   scripts:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: shellcheck
-        run: shellcheck -S warning deploy/scripts/*.sh deploy/postgres/*.sh tests/phase1/*.sh tests/phase2/*.sh tests/dos/*.sh
+        run: shellcheck -S warning deploy/scripts/*.sh deploy/postgres/*.sh tests/phase1/*.sh tests/phase2/*.sh tests/dos/*.sh && python3 -m py_compile tests/phase3/e2e.py

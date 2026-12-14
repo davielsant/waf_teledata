@@ -1,0 +1,150 @@
+import { FormEvent, Fragment, useEffect, useState } from 'react';
+import { api, fmtTime, SecurityEvent } from '../api';
+
+interface Filters {
+  site: string;
+  action: string;
+  category: string;
+  ip: string;
+  rule: string;
+  q: string;
+  hours: string;
+}
+
+const initial: Filters = { site: '', action: '', category: '', ip: '', rule: '', q: '', hours: '24' };
+
+// Every value from an event is rendered as text by React (escaped); nothing is injected as HTML.
+export default function EventsPage() {
+  const [filters, setFilters] = useState<Filters>(initial);
+  const [events, setEvents] = useState<SecurityEvent[] | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
+  const [error, setError] = useState('');
+
+  const load = async (f: Filters) => {
+    const p = new URLSearchParams();
+    (['site', 'action', 'category', 'ip', 'rule', 'q'] as const).forEach((k) => f[k] && p.set(k, f[k]));
+    p.set('from', new Date(Date.now() - Number(f.hours) * 3600 * 1000).toISOString().replace(/\.\d+Z$/, 'Z'));
+    p.set('limit', '200');
+    try {
+      const r = await api<{ events: SecurityEvent[] }>('GET', `/api/events?${p.toString()}`);
+      setEvents(r.events);
+      setError('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  useEffect(() => {
+    load(initial);
+  }, []);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    load(filters);
+  };
+  const set = (k: keyof Filters) => (e: { target: { value: string } }) => setFilters({ ...filters, [k]: e.target.value });
+
+  return (
+    <section>
+      <header className="page-head">
+        <h1>Security events</h1>
+      </header>
+      <form className="filters card" onSubmit={submit}>
+        <input placeholder="Site" value={filters.site} onChange={set('site')} />
+        <select value={filters.action} onChange={set('action')}>
+          <option value="">Any action</option>
+          <option value="blocked">Blocked</option>
+          <option value="detected">Detected</option>
+        </select>
+        <input placeholder="Category (e.g. sqli)" value={filters.category} onChange={set('category')} />
+        <input placeholder="Source IP" value={filters.ip} onChange={set('ip')} />
+        <input placeholder="Rule ID" value={filters.rule} onChange={set('rule')} />
+        <input placeholder="URI contains" value={filters.q} onChange={set('q')} />
+        <select value={filters.hours} onChange={set('hours')}>
+          <option value="1">Last hour</option>
+          <option value="24">Last 24 hours</option>
+          <option value="168">Last 7 days</option>
+          <option value="720">Last 30 days</option>
+        </select>
+        <button>Search</button>
+      </form>
+      {error && <div className="error">{error}</div>}
+      {events === null ? (
+        <p className="muted">Loading…</p>
+      ) : events.length === 0 ? (
+        <p className="muted">No events match.</p>
+      ) : (
+        <div className="card table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Site</th>
+                <th>Action</th>
+                <th>Category</th>
+                <th>Source</th>
+                <th>Request</th>
+                <th>Score</th>
+              </tr>
+            </thead>
+            <tbody>
+              {events.map((ev) => (
+                <Fragment key={ev.event_id + ev.ts}>
+                  <tr className="clickable" onClick={() => setOpen(open === ev.event_id ? null : ev.event_id)}>
+                    <td className="nowrap">{fmtTime(ev.ts)}</td>
+                    <td>{ev.site}</td>
+                    <td>
+                      <span className={`badge ${ev.action}`}>{ev.action}</span>
+                    </td>
+                    <td>{ev.category || '—'}</td>
+                    <td className="mono">{ev.src_ip || '—'}</td>
+                    <td className="mono truncate" title={ev.uri}>
+                      {ev.method} {ev.uri}
+                    </td>
+                    <td>{ev.anomaly_score ?? '—'}</td>
+                  </tr>
+                  {open === ev.event_id && (
+                    <tr className="detail-row">
+                      <td colSpan={7}>
+                        <dl className="kv">
+                          <dt>Host</dt>
+                          <dd>{ev.host || '—'}</dd>
+                          <dt>URI (redacted)</dt>
+                          <dd className="mono break">{ev.uri}</dd>
+                          <dt>User agent</dt>
+                          <dd className="mono break">{ev.user_agent || '—'}</dd>
+                          <dt>Event ID</dt>
+                          <dd className="mono">{ev.event_id}</dd>
+                        </dl>
+                        <table className="compact">
+                          <thead>
+                            <tr>
+                              <th>Rule</th>
+                              <th>Message</th>
+                              <th>Severity</th>
+                              <th>Matched data (redacted)</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(ev.detail.rules ?? []).map((r, i) => (
+                              <tr key={i}>
+                                <td className="mono">{r.id}</td>
+                                <td>{r.msg}</td>
+                                <td>{r.severity}</td>
+                                <td className="mono break">{r.data || '—'}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}

@@ -1,0 +1,28 @@
+# Dashboard image: Go API + built React UI + own rule files. Build context: repository root.
+#   docker build -f controlplane/Dockerfile.api -t waf-teledata/api .
+ARG NODE_IMAGE=node:22.12.0-bookworm@sha256:0e910f435308c36ea60b4cfd7b80208044d77a074d16b768a81901ce938a62dc
+ARG GO_IMAGE=golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
+
+FROM ${NODE_IMAGE} AS web
+WORKDIR /web
+COPY web/package.json web/package-lock.json ./
+RUN npm ci --no-audit --no-fund --ignore-scripts
+COPY web/ ./
+RUN npm run build
+
+FROM ${GO_IMAGE} AS build
+WORKDIR /repo
+COPY dataplane/ dataplane/
+COPY controlplane/ controlplane/
+RUN cd controlplane && CGO_ENABLED=0 go build -trimpath -o /out/api ./cmd/api
+
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab
+COPY --from=build /out/api /usr/local/bin/api
+COPY --from=web /web/dist /web
+COPY rules/custom /rules
+ENV STATIC_DIR=/web RULES_DIR=/rules BUNDLES_DIR=/bundles LISTEN=:8443
+USER 65532:65532
+EXPOSE 8443
+HEALTHCHECK --interval=15s --timeout=4s --retries=3 CMD ["/usr/local/bin/api", "health"]
+ENTRYPOINT ["/usr/local/bin/api"]
+CMD ["serve"]

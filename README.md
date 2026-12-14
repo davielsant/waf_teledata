@@ -3,8 +3,12 @@
 Plataforma **Web Application Firewall** autoalojada, en desarrollo: proxy inverso, inspección OWASP CRS, inteligencia de amenazas y motor de aprendizaje. Se construye solo con software libre utilizable comercialmente (Caddy, OWASP Coraza, OWASP CRS, Go, React, PostgreSQL, Valkey y Python).
 
 > [!WARNING]
-> **Estado: Fases 0, 1 y 2 completadas (2026-12-14). El WAF se instala con Docker Compose, se configura por sitio con paquetes firmados, bloquea o detecta según el sitio y guarda eventos de seguridad sin datos sensibles en PostgreSQL. Todavía faltan el panel, la inteligencia de amenazas, el comportamiento y el aprendizaje. No usar en producción todavía.**
-> Este repositorio contiene el diseño completo, las decisiones de arquitectura y una prueba de concepto (PoC) del motor WAF validada con pruebas reales. **No lo use para proteger sitios en producción.** No existen todavía el panel de administración, la inteligencia de amenazas, la detección por comportamiento ni el motor de aprendizaje.
+> **Estado: Fases 0 a 3 completadas (2026-12-14).**
+> - El WAF se instala con Docker Compose y se configura por sitio con paquetes firmados.
+> - Bloquea o detecta según el sitio y guarda eventos de seguridad sin datos sensibles en PostgreSQL.
+> - Se administra desde un panel web con MFA obligatorio, roles y auditoría encadenada.
+>
+> Todavía faltan la inteligencia de amenazas, la detección por comportamiento y el aprendizaje. **No lo use para proteger sitios en producción todavía.**
 
 ---
 
@@ -15,8 +19,8 @@ Plataforma **Web Application Firewall** autoalojada, en desarrollo: proxy invers
 | **0 — Arquitectura y validación** | Diseño, modelo de amenazas, licencias, PoC de Caddy + Coraza + CRS, motor JSON | ✅ **Completada (2026-12-14)**: 12/12 criterios con evidencia |
 | 1 — Proxy inverso funcional | Despliegue Docker Compose, TLS, multidominio, aislamiento de gestión | ✅ **Completada (2026-12-14)**: 15/15 criterios con evidencia |
 | 2 — WAF operativo | Coraza + CRS por sitio, eventos, falsos positivos | ✅ **Completada (2026-12-14)**: 11/11 criterios con evidencia |
-| 3 — Panel de gestión | Autenticación con MFA, roles, gestión de sitios y reglas, auditoría | **Siguiente fase** (no iniciada) |
-| 4 — Inteligencia de amenazas | Feeds gratuitos, reputación de IP, caducidad | No iniciada |
+| 3 — Panel de gestión | Autenticación con MFA, roles, gestión de sitios y reglas, auditoría | ✅ **Completada (2026-12-14)**: 12/12 criterios con evidencia |
+| 4 — Inteligencia de amenazas | Feeds gratuitos, reputación de IP, caducidad | **Siguiente fase** (no iniciada) |
 | 5 — Detección por comportamiento | Límites de tasa, bots, fuerza bruta | No iniciada |
 | 6 — Aprendizaje continuo | Agrupación de ataques, reglas candidatas, reproducción histórica, aprobación humana | No iniciada |
 | 7 — Protección avanzada | Seguridad de APIs, desafíos, respuesta automática | No iniciada |
@@ -75,9 +79,21 @@ Cifras **orientativas**: máquinas virtuales Linux en un hipervisor Proxmox comp
 
 Resultados: [poc/coraza-caddy/RESULTS.md](poc/coraza-caddy/RESULTS.md) · Evidencias en bruto: [docs/evidence/phase-0/](docs/evidence/phase-0/)
 
+### Producto instalable (Fases 1 a 3)
+
+- **Despliegue con Docker Compose** ([guía](docs/operations/deploy-data-plane.md)): proxy inverso con TLS automático, multidominio y arranque "fail-closed". Los servicios internos no se publican.
+- **Paquetes de configuración firmados** (Ed25519). El agente los aplica, comprueba los sitios y vuelve a la versión anterior si algo falla.
+- **WAF por sitio:** modo bloqueo o detección, nivel de paranoia 1–4, límites, métodos permitidos y exclusiones acotadas.
+- **Eventos de seguridad** sin credenciales, cookies ni cuerpos, guardados en PostgreSQL con aislamiento por organización (RLS).
+- **Panel de gestión** ([ADR-0010](docs/adr/0010-dashboard-security.md)): resumen, búsqueda de eventos, sitios, publicación firmada, usuarios y auditoría.
+  - Seguridad del acceso: contraseña argon2id, MFA TOTP obligatorio, bloqueo tras 5 fallos, protección CSRF y XSS, y 4 roles.
+  - Auditoría con cadena de hashes verificable.
+  - Solo se publica en `127.0.0.1`; se accede por túnel SSH.
+  - Evidencias: [docs/evidence/phase-3/](docs/evidence/phase-3/2026-12-14/).
+
 ### Qué NO existe todavía
 
-Panel de administración, API de gestión, base de datos, despliegue con Docker Compose de producción, distribución firmada de configuración, eventos estructurados y SIEM, límites de tasa, detección de bots, inteligencia de amenazas, detección por comportamiento, motor de aprendizaje, seguridad de APIs, respuesta automática y multi-cliente. Todo esto está **diseñado** en [`docs/`](docs/), pero **no implementado**.
+Límites de tasa, detección de bots, inteligencia de amenazas, detección por comportamiento, motor de aprendizaje, seguridad de APIs, respuesta automática y multi-cliente. Todo esto está **diseñado** en [`docs/`](docs/), pero **no implementado**.
 
 ### Arquitectura prevista (resumen)
 
@@ -146,7 +162,7 @@ El motor de reglas es **OWASP CRS 4.25.2**. Se ejecutó la batería oficial de r
 
 ## 5. Instalación y puesta en marcha
 
-**No hay instalación de producto todavía.** La instalación para administradores Linux (Docker Compose, generación de secretos, copias de seguridad, actualizaciones) está diseñada en [docs/phase0/10-docker-compose-design.md](docs/phase0/10-docker-compose-design.md) y se implementará en la Fase 1.
+La instalación en Linux con Docker Compose (secretos, sitios, publicación, panel, copias de seguridad) se describe en [docs/operations/deploy-data-plane.md](docs/operations/deploy-data-plane.md). Las limitaciones conocidas están en [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
 
 ### Ejecutar el PoC (solo laboratorio)
 
@@ -172,7 +188,8 @@ Todo escucha solo en `127.0.0.1` o en redes Docker internas. Los resultados se g
 ## 6. Qué falta para terminar
 
 1. **Fase 0 cerrada** (tag `phase-0-complete`). Pendientes heredados: los JSON con cientos de campos (+307 ms con 904 campos), el límite de peticiones por cliente (Fase 5), la medición en hardware dedicado (Fase 8) y la licencia del código propio.
-2. **Fases 1 a 9:** todo el producto (ver la tabla de la sección 1 y [docs/phase0/11-roadmap.md](docs/phase0/11-roadmap.md)).
+2. **Fases 1 a 3 cerradas** (tags `phase-1-complete`, `phase-2-complete` y `phase-3-complete`).
+3. **Fases 4 a 9:** inteligencia de amenazas, comportamiento, aprendizaje, protección avanzada, endurecimiento y multi-cliente (ver la tabla de la sección 1 y [docs/phase0/11-roadmap.md](docs/phase0/11-roadmap.md)).
 
 ---
 

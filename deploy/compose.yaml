@@ -10,6 +10,9 @@
 #   migrate     One-shot schema migrations (golang-migrate) as waf_migrator.
 #   ingestor    Drains the spool into PostgreSQL (insert-only role). If it or the database is down,
 #               spool files accumulate (bounded by the proxy) and nothing on the request path waits.
+#   api         Dashboard (UI + API): MFA sessions, RBAC, site management, signed publication, events,
+#               audit. Published only on ${MGMT_IP} (default 127.0.0.1: reach it through SSH/VPN).
+#               Holds the bundle signing key; the data-plane containers only get the public key.
 #
 # No admin API on TCP: the Caddy admin API exists only as a Unix socket in the admin_sock volume.
 
@@ -24,7 +27,7 @@ x-hardened: &hardened
 services:
   waf-proxy:
     <<: *hardened
-    image: ${WAF_PROXY_IMAGE:-waf-teledata/proxy:phase2}
+    image: ${WAF_PROXY_IMAGE:-waf-teledata/proxy:phase3}
     build: { context: ../dataplane, dockerfile: caddy/Dockerfile }
     # Lets the non-root user bind 80/443 without any capability (namespaced sysctl).
     sysctls: { net.ipv4.ip_unprivileged_port_start: "0" }
@@ -45,7 +48,7 @@ services:
 
   waf-agent:
     <<: *hardened
-    image: ${WAF_AGENT_IMAGE:-waf-teledata/agent:phase2}
+    image: ${WAF_AGENT_IMAGE:-waf-teledata/agent:phase3}
     build: { context: ../dataplane, dockerfile: Dockerfile.agent, target: agent }
     command: ["run", "-probe-addr", "waf-proxy:443", "-interval", "5s"]
     volumes:
@@ -66,7 +69,7 @@ services:
       POSTGRES_DB: waf
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD_FILE: /run/secrets/pg_superuser_password
-    secrets: [pg_superuser_password, pg_migrator_password, pg_ingestor_password]
+    secrets: [pg_superuser_password, pg_migrator_password, pg_ingestor_password, pg_api_password]
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
@@ -87,8 +90,8 @@ services:
 
   ingestor:
     <<: *hardened
-    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase2}
-    build: { context: ../controlplane }
+    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase3}
+    build: { context: .., dockerfile: controlplane/Dockerfile }
     environment:
       DATABASE_URL: postgres://waf_ingestor@postgres:5432/waf?sslmode=disable
       DB_PASSWORD_FILE: /run/secrets/pg_ingestor_password
@@ -99,7 +102,30 @@ services:
     mem_limit: 256m
     depends_on: { migrate: { condition: service_completed_successfully } }
 
+  api:
+    <<: *hardened
+    image: ${WAF_API_IMAGE:-waf-teledata/api:phase3}
+    build: { context: .., dockerfile: controlplane/Dockerfile.api }
+    environment:
+      DATABASE_URL: postgres://waf_api@postgres:5432/waf?sslmode=disable
+      DB_PASSWORD_FILE: /run/secrets/pg_api_password
+      MFA_KEY_FILE: /run/secrets/mfa_key
+      SIGNING_KEY_FILE: /run/secrets/bundle_signing_key
+      ACME_EMAIL: ${ACME_EMAIL:-}
+      ACME_CA: ${ACME_CA:-}
+      SECURE_COOKIES: ${API_SECURE_COOKIES:-false}
+    secrets: [pg_api_password, mfa_key, bundle_signing_key]
+    ports: ["${MGMT_IP:-127.0.0.1}:8443:8443"]
+    volumes: ["bundles:/bundles"]
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    networks: [ctrl, mgmt]
+    mem_limit: 512m
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
 secrets:
+  pg_api_password: { file: ./secrets/pg_api_password }
+  mfa_key: { file: ./secrets/mfa_key }
+  bundle_signing_key: { file: ./secrets/bundle.key }
   pg_superuser_password: { file: ./secrets/pg_superuser_password }
   pg_migrator_password: { file: ./secrets/pg_migrator_password }
   pg_ingestor_password: { file: ./secrets/pg_ingestor_password }
@@ -110,6 +136,7 @@ networks:
     internal: true
   ctrl:
     internal: true
+  mgmt: {}
 
 volumes:
   caddy_data: {}

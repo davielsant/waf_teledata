@@ -8,8 +8,15 @@ services:
       edge: { ipv4_address: 10.231.250.10 }
       origin: {}
 
+  api:
+    environment:
+      ACME_EMAIL: waf-lab@example.org
+      ACME_CA: https://pebble:14000/dir
+      ACME_CA_ROOT_FILE: /lab/pebble-minica.pem
+    volumes: ["bundles:/bundles", "./lab/pebble-minica.pem:/lab/pebble-minica.pem:ro"]
+
   origin-a:
-    image: waf-teledata/lab-origin:phase2
+    image: waf-teledata/lab-origin:phase3
     build: { context: ../dataplane, dockerfile: Dockerfile.agent, target: lab-origin }
     environment: { ORIGIN_NAME: origin-a }
     read_only: true
@@ -18,7 +25,7 @@ services:
     networks: [origin]
 
   origin-b:
-    image: waf-teledata/lab-origin:phase2
+    image: waf-teledata/lab-origin:phase3
     environment: { ORIGIN_NAME: origin-b }
     read_only: true
     security_opt: ["no-new-privileges:true"]
