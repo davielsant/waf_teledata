@@ -26,7 +26,7 @@ Options measured with the same harness, data, Go version and hardware (bench VM,
 
 1. The data plane stays **Caddy + coraza-caddy + Coraza v3 + CRS v4** (ADR-0002 option 1).
 2. Coraza's `@rx` operator is replaced at start-up by the project's own **RE2 operator** (`poc/coraza-caddy/rxengine/re2.go`). It is a port of the coraza-wasilibs operator with the prefilter removed. It uses go-re2 in cgo mode against the system libre2, keeps Coraza's `(?sm)` semantics and Latin-1 matching for byte patterns, and supports up to 10 captures. The engine is selected with `WAF_RX_ENGINE=go|re2`. An unknown value stops the process at start-up instead of falling back silently.
-3. The candidate image is built with cgo on `distroless/cc` plus Debian `libre2-9` (`Dockerfile.rx`, `RX_BUILD=cgo`).
+3. The candidate image is built with cgo on `distroless/cc` plus Debian `libre2-9` (`Dockerfile`, `RX_BUILD=cgo`).
 4. Inspection-cost DoS is bounded by **explicit, per-site, logged controls**. None of them lets a request through uninspected:
    - `inspect_limit` (own Caddy module): at most N concurrent inspections per site. Above that the response is 503 with `Retry-After`, and a log line is written;
    - `SecRequestBodyLimit` per site (1 MB in the candidate; 413);

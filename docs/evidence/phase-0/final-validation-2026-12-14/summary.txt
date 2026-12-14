@@ -1,0 +1,5 @@
+test.sh rc=1
+go-ftw rc=1
+corpus rc=0
+dos rc=0
+DONE

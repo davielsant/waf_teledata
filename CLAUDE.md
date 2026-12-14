@@ -4,7 +4,7 @@ Permanent working instructions for this repository. The full product specificati
 
 ## Current phase
 
-**Phase 0 — Architecture & validation.** Do not start Phase 1 until every item in `docs/phase0/12-phase0-acceptance-criteria.md` is checked with evidence.
+**Phase 1 — Installable reverse proxy.** Phase 0 closed on 2026-12-14 (all items in `docs/phase0/12-phase0-acceptance-criteria.md` checked with evidence; tag `phase-0-complete`). The adopted data plane is `poc/coraza-caddy/Dockerfile` (ADR-0002, ADR-0008).
 
 ## Non-negotiable rules
 

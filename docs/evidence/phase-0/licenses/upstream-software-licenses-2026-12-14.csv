@@ -1,0 +1,47 @@
+component,repo,ref,license_detected,license_final,license_file,file_sha,category,use,checked_utc
+Caddy,caddyserver/caddy,v2.11.9,Apache-2.0,Apache-2.0,LICENSE,d645695673349e3947e8e5ae42332d0ac3164cd7,C,shipped or build dependency,2026-12-14T16:47:43Z
+Coraza,corazawaf/coraza,v3.8.1,Apache-2.0,Apache-2.0,LICENSE,ad8a56d507adb873e027ee834c821652206d0088,C,shipped or build dependency,2026-12-14T16:47:44Z
+coraza-caddy,corazawaf/coraza-caddy,v2.6.2,Apache-2.0,Apache-2.0,LICENSE,8190d17bc32aac26c701e46dfc8e7f8a35da38f2,C,shipped or build dependency,2026-12-14T16:47:45Z
+OWASP CRS,coreruleset/coreruleset,v4.25.2,Apache-2.0,Apache-2.0,LICENSE,baf1ccc9312b809aafcb8fdc367219be7101870e,C,shipped or build dependency,2026-12-14T16:47:46Z
+Go toolchain,golang/go,go1.27.5,NOASSERTION,BSD-3-Clause,LICENSE,2a7cf70da6e498df9c11ab6a5eaa2ddd7af34da4,C,shipped or build dependency,2026-12-14T16:47:47Z
+go-re2,wasilibs/go-re2,v1.6.0,MIT,MIT,LICENSE,5c5a70beb17f31e7e8e738bbad50848f5cf84d64,C,shipped or build dependency,2026-12-14T16:47:48Z
+RE2,google/re2,2026-12-08,BSD-3-Clause,BSD-3-Clause,LICENSE,09e5ec1c74c187adc8fde6c74308c3492ef31f77,C,shipped or build dependency,2026-12-14T16:47:50Z
+PostgreSQL,postgres/postgres,REL_17_12,PostgreSQL,PostgreSQL,COPYRIGHT,0a397648dcd3c2177acc58bd7daecd11ad64be62,C,"planned (Phase 1+), version to pin when adopted",2026-12-14
+Valkey,valkey-io/valkey,9.2.2,BSD-3-Clause,BSD-3-Clause,COPYING,a2782ea7ba8784d1116974c91df9706499eda3d7,C,"planned (Phase 1+), version to pin when adopted",2026-12-14T16:47:53Z
+React,facebook/react,v19.3.1,MIT,MIT,LICENSE,b93be90515ccd0b9daedaa589e42bf5929693f1f,C,"planned (Phase 1+), version to pin when adopted",2026-12-14T16:47:55Z
+TypeScript,microsoft/TypeScript,v7.0.2,Apache-2.0,Apache-2.0,LICENSE.txt,8746124b277914d0f0fd9cf4aef2ed3b587143d9,C,"planned (Phase 1+), version to pin when adopted",2026-12-14T16:47:57Z
+Vite,vitejs/vite,v8.4.3,MIT,MIT,LICENSE,b7e97ecb6aa4dd70b3e3a637afa2ae16feb7cd12,C,"planned (Phase 1+), version to pin when adopted",2026-12-14T16:47:59Z
+Python (CPython),python/cpython,v3.13.18,PSF-2.0,PSF-2.0,LICENSE,14603b95c2e23b5a4cd6ff93f50348d1817f7638,C,"planned (Phase 1+), version to pin when adopted",2026-12-14
+scikit-learn,scikit-learn/scikit-learn,1.10.0,BSD-3-Clause,BSD-3-Clause,COPYING,3d7ee432c15b685eaa654b6abe8f8e3ea8126a8d,C,"planned (Phase 1+), version to pin when adopted",2026-12-14T16:48:02Z
+numpy,numpy/numpy,v2.5.5,NOASSERTION,BSD-3-Clause (+ bundled components: LICENSES_bundled.txt),LICENSE.txt,f37a12cc4cccf83af4517809791777e71c1df2a9,C,"planned (Phase 1+), version to pin when adopted",2026-12-14T16:48:04Z
+pandas,pandas-dev/pandas,v3.1.2,BSD-3-Clause,BSD-3-Clause,LICENSE,bd1cc2a30c626d0bbe43ab6ec1c4744c2e2df831,C,"planned (Phase 1+), version to pin when adopted",2026-12-14T16:48:06Z
+golang-migrate,golang-migrate/migrate,v4.20.1,NOASSERTION,MIT,LICENSE,d03742c9f3752902f56090e5adde91b0668aa3a8,C,"planned (Phase 1+), version to pin when adopted",2026-12-14T16:48:08Z
+pgx,jackc/pgx,v5.11.0,MIT,MIT,LICENSE,5c486c39a2244d0637a7cd47626cbaee8ac92aa6,C,"planned (Phase 1+), version to pin when adopted",2026-12-14T16:48:10Z
+chi,go-chi/chi,v5.5.0,MIT,MIT,LICENSE,d99f02ffac5185e2550770d33333a67e2cf2092b,C,"planned (Phase 1+), version to pin when adopted",2026-12-14T16:48:12Z
+Docker Engine (Moby),moby/moby,docker-v29.10.2,Apache-2.0,Apache-2.0,LICENSE,6d8d58fb676bbbcc9b4432da4951e4b438478306,C,"planned (Phase 1+), version to pin when adopted",2026-12-14T16:48:14Z
+Docker Compose v2,docker/compose,v5.8.1,Apache-2.0,Apache-2.0,LICENSE,7a4a3ea2424c09fbe48d455aed1eaa94d9124835,C,"planned (Phase 1+), version to pin when adopted",2026-12-14T16:48:16Z
+Prometheus,prometheus/prometheus,v3.17.0,Apache-2.0,Apache-2.0,LICENSE,261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64,C,"planned (Phase 1+), version to pin when adopted",2026-12-14T16:48:18Z
+Grafana,grafana/grafana,v13.4.0,AGPL-3.0,AGPL-3.0,LICENSE,be3f7b28e564e7dd05eaf59d64adba1a4065ac0e,C (copyleft: allowed only as separate/unmodified service or test tool),"optional, separate unmodified service",2026-12-14T16:48:19Z
+OpenSearch,opensearch-project/OpenSearch,3.10.1,Apache-2.0,Apache-2.0,LICENSE.txt,261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64,C,"planned (Phase 1+), version to pin when adopted",2026-12-14T16:48:21Z
+Wazuh,wazuh/wazuh,v4.14.11,NOASSERTION,GPL-2.0,LICENSE,85d919a3e8ef54e619ec93d82c7b78cead3a6cf0,C (copyleft: allowed only as separate/unmodified service or test tool),integration target (data export only),2026-12-14T16:48:23Z
+MISP,MISP/MISP,v3.0.0,AGPL-3.0,AGPL-3.0,LICENSE,dba13ed2ddf783ee8118c6a581dbf75305f816a3,C (copyleft: allowed only as separate/unmodified service or test tool),optional integration target (API only),2026-12-14T16:48:25Z
+llama.cpp,ggml-org/llama.cpp,v1.1.1,MIT,MIT,LICENSE,e7dca554bcb802f98408383a864404e3aa4eacca,C,"planned (Phase 1+), version to pin when adopted",2026-12-14T16:48:27Z
+Ollama,ollama/ollama,v0.40.22,MIT,MIT,LICENSE,8e3dc978a7ca8c53f56bbedc5b558116140fc02e,C,"planned (Phase 1+), version to pin when adopted",2026-12-14T16:48:28Z
+wireguard-go,WireGuard/wireguard-go,v0.0.20201121 (latest tag listed),MIT,MIT,LICENSE,f85e365de02a257e41b27305e74277428218ff96,C,"planned (Phase 1+), version to pin when adopted",2026-12-14
+OWASP ZAP,zaproxy/zaproxy,v2.17.1,Apache-2.0,Apache-2.0,LICENSE,8dada3edaf50dbc082c9a125058f25def75e625a,C,"test/comparison tool, not shipped",2026-12-14T16:48:31Z
+OWASP Juice Shop,juice-shop/juice-shop,v20.5.0,MIT,MIT,LICENSE,9b58d99826cf72b2f7a2d04f27fd0e461e3c80ad,C,"test/comparison tool, not shipped",2026-12-14T16:48:33Z
+OWASP WebGoat,WebGoat/WebGoat,v2026.5,NOASSERTION,GPL-2.0-or-later,LICENSE.txt,9247852f4eb20d9dd0e0469c5e68cae3bd29d905,C (copyleft: allowed only as separate/unmodified service or test tool),"test target, not shipped",2026-12-14T16:48:35Z
+OWASP crAPI,OWASP/crAPI,v1.1.6,Apache-2.0,Apache-2.0,LICENSE.md,56f671bc59bfbd94d209b17c0960430680ce35c9,C,"test/comparison tool, not shipped",2026-12-14T16:48:37Z
+go-ftw,coreruleset/go-ftw,v2.8.0,Apache-2.0,Apache-2.0,LICENSE,21bdd30b7ff536c6bb49a8d223a59bd350f2fd6e,C,"test/comparison tool, not shipped",2026-12-14T16:48:39Z
+albedo,coreruleset/albedo,v0.3.0,Apache-2.0,Apache-2.0,LICENSE,261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64,C,"test/comparison tool, not shipped",2026-12-14T16:48:40Z
+k6,grafana/k6,v2.4.0,AGPL-3.0,AGPL-3.0,LICENSE.md,7aab016207a3260e8fd41b70884fd24041090745,C (copyleft: allowed only as separate/unmodified service or test tool),"test tool, not shipped",2026-12-14T16:48:42Z
+Syft,anchore/syft,v1.57.2,NOASSERTION,Apache-2.0,LICENSE,261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64,C,"test/comparison tool, not shipped",2026-12-14T16:48:44Z
+Grype,anchore/grype,v0.122.1,NOASSERTION,Apache-2.0,LICENSE,261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64,C,"test/comparison tool, not shipped",2026-12-14T16:48:46Z
+Trivy,aquasecurity/trivy,v0.77.0,Apache-2.0,Apache-2.0,LICENSE,261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64,C,"test/comparison tool, not shipped",2026-12-14T16:48:48Z
+govulncheck,golang/vuln,v1.1.4,NOASSERTION,BSD-3-Clause,LICENSE,2a7cf70da6e498df9c11ab6a5eaa2ddd7af34da4,C,"test/comparison tool, not shipped",2026-12-14T16:48:50Z
+quic-go,quic-go/quic-go,v0.66.0,MIT,MIT,LICENSE,51378befb8e0917eef4221ececde573dffd1b2a0,C,"test/comparison tool, not shipped",2026-12-14T16:48:52Z
+ModSecurity v3,owasp-modsecurity/ModSecurity,v3.0.18,Apache-2.0,Apache-2.0,LICENSE,261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64,C,"test/comparison tool, not shipped",2026-12-14T16:48:53Z
+NGINX,nginx/nginx,release-1.31.11,BSD-2-Clause,BSD-2-Clause,LICENSE,4366554533723cee5e155e317b0eb014867c1f0a,C,"test/comparison tool, not shipped",2026-12-14T16:48:55Z
+coraza-wasilibs,corazawaf/coraza-wasilibs,v0.3.0,Apache-2.0,Apache-2.0,LICENSE,261eeb9e9f8b2b4b0d119366dda99c6fd7d35c64,C,"test/comparison tool, not shipped",2026-12-14T16:48:56Z
+wazero,tetratelabs/wazero,v1.12.0,Apache-2.0,Apache-2.0,LICENSE,e21d699582861d8465991bc390bdd9856c28b38a,C,"test/comparison tool, not shipped",2026-12-14T16:48:57Z
+xcaddy,caddyserver/xcaddy,v0.4.7,Apache-2.0,Apache-2.0,LICENSE,7a4a3ea2424c09fbe48d455aed1eaa94d9124835,C,shipped or build dependency,2026-12-14T16:48:59Z

@@ -15,10 +15,10 @@ Tracked files: 129 at `8d326cc`. Code exists only in `poc/` (PoC + test harnesse
 
 | Feature | Status | Evidence / location |
 |---|---|---|
-| Architecture docs 01–05, 07, 09–11 | 4 | `docs/phase0/`. Not reviewed by the organization (P0-01) |
-| Threat model | 4 | `docs/phase0/06-threat-model.md` (P0-02 open) |
-| ADR-0001…0007 | 4 | `docs/adr/`. ADR-0002 still "Proposed" |
-| Reproducible PoC build (pinned Caddy/coraza-caddy/xcaddy, CRS by checksum) | 6 | `poc/coraza-caddy/Dockerfile`. Go builder and distroless base images are pinned by tag, not digest (L-016) |
+| Architecture docs 01–05, 07, 09–11 | 1 | `docs/phase0/`, approved by the organization 2026-12-14 (`docs/evidence/phase-0/organization-signoff-2026-12-14.md`) |
+| Threat model | 1 | `docs/phase0/06-threat-model.md`, approved 2026-12-14 |
+| ADR-0001…0008 | 1 | `docs/adr/`, all accepted (ADR-0002 and ADR-0008 on 2026-12-14) |
+| Reproducible PoC build (pinned Caddy/coraza-caddy/xcaddy, CRS by checksum, base images by digest) | 1 | `poc/coraza-caddy/Dockerfile` (adopted build, 2026-12-14) |
 | CRS PL1–PL4, two sites (detect / block), unknown host 421 | 1 | `poc/coraza-caddy/test.sh`, `docs/evidence/phase-0/poc-coraza-caddy/report.txt`; Linux run 108/3 (3 = known PL ≥ 2 false positives, L-009) |
 | h1/h2/h3 parity | 1 | `test.sh` + `h3client/` |
 | Hot reload stability | 1 | 1,000-reload soak, `report-soak-1000.txt` |
@@ -29,7 +29,7 @@ Tracked files: 129 at `8d326cc`. Code exists only in `poc/` (PoC + test harnesse
 | RE2 `@rx` operator (own, cgo) | 1 | `poc/coraza-caddy/rxengine/`: unit + differential tests (`-race`), go-ftw 4,987/0 (3 runs), corpus 40/40 |
 | Own JSON corpus (benign, attacks, encodings, content types, limits) | 1 | `tests/json-corpus/` (40 cases) |
 | Content-type confusion rule 100100 | 1 | `poc/coraza-caddy/teledata-rules.conf`; corpus + go-ftw (no false positives) |
-| License verification at source (P0-07) | 2 | `docs/audit/LICENSE_AUDIT.md`: Go modules of the harness verified from LICENSE files; the rest pending |
+| License verification at source (P0-07) | 1 | `docs/evidence/phase-0/licenses/`: 46 inventory components at upstream, 164 binary modules, data-source terms (2026-12-14) |
 | Connector maintenance review | 1 | `docs/evidence/phase-0/connector-maintenance-review.md` |
 | Test methodology | 4 | `docs/testing/methodology.md` |
 | Lab benchmark harness on two machines | 1 | `poc/coraza-caddy/bench-remote.sh`, evidence 2026-12-11 |

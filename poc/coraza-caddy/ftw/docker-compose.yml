@@ -12,7 +12,7 @@ services:
 
   caddy:
     image: ${FTW_IMAGE:-waf-poc-coraza-caddy}
-    # Regex engine of Dockerfile.rx images (go | re2); ignored by the reference image.
+    # Regex engine: re2 (adopted default) | go (rollback). Passed through from the environment.
     environment: [WAF_RX_ENGINE]
     depends_on:
       chown: { condition: service_completed_successfully }

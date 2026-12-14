@@ -12,6 +12,6 @@ This repository includes or adapts the following third-party files. Each keeps i
 
 The OWASP Core Rule Set (Apache License 2.0) is downloaded at build time and is not stored in this repository.
 
-The candidate image (`poc/coraza-caddy/Dockerfile.rx`, `RX_BUILD=cgo`) links the Debian `libre2-9` package (RE2, BSD-3-Clause, Google; the Debian `+dfsg` source removes an upstream file under a non-commercial licence) and runs on `gcr.io/distroless/cc-debian12`, which ships `libstdc++` (GPL-3.0 with the GCC Runtime Library Exception). Their copyright files must be shipped with any distributed image (`docs/audit/LICENSE_AUDIT.md`).
+The adopted image (`poc/coraza-caddy/Dockerfile`, `RX_BUILD=cgo`) links the Debian `libre2-9` package (RE2, BSD-3-Clause, Google; the Debian `+dfsg` source removes an upstream file under a non-commercial licence) and runs on `gcr.io/distroless/cc-debian12`, which ships `libstdc++` (GPL-3.0 with the GCC Runtime Library Exception). Their copyright files must be shipped with any distributed image (`docs/audit/LICENSE_AUDIT.md`).
 
 The Apache License 2.0 text is included in [LICENSES/Apache-2.0.txt](LICENSES/Apache-2.0.txt).

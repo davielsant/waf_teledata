@@ -56,7 +56,11 @@ Source: every `dep` line of `docs/evidence/phase-0/poc-coraza-caddy/versions.txt
 | `corazawaf/coraza-wasilibs` | 0.3.0 | Apache-2.0 | C | **Not adopted**: importing it links wazero, go-aho-corasick and go-libinjection with embedded WASM (category B notices). Its `rx.go` was ported instead (`rxengine/re2.go`, attribution in THIRD_PARTY_NOTICES) |
 | `owasp/modsecurity-crs:4.25-nginx-202612090212-lts` (comparison only) | digest `sha256:eecd726a…` | libmodsecurity Apache-2.0, nginx BSD-2-Clause, CRS Apache-2.0 (per upstream projects; licence files in the image not read) | B until read | Test tool only, not shipped |
 
-## 4. Planned components not yet verified (all category B until checked)
+## 4. Planned components — verified 2026-12-14 (P0-07)
+
+Software: all 46 inventory components verified at upstream (`docs/evidence/phase-0/licenses/upstream-software-licenses-2026-12-14.csv`); all are permissive, except Grafana and MISP (AGPL-3.0), Wazuh (GPL-2.0), k6 (AGPL-3.0) and WebGoat (GPL-2.0+), which stay separate unmodified services, integration targets or test tools. Data sources: `docs/evidence/phase-0/licenses/data-sources-2026-12-14.md`. **Category A found: abuse.ch URLhaus/ThreatFox (paid for commercial use) and the public OSM tile servers (distribution forbidden): both excluded.** The table below is the original planning list, kept for reference.
+
+### 4.1 Original planning list
 
 These are in `docs/phase0/08-dependency-license-inventory.md` but were **not** verified in this pass:
 

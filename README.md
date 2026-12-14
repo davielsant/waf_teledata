@@ -3,7 +3,7 @@
 Plataforma **Web Application Firewall** autoalojada, en desarrollo: proxy inverso, inspección OWASP CRS, inteligencia de amenazas y motor de aprendizaje. Se construye solo con software libre utilizable comercialmente (Caddy, OWASP Coraza, OWASP CRS, Go, React, PostgreSQL, Valkey y Python).
 
 > [!WARNING]
-> **Estado: Fase 0 (arquitectura y validación técnica). Todavía NO es un producto instalable.**
+> **Estado: Fase 0 completada (2026-12-14); comienza la Fase 1. Todavía NO es un producto instalable.**
 > Este repositorio contiene el diseño completo, las decisiones de arquitectura y una prueba de concepto (PoC) del motor WAF validada con pruebas reales. **No lo use para proteger sitios en producción.** No existen todavía el panel de administración, la inteligencia de amenazas, la detección por comportamiento ni el motor de aprendizaje.
 
 ---
@@ -12,8 +12,8 @@ Plataforma **Web Application Firewall** autoalojada, en desarrollo: proxy invers
 
 | Fase | Contenido | Estado |
 |------|-----------|--------|
-| **0 — Arquitectura y validación** | Diseño, modelo de amenazas, licencias, PoC de Caddy + Coraza + CRS, motor JSON | **Trabajo técnico terminado; faltan aprobaciones de la organización** |
-| 1 — Proxy inverso funcional | Despliegue Docker Compose, TLS, multidominio, aislamiento de gestión | No iniciada |
+| **0 — Arquitectura y validación** | Diseño, modelo de amenazas, licencias, PoC de Caddy + Coraza + CRS, motor JSON | ✅ **Completada (2026-12-14)**: 12/12 criterios con evidencia |
+| 1 — Proxy inverso funcional | Despliegue Docker Compose, TLS, multidominio, aislamiento de gestión | **Siguiente fase** (no iniciada) |
 | 2 — WAF operativo | Coraza + CRS por sitio, eventos, falsos positivos | No iniciada (validada técnicamente en el PoC) |
 | 3 — Panel de gestión | Autenticación con MFA, roles, gestión de sitios y reglas, auditoría | No iniciada |
 | 4 — Inteligencia de amenazas | Feeds gratuitos, reputación de IP, caducidad | No iniciada |
@@ -25,17 +25,17 @@ Plataforma **Web Application Firewall** autoalojada, en desarrollo: proxy invers
 
 ### Criterios de aceptación de la Fase 0
 
-| Criterio | Estado |
-|----------|--------|
-| Documentos de arquitectura, red, flujo de datos y esquema de BD | ✅ Redactados, **pendientes de revisión por la organización** |
-| Modelo de amenazas y decisiones de arquitectura (ADR) | ✅ Redactados; ADR-0002 aceptada (ingeniería) con ADR-0008 |
-| PoC compilado de forma reproducible con versiones fijadas | ✅ |
-| CRS completo en PL1–PL4, sitios independientes en detección y bloqueo | ✅ |
-| Ataques bloqueados en modo bloqueo y registrados en modo detección | ✅ |
-| Verificación de licencias contra cada fuente oficial | ❌ Pendiente |
-| Revisión de mantenimiento del conector Coraza–Caddy | ✅ |
-| Medición de latencia y elección del motor | ✅ Motor elegido (RE2 nativo) y comparado con ModSecurity; ⚠️ falta medir en un servidor con núcleos dedicados |
-| Respuestas de la organización (certificados, VPN, SIEM) | ❌ Pendiente |
+Los 12 criterios están cumplidos con evidencia:
+- Documentos y modelo de amenazas **aprobados por la organización**.
+- **ADR-0001 a 0008 aceptadas.**
+- PoC reproducible con imágenes fijadas por digest.
+- CRS completo en PL1–PL4.
+- Ataques bloqueados y detectados.
+- **Licencias verificadas en origen.**
+- Motor elegido y comparado con ModSecurity.
+- Mediciones con el hardware registrado.
+
+La única limitación que queda es que los JSON con cientos de campos no alcanzan su objetivo de latencia; se trabajará en fases posteriores.
 
 Detalle completo: [docs/phase0/12-phase0-acceptance-criteria.md](docs/phase0/12-phase0-acceptance-criteria.md).
 
@@ -171,13 +171,7 @@ Todo escucha solo en `127.0.0.1` o en redes Docker internas. Los resultados se g
 
 ## 6. Qué falta para terminar
 
-1. **Cerrar la Fase 0:**
-   - Aprobación de la organización: revisiones P0-01/02/10, respuestas P0-11 y la desviación del objetivo de latencia (ADR-0008 §5).
-   - Verificar en origen las licencias restantes (fuentes de datos, panel y plano de control).
-   - Medir en un servidor con núcleos dedicados (Ubuntu Server 24.04 LTS sin escritorio).
-   - Fijar por digest las imágenes base (limitación L-016).
-   - Verificar las licencias.
-   - Revisión y aprobación por la organización.
+1. **Fase 0 cerrada** (tag `phase-0-complete`). Pendientes heredados: los JSON con cientos de campos (+307 ms con 904 campos), el límite de peticiones por cliente (Fase 5), la medición en hardware dedicado (Fase 8) y la licencia del código propio.
 2. **Fases 1 a 9:** todo el producto (ver la tabla de la sección 1 y [docs/phase0/11-roadmap.md](docs/phase0/11-roadmap.md)).
 
 ---

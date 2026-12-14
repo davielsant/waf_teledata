@@ -2,7 +2,7 @@
 
 Status: DRAFT — Phase 0.
 
-> **Verification status:** licenses below reflect the engineering team's knowledge as of mid-2026. They have **not yet been re-verified against upstream** for the exact versions that will be pinned. Phase 0 criterion P0-07 requires each entry to be checked at the upstream source, with the version, license file hash and check date recorded. Versions show "pin in PoC" until then. A machine-generated SBOM (`sbom/`) replaces this table as the source of truth once builds exist.
+> **Verification status (P0-07, 2026-12-14):** every software component below was verified at its upstream repository (licence file, version/tag and blob hash, check date): `docs/evidence/phase-0/licenses/upstream-software-licenses-2026-12-14.csv` (46 components, script `verify-upstream-licenses.sh`). The 164 Go modules of the data-plane binary: `poc-binary-go-modules-2026-12-14.csv`. Data-source terms: `data-sources-2026-12-14.md`. Components not yet adopted are recorded at their latest release and must be re-checked at the version pinned when adopted. A machine-generated SBOM (`sbom/`) replaces this table as the source of truth once product builds exist.
 
 ## 1. Runtime — mandatory
 
@@ -39,18 +39,24 @@ Status: DRAFT — Phase 0.
 | llama.cpp / Ollama | MIT | **Model weights carry their own licenses.** Review per model. |
 | WireGuard | GPL-2.0 (kernel) | OS component |
 
-## 3. Data sources (threat intel, geo)
+## 3. Data sources (threat intel, geo) — terms read 2026-12-14
 
-| Source | Terms (to re-verify) | Status |
-|--------|----------------------|--------|
-| abuse.ch URLhaus / ThreatFox / Feodo Tracker | Free. Since 2025 API access requires an Auth-Key (free account). Check the terms on commercial/redistribution use. | Candidate |
-| Spamhaus DROP / EDROP | Free lists with usage terms. **Commercial use and redistribution may require a paid data feed.** Verify before enabling for customers in Stage 2. | Candidate, flagged |
-| FireHOL blocklists (aggregator) | Per-list licenses vary | Evaluate per list |
-| Tor exit list (torproject.org) | Public | Candidate (score, not block) |
-| Search-engine crawler IP ranges (Google, Bing published JSON) | Public | For allowlisting / verification |
-| DB-IP Lite (Country/ASN) | CC BY 4.0 (attribution) | Default GeoIP/ASN |
-| MaxMind GeoLite2 | GeoLite2 EULA, account required | Optional, the org accepts the EULA |
-| MISP communities | Per-community sharing terms (TLP) | Optional |
+| Source | Terms | Category | Status |
+|--------|-------|----------|--------|
+| DB-IP Lite (Country/City/ASN) | CC BY 4.0, attribution to DB-IP.com | C | **Default GeoIP/ASN** |
+| Spamhaus DROP (EDROP merged) | Free for any use; credit Spamhaus in products; ≤ 1 download/day | C | Candidate |
+| IPinfo Lite | CC BY-SA 4.0 (ShareAlike) | B | Optional, isolated provider |
+| MaxMind GeoLite2 | EULA: third-party disclosure needs prior written consent | B | **Not shipped**; customer-supplied only |
+| abuse.ch URLhaus / ThreatFox | Commercial use may require a paid subscription (Spamhaus) | **A** | **Excluded** |
+| abuse.ch Feodo Tracker | CC0 stated, conflicting clauses on derivatives/authentication | B | Not enabled until confirmed in writing |
+| FireHOL blocklists (aggregator) | No repo licence; per-list terms | B | Evaluate each upstream list |
+| Tor exit list | No published terms | B | Live scoring signal only, never redistributed |
+| OpenStreetMap public tile servers | OSMF tile policy forbids distribution and bulk/offline use | **A** for our use | **Excluded**; self-hosted tiles or configurable provider |
+| OpenStreetMap data | ODbL (ShareAlike on derived databases) | B | Self-hosted base maps after legal review |
+| Search-engine crawler IP ranges (Google, Bing published JSON) | Not re-read | B | For allowlisting / verification |
+| MISP communities | Per-community sharing terms (TLP) | B | Optional, per community |
+
+Details and URLs: `docs/evidence/phase-0/licenses/data-sources-2026-12-14.md`.
 
 ## 3.1 Runtime additions for the selected engine (ADR-0008, verified 2026-12-14)
 

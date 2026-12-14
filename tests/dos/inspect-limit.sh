@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# DoS control test for the candidate image (Dockerfile.rx + Caddyfile.rx), lab only, nothing published.
+# DoS control test for the candidate image (Dockerfile + Caddyfile), lab only, nothing published.
 # Floods block.test with expensive 904-field JSON bodies at high concurrency, mixing in attacks.
 # Pass criteria: no attack ever gets 2xx; benign requests get 200 or an explicit 503 (inspection limit);
 # at least one 503 proves the limit engaged; every 503 matches a refusal logged by the WAF.
-# Usage: IMG=waf-poc-rx:cgo WAF_RX_ENGINE=re2 INSPECT_MAX=4 bash tests/dos/inspect-limit.sh
+# Usage: IMG=waf-poc-coraza-caddy WAF_RX_ENGINE=re2 INSPECT_MAX=4 bash tests/dos/inspect-limit.sh
 set -euo pipefail
-IMG=${IMG:-waf-poc-rx:cgo}; ENGINE=${WAF_RX_ENGINE:-re2}; MAX=${INSPECT_MAX:-4}
+IMG=${IMG:-waf-poc-coraza-caddy}; ENGINE=${WAF_RX_ENGINE:-re2}; MAX=${INSPECT_MAX:-4}
 TOTAL=${TOTAL:-400}; PAR=${PAR:-60}
 work=$(mktemp -d)
 python3 - "$work" "$TOTAL" <<'EOF'

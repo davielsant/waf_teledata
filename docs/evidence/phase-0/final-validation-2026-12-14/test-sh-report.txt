@@ -1,0 +1,139 @@
+== PL1 ==
+  PASS block.test benign-get -> 200
+  PASS block.test benign-search -> 200
+  PASS detect.test benign-get -> 200
+  PASS unknown.test unknown-host -> 421
+  PASS block.test sqli-query -> 403
+  PASS block.test xss-query -> 403
+  PASS block.test lfi-query -> 403
+  PASS block.test rce-query -> 403
+  PASS block.test scanner-ua -> 403
+  PASS block.test sqli-json -> 403
+  PASS block.test xss-form -> 403
+  PASS block.test rce-xml-attr -> 403
+  PASS detect.test sqli-query -> 200
+  PASS detect.test xss-query -> 200
+  PASS detect.test lfi-query -> 200
+  PASS detect.test rce-query -> 200
+  PASS detect.test scanner-ua -> 200
+  PASS detect.test sqli-json -> 200
+  PASS detect.test xss-form -> 200
+  PASS detect.test rce-xml-attr -> 200
+  -- TLS protocol parity (PL1) --
+  PASS block.test tls-h1.1 benign-get -> 200/h1.1
+  PASS block.test tls-h1.1 sqli-query -> 403/h1.1
+  PASS block.test tls-h1.1 xss-query -> 403/h1.1
+  PASS block.test tls-h1.1 lfi-query -> 403/h1.1
+  PASS block.test tls-h1.1 rce-query -> 403/h1.1
+  PASS block.test tls-h1.1 scanner-ua -> 403/h1.1
+  PASS block.test tls-h1.1 sqli-json -> 403/h1.1
+  PASS block.test tls-h1.1 xss-form -> 403/h1.1
+  PASS block.test tls-h1.1 rce-xml-attr -> 403/h1.1
+  PASS detect.test tls-h1.1 sqli-detect-only -> 200/h1.1
+  PASS block.test tls-h2 benign-get -> 200/h2
+  PASS block.test tls-h2 sqli-query -> 403/h2
+  PASS block.test tls-h2 xss-query -> 403/h2
+  PASS block.test tls-h2 lfi-query -> 403/h2
+  PASS block.test tls-h2 rce-query -> 403/h2
+  PASS block.test tls-h2 scanner-ua -> 403/h2
+  PASS block.test tls-h2 sqli-json -> 403/h2
+  PASS block.test tls-h2 xss-form -> 403/h2
+  PASS block.test tls-h2 rce-xml-attr -> 403/h2
+  PASS detect.test tls-h2 sqli-detect-only -> 200/h2
+  PASS block.test tls-h3 benign-get -> 200/h3
+  PASS block.test tls-h3 sqli-query -> 403/h3
+  PASS block.test tls-h3 xss-query -> 403/h3
+  PASS block.test tls-h3 lfi-query -> 403/h3
+  PASS block.test tls-h3 rce-query -> 403/h3
+  PASS block.test tls-h3 scanner-ua -> 403/h3
+  PASS block.test tls-h3 sqli-json -> 403/h3
+  PASS block.test tls-h3 xss-form -> 403/h3
+  PASS block.test tls-h3 rce-xml-attr -> 403/h3
+  PASS detect.test tls-h3 sqli-detect-only -> 200/h3
+  distinct rule IDs matched: 913100,930100,930110,930120,932160,941100,941110,941120,941160,941390,942100,942190,942270,949110,980170
+  transactions logged but not denied (detection-only): 11
+== PL2 ==
+  PASS block.test benign-get -> 200
+  FAIL block.test benign-search -> got 403 expected 200
+  PASS detect.test benign-get -> 200
+  PASS unknown.test unknown-host -> 421
+  PASS block.test sqli-query -> 403
+  PASS block.test xss-query -> 403
+  PASS block.test lfi-query -> 403
+  PASS block.test rce-query -> 403
+  PASS block.test scanner-ua -> 403
+  PASS block.test sqli-json -> 403
+  PASS block.test xss-form -> 403
+  PASS block.test rce-xml-attr -> 403
+  PASS detect.test sqli-query -> 200
+  PASS detect.test xss-query -> 200
+  PASS detect.test lfi-query -> 200
+  PASS detect.test rce-query -> 200
+  PASS detect.test scanner-ua -> 200
+  PASS detect.test sqli-json -> 200
+  PASS detect.test xss-form -> 200
+  PASS detect.test rce-xml-attr -> 200
+  distinct rule IDs matched: 913100,930100,930110,930120,932160,932236,932240,941100,941110,941120,941150,941160,941320,941390,942100,942130,942131,942180,942190,942200,942260,942270,942330,942370,942390,942480,942520,949110,980170
+  transactions logged but not denied (detection-only): 8
+== PL3 ==
+  PASS block.test benign-get -> 200
+  FAIL block.test benign-search -> got 403 expected 200
+  PASS detect.test benign-get -> 200
+  PASS unknown.test unknown-host -> 421
+  PASS block.test sqli-query -> 403
+  PASS block.test xss-query -> 403
+  PASS block.test lfi-query -> 403
+  PASS block.test rce-query -> 403
+  PASS block.test scanner-ua -> 403
+  PASS block.test sqli-json -> 403
+  PASS block.test xss-form -> 403
+  PASS block.test rce-xml-attr -> 403
+  PASS detect.test sqli-query -> 200
+  PASS detect.test xss-query -> 200
+  PASS detect.test lfi-query -> 200
+  PASS detect.test rce-query -> 200
+  PASS detect.test scanner-ua -> 200
+  PASS detect.test sqli-json -> 200
+  PASS detect.test xss-form -> 200
+  PASS detect.test rce-xml-attr -> 200
+  distinct rule IDs matched: 913100,930100,930110,930120,932160,932236,932240,932350,941100,941110,941120,941150,941160,941320,941390,942100,942130,942131,942180,942190,942200,942260,942270,942330,942370,942390,942431,942460,942480,942511,942520,949110,980170
+  transactions logged but not denied (detection-only): 8
+== PL4 ==
+  PASS block.test benign-get -> 200
+  FAIL block.test benign-search -> got 403 expected 200
+  PASS detect.test benign-get -> 200
+  PASS unknown.test unknown-host -> 421
+  PASS block.test sqli-query -> 403
+  PASS block.test xss-query -> 403
+  PASS block.test lfi-query -> 403
+  PASS block.test rce-query -> 403
+  PASS block.test scanner-ua -> 403
+  PASS block.test sqli-json -> 403
+  PASS block.test xss-form -> 403
+  PASS block.test rce-xml-attr -> 403
+  PASS detect.test sqli-query -> 200
+  PASS detect.test xss-query -> 200
+  PASS detect.test lfi-query -> 200
+  PASS detect.test rce-query -> 200
+  PASS detect.test scanner-ua -> 200
+  PASS detect.test sqli-json -> 200
+  PASS detect.test xss-form -> 200
+  PASS detect.test rce-xml-attr -> 200
+  distinct rule IDs matched: 913100,920273,930100,930110,930120,932160,932236,932240,932350,941100,941110,941120,941150,941160,941320,941390,942100,942130,942131,942180,942190,942200,942260,942270,942330,942370,942390,942431,942432,942460,942480,942511,942520,949110,980170
+  transactions logged but not denied (detection-only): 8
+== reload soak: 1000 forced reloads ==
+  mem@0=48.79MiB
+  mem@100=56.2MiB t=17s
+  mem@200=57.89MiB t=33s
+  mem@300=59.9MiB t=49s
+  mem@400=60.04MiB t=65s
+  mem@500=60.16MiB t=83s
+  mem@600=60.22MiB t=102s
+  mem@700=60.25MiB t=119s
+  mem@800=60.29MiB t=133s
+  mem@900=60.34MiB t=150s
+  mem@1000=60.37MiB t=166s
+  mem@idle+60s=60.36MiB
+  PASS block.test post-soak sqli -> 403
+
+TOTAL: PASS=108 FAIL=3

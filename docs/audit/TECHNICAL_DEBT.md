@@ -5,9 +5,9 @@ Date: 2026-12-14. Ordered by impact on closing Phase 0 and starting Phase 1.
 | ID | Item | Impact | Location | Fix |
 |----|------|--------|----------|-----|
 | TD-01 | JSON inspection cost: **reduced** with native RE2 (ADR-0008); fields × rules cost remains (~0.3 ms per field at PL1) | Bounded by per-site limits; sizing must use the measured per-field cost | `docs/audit/PERFORMANCE_AUDIT.md`, ADR-0008 | Re-measure on dedicated hardware; per-client rate limiting (Phase 5); upstream discussion of per-argument evaluation cost |
-| TD-02 | Builder and runtime base images pinned by tag only | Non-reproducible builds | `poc/coraza-caddy/Dockerfile` | Pin by digest (L-016) |
+| TD-02 | ~~Builder and runtime base images pinned by tag only~~ **Fixed 2026-12-14** (digests in `poc/coraza-caddy/Dockerfile`); test-harness images still by tag | Low | test harness Dockerfiles | Pin by digest in Phase 1 CI |
 | TD-03 | 10 go-ftw ignores without a reason ("TODO investigate") | Possible hidden detection gaps | `poc/coraza-caddy/ftw/ftw.yml` | Investigate and document each one |
-| TD-04 | License inventory only partly verified at source | Blocks P0-07 and commercial distribution | `docs/phase0/08-dependency-license-inventory.md`, `docs/audit/LICENSE_AUDIT.md` | Verify every entry, including data sources and embedded WASM components |
+| TD-04 | ~~License inventory only partly verified at source~~ **Done 2026-12-14 (P0-07)**; re-check each component at the version pinned on adoption | Low | `docs/phase0/08-dependency-license-inventory.md`, `docs/audit/LICENSE_AUDIT.md` | Verify every entry, including data sources and embedded WASM components |
 | TD-05 | No licence for the project's own code | Cannot be distributed or sold under clear terms | Repository root | Owner decision; proposal in LICENSE_AUDIT §6 |
 | TD-06 | No SBOM | Rule 5 cannot be enforced | `sbom/` empty | Syft (Apache-2.0) per image in CI |
 | TD-07 | No CI (build, `go test -race`, go-ftw, licence gate, vulnerability and secret scan) | Regressions go unnoticed | no `.github/` | GitHub Actions workflow using only free tooling |
@@ -17,6 +17,6 @@ Date: 2026-12-14. Ordered by impact on closing Phase 0 and starting Phase 1.
 | TD-11 | All Phase 1–9 directories are empty placeholders | The whole product is still to be built | `controlplane/`, `dataplane/`, `web/`, `learning/`, `db/`, `deploy/`, `tests/` | Roadmap, PROJECT_STATUS.md |
 | TD-12 | k6 and the profiling harness run as separate tools; the profiling harness duplicates the k6 body generator | Bodies can diverge | `poc/coraza-profile/main.go`, `k6/baseline.js` | Share a body fixture file once the product test suite exists |
 | TD-13 | The RE2 operator is our own port (`rxengine/re2.go`) | Must follow Coraza operator semantics on every upgrade | `poc/coraza-caddy/rxengine` | Keep the differential test; re-run go-ftw on every Coraza/CRS/go-re2 upgrade; switch to an upstream native operator if one appears |
-| TD-14 | cgo build: Debian libre2 version tied to the builder image | Reproducibility, CVE tracking of a C++ library | `Dockerfile.rx` | Pin builder by digest, record libre2 version in SBOM, scan with Grype |
+| TD-14 | cgo build: Debian libre2 version tied to the builder image | Reproducibility, CVE tracking of a C++ library | `Dockerfile` | Pin builder by digest, record libre2 version in SBOM, scan with Grype |
 | TD-15 | go-ftw harness reports sporadic single failures (different test each run, also with the original engine) caused by log timing | Noise can hide a real regression | `poc/coraza-caddy/ftw` | Run the suite 3× and compare test IDs; investigate log-marker timing in the compose harness |
 | TD-16 | coraza-caddy v2.7.0 exists (PoC pins v2.6.2) | Possible fixes not taken | `Dockerfile*` | Review changelog and run the full validation before Phase 1 |

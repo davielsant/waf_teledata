@@ -192,7 +192,7 @@ ModSecurity used the official `owasp/modsecurity-crs:4.25-nginx-202612090212-lts
 
 | Control | Where | Behaviour when exceeded | Test |
 |---|---|---|---|
-| Concurrent inspections per site (`inspect_limit`, default 16 in `Caddyfile.rx`) | own Caddy module | 503 + `Retry-After` + log; never forwarded | Unit tests (`-race`). `tests/dos/inspect-limit.sh`: 400 heavy requests, 60 parallel, limit 4 → 0 attacks 2xx, 305 × 503 = 305 logged refusals |
+| Concurrent inspections per site (`inspect_limit`, default 16 in `Caddyfile`) | own Caddy module | 503 + `Retry-After` + log; never forwarded | Unit tests (`-race`). `tests/dos/inspect-limit.sh`: 400 heavy requests, 60 parallel, limit 4 → 0 attacks 2xx, 305 × 503 = 305 logged refusals |
 | Body size per site (1 MB) | `SecRequestBodyLimit`, Reject | 413 | corpus `limit-body-1.2mb` |
 | Arguments (1,000) | `SecArgumentsLimit` + rules 200004/200005 | 400 | corpus `limit-args-1200`, `limit-args-1200-attack-last` |
 | JSON depth (1,024) | `SecRequestBodyJsonDepthLimit` | 400 | corpus `limit-depth-1100` |

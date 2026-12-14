@@ -2,7 +2,7 @@
 # NGINX + ModSecurity v3 + CRS benchmark with the same harness as poc/coraza-caddy/bench-remote.sh
 # (same k6 script, bodies, load generator and CSV columns). Run from the load generator. Lab only.
 #
-# Equivalent policy to the Caddy candidate (Caddyfile.rx): CRS 4.25.2 PL1, anomaly threshold 5,
+# Equivalent policy to the Caddy candidate (Caddyfile): CRS 4.25.2 PL1, anomaly threshold 5,
 # request body access on, response body inspection off, audit log off, JSON depth 1024,
 # 1,000 arguments, 1 MB body limit. Baseline = the same NGINX with MODSEC_RULE_ENGINE=off.
 # Required: WAF_ADDR, WAF_SSH. Optional: VUS_LIST, DURATION, MODES, BODIES, IMG.
