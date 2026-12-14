@@ -1,0 +1,63 @@
+# WAF Teledata — data plane (Phase 1). Design: docs/phase0/10-docker-compose-design.md.
+#
+#   waf-proxy  Caddy + Coraza + CRS. The only service with published ports: ${PUBLIC_IP}:80/443.
+#              Starts fail-closed (503 for every host) until waf-agent applies a signed bundle.
+#   waf-agent  Verifies and applies signed bundles through the admin Unix socket, probes, rolls back.
+#
+# No admin API on TCP: the Caddy admin API exists only as a Unix socket in the admin_sock volume.
+# Origins are reached through the "origin" network (internal in the lab; in production a dedicated
+# origin VLAN whose firewall accepts only the WAF: see deploy/nftables/).
+
+x-hardened: &hardened
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: "50m", max-file: "5" } }
+  pids_limit: 512
+
+services:
+  waf-proxy:
+    <<: *hardened
+    image: ${WAF_PROXY_IMAGE:-waf-teledata/proxy:phase1}
+    build: { context: ../dataplane, dockerfile: caddy/Dockerfile }
+    # Lets the non-root user bind 80/443 without any capability (namespaced sysctl).
+    sysctls: { net.ipv4.ip_unprivileged_port_start: "0" }
+    environment: { WAF_RX_ENGINE: re2 }
+    ports:
+      - "${PUBLIC_IP:?set PUBLIC_IP in .env}:80:80/tcp"
+      - "${PUBLIC_IP}:443:443/tcp"
+      - "${PUBLIC_IP}:443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - admin_sock:/run/caddy
+      - bundles:/bundles:ro
+    tmpfs: ["/tmp:size=64m,mode=1777", "/config:size=8m,uid=65532,gid=65532"]
+    networks: [edge, origin]
+    mem_limit: ${WAF_PROXY_MEM:-2g}
+    cpus: ${WAF_PROXY_CPUS:-4}
+
+  waf-agent:
+    <<: *hardened
+    image: ${WAF_AGENT_IMAGE:-waf-teledata/agent:phase1}
+    build: { context: ../dataplane, dockerfile: Dockerfile.agent, target: agent }
+    command: ["run", "-probe-addr", "waf-proxy:443", "-interval", "5s"]
+    volumes:
+      - bundles:/bundles
+      - admin_sock:/run/caddy
+      - ./secrets/bundle.pub:/keys/bundle.pub:ro
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    networks: [edge]
+    mem_limit: 128m
+    cpus: 0.5
+    depends_on: [waf-proxy]
+
+networks:
+  edge: {}
+  origin:
+    internal: true
+
+volumes:
+  caddy_data: {}
+  admin_sock: {}
+  bundles: {}

@@ -1,0 +1,5 @@
+-N DOCKER-USER
+-A DOCKER-USER ! -s 172.30.36.96/32 -p tcp -m conntrack --ctorigdst 172.30.36.110 --ctorigdstport 80 --ctdir ORIGINAL -j DROP
+-A DOCKER-USER ! -s 172.30.36.96/32 -p tcp -m conntrack --ctorigdst 172.30.36.110 --ctorigdstport 443 --ctdir ORIGINAL -j DROP
+-A DOCKER-USER ! -s 172.30.36.96/32 -p udp -m conntrack --ctorigdst 172.30.36.110 --ctorigdstport 443 --ctdir ORIGINAL -j DROP
+-A DOCKER-USER ! -s 172.30.36.96/32 -p tcp -m conntrack --ctorigdst 172.30.36.110 --ctorigdstport 8080 --ctdir ORIGINAL -j DROP

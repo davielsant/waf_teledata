@@ -1,0 +1,28 @@
+# waf-agent image (waf-agent + waf-bundle) and, as a separate target, the lab origin used in tests.
+# Build context: dataplane/.  docker build -f Dockerfile.agent --target agent|lab-origin .
+ARG GO_IMAGE=golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f
+FROM ${GO_IMAGE} AS build
+WORKDIR /src
+COPY go.mod ./
+COPY agent agent
+COPY bundle bundle
+COPY sitecfg sitecfg
+COPY cmd cmd
+RUN CGO_ENABLED=0 go build -trimpath -o /out/waf-agent ./cmd/waf-agent \
+ && CGO_ENABLED=0 go build -trimpath -o /out/waf-bundle ./cmd/waf-bundle \
+ && CGO_ENABLED=0 go build -trimpath -o /out/lab-origin ./cmd/lab-origin \
+ && mkdir -p /out/dirs/bundles /out/dirs/run/caddy
+
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS agent
+COPY --from=build /out/waf-agent /out/waf-bundle /usr/local/bin/
+COPY --from=build --chown=65532:65532 /out/dirs/ /
+USER 65532:65532
+HEALTHCHECK --interval=10s --timeout=4s --retries=3 CMD ["/usr/local/bin/waf-agent", "health"]
+ENTRYPOINT ["/usr/local/bin/waf-agent"]
+CMD ["run"]
+
+# Lab-only origin: answers "origin=<ORIGIN_NAME>" for any request. Never part of a production deployment.
+FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS lab-origin
+COPY --from=build /out/lab-origin /lab-origin
+USER 65532:65532
+ENTRYPOINT ["/lab-origin"]

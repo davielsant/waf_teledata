@@ -1,0 +1,21 @@
+Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-14 17:50 UTC
+Nmap scan report for 172.30.36.110
+Host is up (0.00012s latency).
+Not shown: 65532 closed tcp ports (conn-refused)
+PORT    STATE SERVICE
+22/tcp  open  ssh
+80/tcp  open  http
+443/tcp open  https
+
+Nmap done: 1 IP address (1 host up) scanned in 1.83 seconds
+Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-14 17:50 UTC
+Nmap scan report for 172.30.36.110
+Host is up (0.00026s latency).
+
+PORT     STATE         SERVICE
+443/udp  open|filtered https
+2019/udp closed        about
+8081/udp closed        sunproxyadmin
+MAC Address: BC:24:11:E7:55:D1 (Unknown)
+
+Nmap done: 1 IP address (1 host up) scanned in 1.48 seconds

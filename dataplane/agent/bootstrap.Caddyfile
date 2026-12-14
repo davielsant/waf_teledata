@@ -1,0 +1,16 @@
+# Bootstrap configuration (ADR-0004, doc 10 §5): loaded when no verified bundle is active.
+# Every request is refused with 503. Nothing is ever proxied uninspected.
+{
+	admin unix//run/caddy/admin.sock
+	persist_config off
+	auto_https off
+}
+
+http://:8081 {
+	respond /healthz "ok bundle-version:bootstrap" 200
+	respond 404
+}
+
+http:// {
+	respond "service not configured" 503
+}

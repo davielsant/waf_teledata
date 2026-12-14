@@ -1,0 +1,28 @@
+# SAMPLE — origin protection for real origin servers (outside Docker). Not applied automatically.
+# Load on each ORIGIN server (not on the WAF) after replacing the addresses, during a change window,
+# with console access available: a wrong rule can lock out administrators.
+#
+#   WAF_IPS    addresses the WAF uses towards the origins (origin VLAN side)
+#   ADMIN_NETS management networks allowed to reach SSH / admin ports
+#   APP_PORTS  ports the application serves to the WAF
+#
+# Result: the application ports accept connections only from the WAF, so clients cannot bypass
+# inspection by connecting to the origin directly. Verify afterwards with a port scan from a
+# client network (expect filtered) and from the WAF (expect open).
+
+define WAF_IPS    = { 192.0.2.10 }
+define ADMIN_NETS = { 198.51.100.0/24 }
+define APP_PORTS  = { 80, 443, 8080 }
+
+table inet waf_origin_protect {
+	chain input {
+		type filter hook input priority filter; policy accept;
+		iif "lo" accept
+		ct state established,related accept
+		tcp dport $APP_PORTS ip saddr $WAF_IPS accept
+		tcp dport $APP_PORTS counter drop
+		udp dport 443 counter drop
+		tcp dport 22 ip saddr $ADMIN_NETS accept
+		tcp dport 22 counter drop
+	}
+}

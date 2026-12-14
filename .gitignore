@@ -15,3 +15,5 @@ __pycache__/
 # runtime data
 *.ndjson
 poc/coraza-caddy/out/
+deploy/backups/
+deploy/secrets/

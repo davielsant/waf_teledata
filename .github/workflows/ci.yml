@@ -1,0 +1,56 @@
+# CI (Phase 1): unit tests with the race detector, vet/format checks and image builds.
+# Free tooling only; actions pinned by commit SHA. Lab end-to-end tests (tests/phase1) need the
+# two-VM lab and are run there; their output is committed under docs/evidence/.
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  go:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [dataplane, dataplane/caddy/rxengine, dataplane/caddy/inspectlimit, tests/json-corpus]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version: "1.27.5", cache-dependency-path: "${{ matrix.module }}/go.sum" }
+      - name: libre2 for the cgo RE2 operator
+        if: matrix.module == 'dataplane/caddy/rxengine'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq libre2-dev pkg-config
+      - name: gofmt
+        working-directory: ${{ matrix.module }}
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: vet and test (race)
+        working-directory: ${{ matrix.module }}
+        run: |
+          tags=""; [ "${{ matrix.module }}" = dataplane/caddy/rxengine ] && tags="-tags=re2_cgo"
+          go vet $tags ./...
+          CGO_ENABLED=1 go test -count=1 -race $tags ./...
+  images:
+    runs-on: ubuntu-24.04
+    needs: go
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: build waf-proxy
+        run: docker build -f dataplane/caddy/Dockerfile -t waf-teledata/proxy:ci dataplane
+      - name: build waf-agent and lab-origin
+        run: |
+          docker build -f dataplane/Dockerfile.agent --target agent -t waf-teledata/agent:ci dataplane
+          docker build -f dataplane/Dockerfile.agent --target lab-origin -t waf-teledata/lab-origin:ci dataplane
+      - name: proxy starts fail-closed
+        run: |
+          docker run -d --name p --sysctl net.ipv4.ip_unprivileged_port_start=0 -p 127.0.0.1:18080:80 waf-teledata/proxy:ci
+          for i in $(seq 30); do [ "$(docker inspect -f '{{.State.Health.Status}}' p)" = healthy ] && break; sleep 2; done
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: any.test' http://127.0.0.1:18080/)
+          docker rm -f p
+          test "$code" = 503
+  scripts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: shellcheck
+        run: shellcheck -S warning deploy/scripts/*.sh tests/phase1/*.sh tests/dos/*.sh

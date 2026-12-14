@@ -4,7 +4,7 @@ Permanent working instructions for this repository. The full product specificati
 
 ## Current phase
 
-**Phase 1 — Installable reverse proxy.** Phase 0 closed on 2026-12-14 (all items in `docs/phase0/12-phase0-acceptance-criteria.md` checked with evidence; tag `phase-0-complete`). The adopted data plane is `poc/coraza-caddy/Dockerfile` (ADR-0002, ADR-0008).
+**Phase 2 — Operational WAF.** Phase 0 and Phase 1 closed on 2026-12-14 (tags `phase-0-complete`, `phase-1-complete`; criteria in `docs/phase0/12-phase0-acceptance-criteria.md` and `docs/phase1/acceptance-criteria.md`). Product data plane: `dataplane/` (proxy image `dataplane/caddy/Dockerfile`, `waf-agent`, signed bundles) deployed with `deploy/compose.yaml`.
 
 ## Non-negotiable rules
 

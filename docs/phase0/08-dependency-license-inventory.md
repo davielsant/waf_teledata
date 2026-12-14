@@ -82,6 +82,9 @@ Details and URLs: `docs/evidence/phase-0/licenses/data-sources-2026-12-14.md`.
 | quic-go | MIT | HTTP/3 test client in the PoC (`h3client/`). Also an indirect dependency of Caddy. |
 | albedo (coreruleset) | To verify | Echo backend for go-ftw (container image, test only) |
 | coraza-wasilibs v0.3.0 | Apache-2.0 (module LICENSE read 2026-12-14) | Profiling harness only (`poc/coraza-profile`). Not used by the product: its `rx` operator was ported to `rxengine/re2.go` |
+| Pebble + pebble-challtestsrv v2.10.3 | MPL-2.0 (GitHub licence API, 2026-12-14) | ACME test CA in the lab overlay only, unmodified, pinned by digest |
+| ShellCheck v0.11.0 (koalaman/shellcheck-alpine) | GPL-3.0 (tool) | CI / local linting only, never distributed |
+| actions/checkout v7.0.1, actions/setup-go v7.1.0 | MIT | CI only, pinned by commit SHA |
 | owasp/modsecurity-crs:4.25-nginx-202612090212-lts | libmodsecurity Apache-2.0, nginx BSD-2 (per upstream, files not read) | Engine comparison only (`poc/modsecurity`) |
 | wasilibs/go-re2 v1.6.0, go-aho-corasick v0.6.0, go-libinjection v0.5.0 | MIT wrappers; embedded WASM code (RE2, cre2, libc++, Rust aho-corasick, libinjection) has its own licences, notices incomplete | Profiling only. **Category B** until every embedded notice is confirmed (`docs/audit/LICENSE_AUDIT.md` §3) |
 | tetratelabs/wazero v1.12.0 | Apache-2.0 (module LICENSE read 2026-12-14) | WASM runtime used by wasilibs. Profiling only |

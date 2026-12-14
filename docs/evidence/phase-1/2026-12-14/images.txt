@@ -1,0 +1,3 @@
+waf-teledata/proxy:phase1 d085f84df6bc 181MB
+waf-teledata/agent:phase1 90b0b18aa49c 33.4MB
+waf-teledata/lab-origin:phase1 094d7d9c8f4a 21.6MB

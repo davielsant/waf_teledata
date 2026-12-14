@@ -1,0 +1,320 @@
+// Package sitecfg turns the declarative list of protected sites into the Caddyfile shipped inside a
+// signed bundle. Every value is validated against a strict grammar before rendering, so a site
+// definition cannot inject Caddyfile or SecLang directives.
+package sitecfg
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/url"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"text/template"
+)
+
+// Mode is the protection mode of a site.
+type Mode string
+
+const (
+	ModeBlock       Mode = "block"       // CRS blocking
+	ModeDetect      Mode = "detect"      // CRS DetectionOnly: logged, passed
+	ModeMaintenance Mode = "maintenance" // 503 for every request, nothing proxied
+)
+
+// TLSMode selects how the site's certificate is obtained.
+type TLSMode string
+
+const (
+	TLSACME     TLSMode = "acme"     // ACME CA from Config.ACME
+	TLSInternal TLSMode = "internal" // Caddy's internal CA (lab / private sites)
+)
+
+// Origin is the upstream server of a site.
+type Origin struct {
+	URL string `json:"url"` // http://host:port or https://host:port
+	// TLSServerName overrides SNI towards an https origin.
+	TLSServerName string `json:"tls_server_name,omitempty"`
+	// TLSInsecureSkipVerify disables origin certificate verification (explicit, discouraged).
+	TLSInsecureSkipVerify bool `json:"tls_insecure_skip_verify,omitempty"`
+}
+
+// Site is one protected site.
+type Site struct {
+	Name          string   `json:"name"`
+	Hosts         []string `json:"hosts"`
+	Origin        Origin   `json:"origin"`
+	Mode          Mode     `json:"mode"`
+	ParanoiaLevel int      `json:"paranoia_level"`
+	TLS           TLSMode  `json:"tls"`
+	MaxBodyBytes  int64    `json:"max_body_bytes"`
+	MaxArgs       int      `json:"max_args"`
+	InspectMax    int      `json:"inspect_max"`
+	// ProbePath is requested after every apply; the result must not be 5xx (503 in maintenance).
+	ProbePath string `json:"probe_path"`
+}
+
+// ACME configures certificate issuance for TLSACME sites.
+type ACME struct {
+	Email string `json:"email"`
+	CA    string `json:"ca,omitempty"` // directory URL; empty = Caddy default (Let's Encrypt)
+	// CARootFile is a bundle-relative PEM file trusted for the ACME server's own TLS (lab CAs).
+	CARootFile string `json:"ca_root_file,omitempty"`
+}
+
+// Config is the whole data-plane configuration of one node.
+type Config struct {
+	ACME  ACME   `json:"acme"`
+	Sites []Site `json:"sites"`
+}
+
+var (
+	nameRE  = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
+	hostRE  = regexp.MustCompile(`^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)
+	emailRE = regexp.MustCompile(`^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}$`)
+	pathRE  = regexp.MustCompile(`^/[A-Za-z0-9._~/-]*$`)
+	fileRE  = regexp.MustCompile(`^[a-z0-9._-]+\.pem$`)
+)
+
+// Limits applied when a site leaves them at zero, and the hard maximums accepted.
+const (
+	DefaultMaxBody    = 1 << 20
+	MaxMaxBody        = 64 << 20
+	DefaultMaxArgs    = 1000
+	MaxMaxArgs        = 5000
+	DefaultInspectMax = 16
+	MaxInspectMax     = 1024
+)
+
+// Parse decodes and validates a configuration, applying defaults.
+func Parse(raw []byte) (*Config, error) {
+	var c Config
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&c); err != nil {
+		return nil, fmt.Errorf("parse site config: %w", err)
+	}
+	if err := c.normalize(); err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+func (c *Config) normalize() error {
+	if len(c.Sites) == 0 {
+		return fmt.Errorf("no sites")
+	}
+	usesACME := false
+	names, hosts := map[string]bool{}, map[string]string{}
+	for i := range c.Sites {
+		s := &c.Sites[i]
+		if !nameRE.MatchString(s.Name) || names[s.Name] {
+			return fmt.Errorf("site %d: invalid or duplicate name %q", i, s.Name)
+		}
+		names[s.Name] = true
+		if len(s.Hosts) == 0 {
+			return fmt.Errorf("site %s: no hosts", s.Name)
+		}
+		for j, h := range s.Hosts {
+			h = strings.ToLower(h)
+			if !hostRE.MatchString(h) || len(h) > 253 {
+				return fmt.Errorf("site %s: invalid host %q", s.Name, h)
+			}
+			if other, dup := hosts[h]; dup {
+				return fmt.Errorf("host %s used by sites %s and %s", h, other, s.Name)
+			}
+			hosts[h] = s.Name
+			s.Hosts[j] = h
+		}
+		if err := s.Origin.validate(); err != nil {
+			return fmt.Errorf("site %s: %w", s.Name, err)
+		}
+		switch s.Mode {
+		case ModeBlock, ModeDetect, ModeMaintenance:
+		default:
+			return fmt.Errorf("site %s: invalid mode %q", s.Name, s.Mode)
+		}
+		if s.ParanoiaLevel == 0 {
+			s.ParanoiaLevel = 1
+		}
+		if s.ParanoiaLevel < 1 || s.ParanoiaLevel > 4 {
+			return fmt.Errorf("site %s: paranoia_level must be 1-4", s.Name)
+		}
+		switch s.TLS {
+		case TLSACME:
+			usesACME = true
+		case TLSInternal:
+		default:
+			return fmt.Errorf("site %s: invalid tls %q", s.Name, s.TLS)
+		}
+		if s.MaxBodyBytes == 0 {
+			s.MaxBodyBytes = DefaultMaxBody
+		}
+		if s.MaxArgs == 0 {
+			s.MaxArgs = DefaultMaxArgs
+		}
+		if s.InspectMax == 0 {
+			s.InspectMax = DefaultInspectMax
+		}
+		if s.MaxBodyBytes < 1024 || s.MaxBodyBytes > MaxMaxBody || s.MaxArgs < 1 || s.MaxArgs > MaxMaxArgs ||
+			s.InspectMax < 1 || s.InspectMax > MaxInspectMax {
+			return fmt.Errorf("site %s: limits out of range", s.Name)
+		}
+		if s.ProbePath == "" {
+			s.ProbePath = "/"
+		}
+		if !pathRE.MatchString(s.ProbePath) {
+			return fmt.Errorf("site %s: invalid probe_path", s.Name)
+		}
+	}
+	if usesACME {
+		if !emailRE.MatchString(c.ACME.Email) {
+			return fmt.Errorf("acme: invalid email")
+		}
+		if c.ACME.CA != "" {
+			u, err := url.Parse(c.ACME.CA)
+			if err != nil || u.Scheme != "https" || u.Host == "" || strings.ContainsAny(c.ACME.CA, " \t\n{}`\"") {
+				return fmt.Errorf("acme: ca must be an https URL")
+			}
+		}
+		if c.ACME.CARootFile != "" && !fileRE.MatchString(c.ACME.CARootFile) {
+			return fmt.Errorf("acme: invalid ca_root_file")
+		}
+	}
+	return nil
+}
+
+func (o *Origin) validate() error {
+	u, err := url.Parse(o.URL)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.RawQuery != "" ||
+		u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return fmt.Errorf("origin url must be http(s)://host:port")
+	}
+	host, port := u.Hostname(), u.Port()
+	if port == "" {
+		return fmt.Errorf("origin url needs an explicit port")
+	}
+	if p, err := strconv.Atoi(port); err != nil || p < 1 || p > 65535 {
+		return fmt.Errorf("origin port invalid")
+	}
+	if net.ParseIP(host) == nil && !hostRE.MatchString(strings.ToLower(host)) && !nameRE.MatchString(host) {
+		return fmt.Errorf("origin host invalid")
+	}
+	o.URL = u.Scheme + "://" + u.Host
+	if o.TLSServerName != "" && !hostRE.MatchString(o.TLSServerName) {
+		return fmt.Errorf("origin tls_server_name invalid")
+	}
+	if u.Scheme == "http" && (o.TLSServerName != "" || o.TLSInsecureSkipVerify) {
+		return fmt.Errorf("origin TLS options need an https origin")
+	}
+	return nil
+}
+
+// RenderInput holds what the Caddyfile template needs.
+type RenderInput struct {
+	Version   string
+	BundleDir string // absolute path of the bundle on the proxy, e.g. /bundles/releases/<version>
+	Config    *Config
+}
+
+var tmpl = template.Must(template.New("caddyfile").Funcs(template.FuncMap{
+	"join": strings.Join,
+	"engine": func(m Mode) string {
+		if m == ModeDetect {
+			return "DetectionOnly"
+		}
+		return "On"
+	},
+}).Parse(caddyfileTemplate))
+
+// Render returns the Caddyfile for the bundle.
+func Render(in RenderInput) ([]byte, error) {
+	if !strings.HasPrefix(in.BundleDir, "/") || strings.ContainsAny(in.BundleDir, " \t\n{}`\"") {
+		return nil, fmt.Errorf("invalid bundle dir %q", in.BundleDir)
+	}
+	sites := append([]Site(nil), in.Config.Sites...)
+	sort.Slice(sites, func(i, j int) bool { return sites[i].Name < sites[j].Name })
+	var b bytes.Buffer
+	err := tmpl.Execute(&b, struct {
+		RenderInput
+		Sites []Site
+	}{in, sites})
+	if err != nil {
+		return nil, fmt.Errorf("render caddyfile: %w", err)
+	}
+	return b.Bytes(), nil
+}
+
+// HealthPort is the container-internal port of the health endpoint (never published).
+const HealthPort = 8081
+
+const caddyfileTemplate = `# Generated by waf-bundle for bundle {{.Version}}. Do not edit: changes ship only as signed bundles (ADR-0003).
+{
+	admin unix//run/caddy/admin.sock
+	persist_config off
+	order coraza_waf first
+	order inspect_limit before coraza_waf
+{{- with .Config.ACME}}{{if .Email}}
+	email {{.Email}}{{end}}{{if .CA}}
+	acme_ca {{.CA}}{{end}}{{end}}{{if .Config.ACME.CARootFile}}
+	acme_ca_root {{.BundleDir}}/{{.Config.ACME.CARootFile}}{{end}}
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 30s
+			idle 2m
+		}
+	}
+}
+
+# Health endpoint for the container health check and the agent (container-internal port).
+http://:8081 {
+	respond /healthz "ok bundle-version:{{.Version}}" 200
+	respond 404
+}
+{{range .Sites}}
+# site {{.Name}} mode={{.Mode}} pl={{.ParanoiaLevel}}
+{{join .Hosts ", "}} {
+{{- if eq .TLS "internal"}}
+	tls internal
+{{- end}}
+{{- if eq .Mode "maintenance"}}
+	respond "site in maintenance" 503
+{{- else}}
+	inspect_limit {
+		max_concurrent {{.InspectMax}}
+		wait_timeout 1s
+	}
+	coraza_waf {
+		directives ` + "`" + `
+			Include /etc/caddy/coraza.conf-recommended
+			SecRuleEngine {{engine .Mode}}
+			SecResponseBodyAccess Off
+			SecAuditEngine Off
+			SecRequestBodyLimit {{.MaxBodyBytes}}
+			SecArgumentsLimit {{.MaxArgs}}
+			SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level={{.ParanoiaLevel}}"
+			SecAction "id:900510,phase:1,pass,t:none,nolog,setvar:tx.crs_xml_attr_inspect=1"
+			Include /etc/caddy/crs/crs-setup.conf.example
+			Include /etc/caddy/crs/rules/*.conf
+			Include {{$.BundleDir}}/rules/*.conf
+		` + "`" + `
+	}
+	reverse_proxy {{.Origin.URL}}{{if or .Origin.TLSServerName .Origin.TLSInsecureSkipVerify}} {
+		transport http {
+			tls{{if .Origin.TLSServerName}}
+			tls_server_name {{.Origin.TLSServerName}}{{end}}{{if .Origin.TLSInsecureSkipVerify}}
+			tls_insecure_skip_verify{{end}}
+		}
+	}{{end}}
+{{- end}}
+}
+{{end}}
+# Unknown hosts are refused, never proxied (fail closed).
+http:// {
+	respond "unknown host" 421
+}
+`

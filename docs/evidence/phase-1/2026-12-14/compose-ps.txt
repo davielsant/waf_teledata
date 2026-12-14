@@ -1,0 +1,7 @@
+SERVICE        IMAGE                                                                                                             STATUS                        PORTS
+challtestsrv   ghcr.io/letsencrypt/pebble-challtestsrv@sha256:0152c8cb506e2ecba2900ed47d23932e27e3e6575a7d2c8ef93c7719ee3dea4c   Up 2 minutes                  5001-5003/tcp, 8053/tcp, 8055/tcp, 8443/tcp
+origin-a       waf-teledata/lab-origin:phase1                                                                                    Up 2 minutes                  
+origin-b       waf-teledata/lab-origin:phase1                                                                                    Up 2 minutes                  
+pebble         ghcr.io/letsencrypt/pebble@sha256:0c81f05db371f436c97fb894bd6d2ab8fc9c8e2ce40f8bef8a8e15941bcd75ef                Up 2 minutes                  14000/tcp, 15000/tcp
+waf-agent      waf-teledata/agent:phase1                                                                                         Up 2 minutes (healthy)        
+waf-proxy      waf-teledata/proxy:phase1                                                                                         Up About a minute (healthy)   172.30.36.110:80->80/tcp, 172.30.36.110:443->443/tcp, 172.30.36.110:443->443/udp

@@ -1,0 +1,21 @@
+{
+  "acme": { "email": "waf-lab@example.org", "ca": "https://pebble:14000/dir" },
+  "sites": [
+    {
+      "name": "shop",
+      "hosts": ["shop.lab.test"],
+      "origin": { "url": "http://origin-a:8080" },
+      "mode": "block",
+      "tls": "acme",
+      "max_args": 1000,
+      "inspect_max": 16
+    },
+    {
+      "name": "blog",
+      "hosts": ["blog.lab.test"],
+      "origin": { "url": "http://origin-b:8080" },
+      "mode": "detect",
+      "tls": "acme"
+    }
+  ]
+}

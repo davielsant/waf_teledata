@@ -1,0 +1,47 @@
+# Lab overlay (never in production): two test origins, Pebble as the ACME CA and its test DNS server.
+#   docker compose -f deploy/compose.yaml -f deploy/lab/compose.lab.yaml up -d
+# The edge network gets a fixed subnet so the test DNS can point the lab domains at waf-proxy.
+
+services:
+  waf-proxy:
+    networks:
+      edge: { ipv4_address: 10.231.250.10 }
+      origin: {}
+
+  origin-a:
+    image: waf-teledata/lab-origin:phase1
+    build: { context: ../dataplane, dockerfile: Dockerfile.agent, target: lab-origin }
+    environment: { ORIGIN_NAME: origin-a }
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    networks: [origin]
+
+  origin-b:
+    image: waf-teledata/lab-origin:phase1
+    environment: { ORIGIN_NAME: origin-b }
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    networks: [origin]
+
+  # Let's Encrypt's ACME test server (MPL-2.0, test-only), pinned by digest.
+  pebble:
+    image: ghcr.io/letsencrypt/pebble@sha256:0c81f05db371f436c97fb894bd6d2ab8fc9c8e2ce40f8bef8a8e15941bcd75ef
+    command: ["-config", "/lab/pebble-config.json", "-dnsserver", "10.231.250.11:8053"]
+    environment: { PEBBLE_VA_NOSLEEP: "1", PEBBLE_WFE_NONCEREJECT: "0" }
+    volumes: ["./lab/pebble-config.json:/lab/pebble-config.json:ro"]
+    networks:
+      edge: { ipv4_address: 10.231.250.12 }
+
+  challtestsrv:
+    image: ghcr.io/letsencrypt/pebble-challtestsrv@sha256:0152c8cb506e2ecba2900ed47d23932e27e3e6575a7d2c8ef93c7719ee3dea4c
+    # Every lab domain resolves to waf-proxy on the edge network.
+    command: ["-defaultIPv4", "10.231.250.10", "-defaultIPv6", "", "-http01", "", "-https01", "", "-tlsalpn01", "", "-doh", ""]
+    networks:
+      edge: { ipv4_address: 10.231.250.11 }
+
+networks:
+  edge:
+    ipam:
+      config: [{ subnet: 10.231.250.0/24 }]

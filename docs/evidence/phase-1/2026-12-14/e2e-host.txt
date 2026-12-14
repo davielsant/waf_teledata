@@ -1,0 +1,23 @@
+PASS a bundle is active -> 20261214T174509Z-000
+PASS waf-proxy health -> healthy
+PASS waf-agent health -> healthy
+PASS origin network is internal -> true
+PASS origin-a unreachable from an edge-network container -> 000 rc=28
+PASS origin-a IP unreachable from an edge-network container -> 000 rc=28
+PASS origin-a has no published ports -> 0
+PASS admin API is a Unix socket in the shared volume -> socket
+PASS proxy config has no TCP admin listener -> 	admin unix//run/caddy/admin.sock
+PASS broken bundle rejected -> "rejected"
+PASS rolled back to the previous bundle -> 20261214T174509Z-000
+PASS shop still served after rollback -> origin=origin-a
+PASS tampered bundle refused (hash mismatch) -> 1
+PASS current unchanged after tampering -> 20261214T174509Z-000
+PASS replayed/downgraded bundle refused -> 1
+PASS new valid bundle applied -> 20261214T174723Z-000
+PASS re-applied after proxy restart (seconds to recover) -> 5s
+PASS reapplied event recorded -> 1
+PASS backup created with checksum -> ok
+PASS volumes destroyed -> 0
+PASS restored version active -> 20261214T174723Z-000
+PASS shop served after restore -> origin=origin-a
+TOTAL: PASS=22 FAIL=0

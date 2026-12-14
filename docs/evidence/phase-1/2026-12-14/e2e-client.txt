@@ -1,0 +1,18 @@
+PASS shop.lab.test routes to origin-a (verified TLS) -> origin=origin-a
+PASS blog.lab.test routes to origin-b (verified TLS) -> origin=origin-b
+PASS certificate issuer of shop.lab.test -> issuer=CN = Pebble Intermediate CA 122ea9
+PASS HTTP redirects to HTTPS -> 308 https://shop.lab.test/x
+PASS shop (block) SQLi -> 403
+PASS blog (detect) SQLi passes and is logged -> 200
+PASS own rule 100100 (JSON declared as form) -> 400
+PASS unknown host over HTTP -> 421
+PASS unknown SNI over HTTPS (handshake refused) -> 000 rc=35
+PASS open TCP ports (full scan) -> 22 80 443 
+PASS port 2019 closed or filtered -> closed
+PASS port 8081 closed or filtered -> closed
+PASS port 8080 closed or filtered -> closed
+PASS port 14000 closed or filtered -> closed
+PASS port 15000 closed or filtered -> closed
+PASS origin 172.18.0.3:8080 unreachable from client -> 000 rc=28
+PASS origin 172.18.0.2:8080 unreachable from client -> 000 rc=28
+TOTAL: PASS=17 FAIL=0
