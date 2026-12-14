@@ -34,7 +34,7 @@ Plataforma **Web Application Firewall** autoalojada, en desarrollo: proxy invers
 | Ataques bloqueados en modo bloqueo y registrados en modo detección | ✅ |
 | Verificación de licencias contra cada fuente oficial | ❌ Pendiente |
 | Revisión de mantenimiento del conector Coraza–Caddy | ✅ |
-| Medición de latencia en hardware Linux de referencia | ⚠️ Solo medida en un equipo de desarrollo |
+| Medición de latencia en hardware Linux de referencia | ⚠️ Medida en el equipo de desarrollo y en máquinas virtuales Linux de un hipervisor compartido (cifras orientativas). Falta un servidor con núcleos dedicados |
 | Respuestas de la organización (certificados, VPN, SIEM) | ❌ Pendiente |
 
 Detalle completo: [docs/phase0/12-phase0-acceptance-criteria.md](docs/phase0/12-phase0-acceptance-criteria.md).
@@ -52,6 +52,25 @@ Un **PoC del plano de datos** en [`poc/coraza-caddy/`](poc/coraza-caddy/):
 - TLS con **HTTP/1.1, HTTP/2 y HTTP/3**. Los ataques se bloquean igual en los tres protocolos.
 - Un host desconocido se rechaza (421) en lugar de reenviarse al origen. Es el comportamiento "fail-closed".
 - Recarga de configuración en caliente: 1.000 recargas sin fallos y sin crecimiento ilimitado de memoria.
+- **Validado también en Linux real** (Ubuntu Server 24.04.4, máquina virtual): mismos resultados funcionales que en Windows (108 pruebas correctas; las 3 que fallan son falsos positivos conocidos de PL2–PL4 en una búsqueda normal), paridad HTTP/1.1-2-3 y 100 recargas estables.
+- **Banco de medición en dos máquinas** ([`bench-remote.sh`](poc/coraza-caddy/bench-remote.sh)): el generador de carga k6 corre en otra máquina y controla el WAF por SSH, para no compartir CPU con él.
+
+### Rendimiento medido (sin WAF frente a WAF en bloqueo, PL1, 1 cliente)
+
+Cifras **orientativas**: máquinas virtuales Linux en un hipervisor Proxmox compartido y con CPU sobreasignada, generador de carga en otra máquina virtual (2026-12-11). No son cifras de referencia.
+
+| Petición | p95 sin WAF | p95 con WAF | Coste añadido (objetivo: < 10 ms) | Peticiones/s con 4 vCPU |
+|----------|-------------|-------------|-----------------------------------|--------------------------|
+| GET | 0,63 ms | 3,19 ms | +2,6 ms ✅ | ~1.600 |
+| JSON 0,5 KB (34 campos) | 0,69 ms | 18,0 ms | +17 ms ❌ | ~230 |
+| JSON 12,6 KB (904 campos) | 0,84 ms | 460 ms | +460 ms ❌ | ~9 |
+| JSON 16,5 KB (1 campo largo) | 0,97 ms | 217 ms | +216 ms ❌ | ~20 |
+
+- El coste por petición coincide (±20 %) con el del equipo de desarrollo: **la lentitud con JSON está en el motor y las reglas**, no en el entorno de pruebas.
+- Cada petición ocupa un núcleo completo mientras se inspecciona; PL4 reduce el rendimiento a la mitad y bloquea JSON legítimo.
+- Sin WAF, el mismo proxy atiende entre 6.000 y 10.000 peticiones/s.
+
+Detalle: [RESULTS.md §4.4](poc/coraza-caddy/RESULTS.md) · Datos en bruto: [docs/evidence/phase-0/reference-benchmark/](docs/evidence/phase-0/reference-benchmark/2026-12-11-proxmox-shared/hypervisor.md)
 
 Resultados: [poc/coraza-caddy/RESULTS.md](poc/coraza-caddy/RESULTS.md) · Evidencias en bruto: [docs/evidence/phase-0/](docs/evidence/phase-0/)
 
@@ -114,7 +133,7 @@ El motor de reglas es **OWASP CRS 4.25.2**. Se ejecutó la batería oficial de r
 |---------|-------------------|-----------------------------------------------------------------------|------------------------------|
 | Madurez | PoC, sin producto | Maduros, años en producción | Maduros, con soporte |
 | Detección de firmas | CRS 4.25.2, mismo conjunto de reglas, validado con go-ftw | CRS | Reglas propias y gestionadas |
-| Rendimiento | **Por debajo de lo esperado** en un equipo de desarrollo: +3,6 ms por GET, **+25 ms por un JSON de 0,5 KB y +240 a +450 ms por un JSON de 12–16 KB** (riesgo R17) | No comparado | No comparado |
+| Rendimiento | **Por debajo de lo esperado**, en el equipo de desarrollo y en Linux: +2,6 ms (p95) por GET, **+17 ms por un JSON de 0,5 KB y +216 a +460 ms por un JSON de 12–16 KB**; ~230 peticiones JSON/s con 4 vCPU (riesgo R17) | No comparado | No comparado |
 | Mitigación de DDoS volumétrico | No (solo en las instalaciones) | No | Sí, en las redes globales de los proveedores |
 | Panel, inteligencia de amenazas y aprendizaje | Diseñados, no implementados | Varían según el producto | Sí |
 | Coste de licencia | Ninguno obligatorio | Ninguno | Suscripción |
@@ -152,8 +171,11 @@ Todo escucha solo en `127.0.0.1` o en redes Docker internas. Los resultados se g
 ## 6. Qué falta para terminar
 
 1. **Cerrar la Fase 0:**
-   - Medir la latencia en un servidor Linux de referencia (Ubuntu Server 24.04 LTS sin escritorio) y perfilar el camino del JSON.
+   - Perfilar la CPU de Coraza con cuerpos JSON para saber qué reglas concentran el coste.
+   - Medir NGINX + ModSecurity v3 con el mismo banco de pruebas, como alternativa.
+   - Confirmar las cifras en un servidor con núcleos dedicados (Ubuntu Server 24.04 LTS sin escritorio).
    - Decidir la tecnología del plano de datos ([ADR-0002](docs/adr/0002-data-plane-technology.md)).
+   - Fijar por digest la imagen de compilación de Go del PoC (limitación L-016).
    - Verificar las licencias.
    - Revisión y aprobación por la organización.
 2. **Fases 1 a 9:** todo el producto (ver la tabla de la sección 1 y [docs/phase0/11-roadmap.md](docs/phase0/11-roadmap.md)).
@@ -175,6 +197,7 @@ Todo escucha solo en `127.0.0.1` o en redes Docker internas. Los resultados se g
 | [09 Recursos del servidor](docs/phase0/09-resource-requirements.md) | Dimensionamiento inicial (por validar) |
 | [10 Docker Compose](docs/phase0/10-docker-compose-design.md) | Diseño del despliegue |
 | [11 Hoja de ruta](docs/phase0/11-roadmap.md) | Fases 0–9 |
+| [12 Criterios de aceptación de la Fase 0](docs/phase0/12-phase0-acceptance-criteria.md) | Estado de cada criterio con su evidencia |
 | [Servidor de referencia](docs/operations/reference-benchmark-host.md) | Montaje del Ubuntu Server de pruebas y ejecución de la medición |
 | [13 Riesgos](docs/phase0/13-risks-and-mitigations.md) | Registro de riesgos |
 | [ADR](docs/adr/README.md) | Decisiones de arquitectura |
