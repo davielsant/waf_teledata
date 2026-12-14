@@ -8,6 +8,8 @@ Scope (roadmap `docs/phase0/11-roadmap.md`):
 
 Also in scope: installation, backup and restore (spec, doc 10 §6).
 
+**Result (2026-12-14): all 15 criteria checked. Phase 1 complete — tag `phase-1-complete`.**
+
 Evidence: `docs/evidence/phase-1/2026-12-14/` (lab: two Ubuntu 24.04 VMs on Proxmox, client = load generator VM, WAF = bench VM).
 
 | ID | Criterion | Evidence | Status |
@@ -26,7 +28,7 @@ Evidence: `docs/evidence/phase-1/2026-12-14/` (lab: two Ubuntu 24.04 VMs on Prox
 | P1-12 | Recovery after a proxy restart | `e2e-host.txt`: current bundle re-applied in 3 s | ☑ |
 | P1-13 | Install, backup and restore | `deploy/scripts/*`; `e2e-host.txt`: backup → volumes destroyed → restore → same version serving | ☑ |
 | P1-14 | Per-site configuration generated and validated (mode, PL, TLS, limits; injection refused) | `dataplane/sitecfg` tests (15 invalid inputs refused) | ☑ |
-| P1-15 | CI: unit tests with race detector, format/vet, image builds, shellcheck | `.github/workflows/ci.yml` (run result recorded in PROJECT_STATUS.md) | ☑ when the first run passes |
+| P1-15 | CI: unit tests with race detector, format/vet, image builds, shellcheck | `.github/workflows/ci.yml`: GitHub Actions run 49355218368 on commit `60580d2`: all jobs passed (first run failed on an invalid container name in the CI script, fixed) | ☑ |
 
 ## Defects found during the acceptance runs (fixed)
 

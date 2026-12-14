@@ -3,7 +3,7 @@
 Plataforma **Web Application Firewall** autoalojada, en desarrollo: proxy inverso, inspección OWASP CRS, inteligencia de amenazas y motor de aprendizaje. Se construye solo con software libre utilizable comercialmente (Caddy, OWASP Coraza, OWASP CRS, Go, React, PostgreSQL, Valkey y Python).
 
 > [!WARNING]
-> **Estado: Fase 0 completada (2026-12-14); comienza la Fase 1. Todavía NO es un producto instalable.**
+> **Estado: Fases 0 y 1 completadas (2026-12-14). El plano de datos ya se instala con Docker Compose y se configura con paquetes firmados; todavía faltan el panel, los eventos, la inteligencia de amenazas y el aprendizaje. No usar en producción todavía.**
 > Este repositorio contiene el diseño completo, las decisiones de arquitectura y una prueba de concepto (PoC) del motor WAF validada con pruebas reales. **No lo use para proteger sitios en producción.** No existen todavía el panel de administración, la inteligencia de amenazas, la detección por comportamiento ni el motor de aprendizaje.
 
 ---
@@ -13,8 +13,8 @@ Plataforma **Web Application Firewall** autoalojada, en desarrollo: proxy invers
 | Fase | Contenido | Estado |
 |------|-----------|--------|
 | **0 — Arquitectura y validación** | Diseño, modelo de amenazas, licencias, PoC de Caddy + Coraza + CRS, motor JSON | ✅ **Completada (2026-12-14)**: 12/12 criterios con evidencia |
-| 1 — Proxy inverso funcional | Despliegue Docker Compose, TLS, multidominio, aislamiento de gestión | **Siguiente fase** (no iniciada) |
-| 2 — WAF operativo | Coraza + CRS por sitio, eventos, falsos positivos | No iniciada (validada técnicamente en el PoC) |
+| 1 — Proxy inverso funcional | Despliegue Docker Compose, TLS, multidominio, aislamiento de gestión | ✅ **Completada (2026-12-14)**: 15/15 criterios con evidencia |
+| 2 — WAF operativo | Coraza + CRS por sitio, eventos, falsos positivos | **Siguiente fase** (motor validado en Fases 0–1) |
 | 3 — Panel de gestión | Autenticación con MFA, roles, gestión de sitios y reglas, auditoría | No iniciada |
 | 4 — Inteligencia de amenazas | Feeds gratuitos, reputación de IP, caducidad | No iniciada |
 | 5 — Detección por comportamiento | Límites de tasa, bots, fuerza bruta | No iniciada |

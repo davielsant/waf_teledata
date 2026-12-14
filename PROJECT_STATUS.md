@@ -1,46 +1,52 @@
 # PROJECT_STATUS — resume point
 
-Last updated: 2026-12-14. **Phase 0 complete**: all 12 criteria in `docs/phase0/12-phase0-acceptance-criteria.md` are checked with evidence (tag `phase-0-complete`). **Current phase: Phase 1, installable reverse proxy (not started).**
+Last updated: 2026-12-14. **Phases 0 and 1 complete** (tags `phase-0-complete`, `phase-1-complete`). **Current phase: Phase 2 — operational WAF (not started).**
 
-## Phase 0 outcome
+## Phase 1 outcome (installable reverse proxy)
 
-- Data plane adopted: **Caddy v2.11.9 + coraza-caddy v2.6.2 + Coraza v3.8.1 + CRS v4.25.2**, plus:
-  - an own native RE2 `@rx` operator;
-  - the `inspect_limit` module;
-  - per-site body, argument and depth limits, and read timeouts;
-  - own rule 100100 (content-type confusion).
+- `dataplane/`: the product data plane.
+  - `waf-proxy` image (`caddy/Dockerfile`): Caddy + coraza-caddy + CRS 4.25.2 + RE2 operator + `inspect_limit`. Fail-closed bootstrap; health check binary.
+  - `bundle`: Ed25519-signed bundles.
+  - `sitecfg`: validated site list → Caddyfile.
+  - `agent` / `cmd/waf-agent`: verify, release, load through the admin Unix socket, probe, roll back, re-apply after a restart.
+  - `cmd/waf-bundle`: keygen, build.
+  - `cmd/lab-origin`: lab only.
+- `deploy/`:
+  - hardened `compose.yaml` and lab overlay (two origins, Pebble ACME CA);
+  - `scripts/` install, publish-bundle, backup, restore;
+  - `nftables/` origin-protection sample.
+- CI: `.github/workflows/ci.yml` (gofmt/vet/test -race, image builds, fail-closed check, shellcheck). Green on GitHub.
+- Acceptance: `docs/phase1/acceptance-criteria.md`, 15/15. Evidence `docs/evidence/phase-1/2026-12-14/`: client 17/17, host 22/22, nmap shows only 22/80/443.
+- Operations guide: `docs/operations/deploy-data-plane.md`.
 
-  Build: `poc/coraza-caddy/Dockerfile` (base images pinned by digest). Config: `poc/coraza-caddy/Caddyfile`. Rollback engine: `WAF_RX_ENGINE=go`. The pre-optimisation PoC is tag `phase0-poc-baseline`.
-- Decisions: ADR-0001…0008 accepted. Per-shape targets replace ADR-0002 criterion 6, with owner approval (`docs/evidence/phase-0/owner-signoff-2026-12-14-performance-targets.md`).
-- Organization reviews P0-01, P0-02, P0-10 and P0-11 approved (`docs/evidence/phase-0/organization-signoff-2026-12-14.md`). The signed minutes are not stored in the repo.
-- Licences verified at source (`docs/evidence/phase-0/licenses/`). Excluded as category A: abuse.ch URLhaus/ThreatFox (paid for commercial use) and the public OSM tile servers.
-- Final validation of the adopted image (`docs/evidence/phase-0/final-validation-2026-12-14/`):
-  - test.sh: 108 pass / 3 fail (the 3 failures are the known L-009 case);
-  - 1,000 reloads: stable;
-  - go-ftw: 4,987 tests / 0 failures;
-  - JSON corpus: 40/40;
-  - DoS test: PASS.
+## Residual items
 
-## Residual items carried into later phases (not blockers of the Phase 0 gate)
-
-| Item | Where tracked | Phase |
+| Item | Tracked | Phase |
 |---|---|---|
-| JSON with hundreds of fields misses its approved target (+307 ms p95 for 904 fields). Small JSON is +11.0 ms vs ≤ 10 ms on a shared VM | PERFORMANCE_AUDIT §5, §10; R17; L-015 | Sizing on dedicated hardware: Phase 8 |
+| JSON with hundreds of fields over its latency target (+307 ms p95 for 904 fields) | PERFORMANCE_AUDIT §10, R17, L-015 | Sizing: Phase 8 |
+| Signing key on the WAF host in the lab | L-020 | Phase 3 (API signs bundles) |
+| ACME only tested with Pebble | L-021 | First production site |
+| Origin firewall for external origins untested | L-022 | Origin onboarding |
+| Health endpoint visible on the edge network | L-019 | Accepted |
 | Per-client rate limiting | L-018 | Phase 5 |
-| Category B data sources (MaxMind, IPinfo, Feodo, Tor, FireHOL, ODbL) | `docs/evidence/phase-0/licenses/data-sources-2026-12-14.md` | Before Phases 3–4 adopt them |
-| Licence for the project's own code (all rights reserved until decided) | LICENSE_AUDIT §6 | Before any distribution |
-| go-ftw harness log-timing flakiness | TD-15 | Phase 1 CI |
-| coraza-caddy v2.7.0 review | TD-16 | Phase 1 |
+| Category B data sources; licence of own code | LICENSE_AUDIT | Before Phases 3–4 / before distribution |
+| Duplicate modules in `poc/` and `dataplane/caddy/` | TD-17 | Phase 2 cleanup |
 
-## Lab
+## Lab state
 
-Proxmox VMs `DAVIEL-waf-bench` (172.30.36.110) and `DAVIEL-waf-loadgen` (172.30.36.96). Addresses come from DHCP, so check them before use. The `DOCKER-USER` rule limiting port 8080 to the load generator is lost on reboot. Working copies on the bench VM: `~/final/` (validated tree), `~/wt/`, `~/prof/`.
+The Phase 1 stack is running on `DAVIEL-waf-bench` (172.30.36.110) from `~/p1/deploy` (project `wafteledata`, lab overlay). Ports 80/443/8080 on that VM accept only the load generator (172.30.36.96) through non-persistent `DOCKER-USER` rules (`docs/evidence/phase-1/2026-12-14/lab-firewall.txt`); re-apply them after a reboot. Addresses come from DHCP: check them before use.
 
-## Next concrete task (Phase 1)
+## Next concrete task (Phase 2 — operational WAF)
 
-Create `deploy/` with a Docker Compose deployment of the adopted data plane:
-- per-site configuration generated from a signed bundle (ADR-0003), using the limits and rules validated in Phase 0;
-- TLS and certificate management;
-- health checks;
-- install, backup and restore scripts;
-- a CI workflow: build, `go test -race`, go-ftw, JSON corpus, licence gate, SBOM.
+Roadmap scope:
+- Coraza + CRS, detection/blocking per site, PL per site;
+- exclusions;
+- event module (`waf_events`) with a local spool, and the ingestor.
+
+Start with the `waf_events` Caddy module: structured, redacted security events written to a local spool (ADR-0005). Fix L-010 (hostname in events) and S-03 (redaction at the source). Then add per-site scoped CRS exclusions in `sitecfg`.
+
+Acceptance evidence required:
+- go-ftw run;
+- Juice Shop + attack corpus blocked;
+- a false-positive baseline on a legitimate corpus;
+- benchmarks off / detect / block / PL1–4.
