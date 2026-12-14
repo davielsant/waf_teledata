@@ -12,3 +12,4 @@ Format: Context → Decision → Consequences. Status values: Proposed, Accepted
 | [0006](0006-tenancy-model.md) | Tenancy: shared schema, org_id + RLS | Accepted |
 | [0007](0007-learning-isolation.md) | Learning engine isolation and human approval | Accepted |
 | [0008](0008-regex-engine-and-inspection-limits.md) | RE2 regex engine and explicit inspection resource controls | Accepted (2026-12-14) |
+| [0009](0009-security-events-audit-writer.md) | Security events through a Coraza audit-log writer plugin | Accepted (2026-12-14) |

@@ -16,6 +16,15 @@
       "origin": { "url": "http://origin-b:8080" },
       "mode": "detect",
       "tls": "acme"
+    },
+    {
+      "name": "juice",
+      "hosts": ["juice.lab.test"],
+      "origin": { "url": "http://juice-shop:3000" },
+      "mode": "block",
+      "tls": "acme",
+      "probe_path": "/rest/admin/application-version",
+      "allowed_methods": ["GET", "HEAD", "POST", "OPTIONS", "PUT", "PATCH", "DELETE"]
     }
   ]
 }

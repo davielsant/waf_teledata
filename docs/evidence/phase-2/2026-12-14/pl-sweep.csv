@@ -1,0 +1,5 @@
+pl,legit_total,legit_403,attacks_total,attacks_blocked,fp_ids,missed_ids
+1,15,0,9,9,,
+2,15,2,9,9,search-red-shoes search-apostrophe,
+3,15,2,9,9,search-red-shoes search-apostrophe,
+4,15,8,9,9,search-phrase search-red-shoes search-apostrophe search-select-word register login review-text feedback-text,

@@ -66,6 +66,15 @@ Details and URLs: `docs/evidence/phase-0/licenses/data-sources-2026-12-14.md`.
 | Debian libre2-9 | 20220601+dfsg-1+b1 | BSD-3-Clause | Debian copyright file read | Ship the copyright file in the image |
 | gcr.io/distroless/cc-debian12 | tag (pin by digest) | glibc LGPL-2.1+, libstdc++/libgcc GPL-3.0 + GCC Runtime Library Exception | Debian copyright files | Runtime base for the cgo build |
 
+## 3.2 Runtime additions in Phase 2 (verified 2026-12-14)
+
+| Name | Version | License | Verification | Note |
+|------|---------|---------|--------------|------|
+| PostgreSQL (official image `postgres:17-bookworm`) | 17.12, pinned by digest | PostgreSQL License | Upstream COPYRIGHT at REL_17_12 (P0-07 CSV) | Event store |
+| golang-migrate (`migrate/migrate`) | v4.20.1, pinned by digest | MIT | P0-07 CSV | One-shot migrations |
+| jackc/pgx v5 + pgpassfile, pgservicefile, puddle | v5.11.0 / v1.0.0 / 2024-06 / v2.2.2 | MIT | Module LICENSE files (`docs/evidence/phase-2/2026-12-14/controlplane-go-modules-licenses.csv`) | Ingestor driver |
+| golang.org/x/sync, x/text | v0.17.0 / v0.29.0 | BSD-3-Clause | same CSV | Indirect |
+
 ## 4. Test / dev tools (not shipped)
 
 | Name | License | Note |
@@ -82,6 +91,7 @@ Details and URLs: `docs/evidence/phase-0/licenses/data-sources-2026-12-14.md`.
 | quic-go | MIT | HTTP/3 test client in the PoC (`h3client/`). Also an indirect dependency of Caddy. |
 | albedo (coreruleset) | To verify | Echo backend for go-ftw (container image, test only) |
 | coraza-wasilibs v0.3.0 | Apache-2.0 (module LICENSE read 2026-12-14) | Profiling harness only (`poc/coraza-profile`). Not used by the product: its `rx` operator was ported to `rxengine/re2.go` |
+| OWASP Juice Shop v20.5.0 (bkimminich/juice-shop, pinned by digest) | MIT (GitHub licence API, 2026-12-14) | Lab test target only, reachable only through the WAF |
 | Pebble + pebble-challtestsrv v2.10.3 | MPL-2.0 (GitHub licence API, 2026-12-14) | ACME test CA in the lab overlay only, unmodified, pinned by digest |
 | ShellCheck v0.11.0 (koalaman/shellcheck-alpine) | GPL-3.0 (tool) | CI / local linting only, never distributed |
 | actions/checkout v7.0.1, actions/setup-go v7.1.0 | MIT | CI only, pinned by commit SHA |

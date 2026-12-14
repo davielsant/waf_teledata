@@ -1,0 +1,29 @@
+time="2026-12-14T18:52:40Z" level=warning msg="volume \"ftw_logs\" already exists but was not created by Docker Compose. Use `external: true` to use an existing volume"
+ Network ftw_default Creating 
+ Network ftw_default Created 
+ Container ftw-backend-1 Creating 
+ Container ftw-chown-1 Creating 
+ Container ftw-backend-1 Created 
+ Container ftw-chown-1 Created 
+ Container ftw-caddy-1 Creating 
+ Container ftw-caddy-1 Created 
+ Container ftw-coraza-logs-1 Creating 
+ Container ftw-coraza-logs-1 Created 
+ Container ftw-backend-1 Starting 
+ Container ftw-chown-1 Starting 
+ Container ftw-backend-1 Started 
+ Container ftw-chown-1 Started 
+ Container ftw-chown-1 Waiting 
+ Container ftw-chown-1 Exited 
+ Container ftw-caddy-1 Starting 
+ Container ftw-caddy-1 Started 
+ Container ftw-coraza-logs-1 Starting 
+ Container ftw-coraza-logs-1 Started 
+ Container ftw-ftw-run-b8d72bc107d0 Creating 
+ Container ftw-ftw-run-b8d72bc107d0 Created 
+[1/1] Testing application reachability
+[Wait] Waiting for response from http://caddy:8080. Timeout: 15s   
+[Ok] Got status code 200, expected 200. Ready to start.
+🛠️ Starting tests!
+🚀 Running go-ftw!
+Error: failed to find end marker: can't find log marker. Am I reading the correct log? Log file: /home/caddy/logs/ftw.log

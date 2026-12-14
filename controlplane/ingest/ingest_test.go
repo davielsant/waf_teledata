@@ -1,0 +1,146 @@
+package ingest
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+const sample = `{"ts":"2026-12-14T18:00:00Z","event_id":"ev1","site":"shop","host":"shop.lab.test","client_ip":"203.0.113.7","method":"GET","uri":"/?q=x","action":"blocked","engine":"On","severity":"critical","anomaly_score":5,"rules":[{"id":942100,"msg":"SQLi","severity":"critical","tags":["attack-sqli"]}]}
+not json
+{"ts":"2026-12-14T18:00:01Z","event_id":"","site":"shop","action":"blocked"}
+{"ts":"2026-12-14T18:00:02Z","event_id":"ev2","site":"blog","host":"blog.lab.test","client_ip":"bad-ip","method":"POST","uri":"/x","action":"detected","engine":"DetectionOnly","rules":[]}
+`
+
+func TestParseFileSkipsMalformed(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "a.ndjson")
+	if err := os.WriteFile(p, []byte(sample), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	evs, bad, err := ParseFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(evs) != 2 || bad != 2 || evs[0].Category() != "sqli" || evs[1].Category() != "" {
+		t.Fatalf("evs=%d bad=%d %+v", len(evs), bad, evs)
+	}
+}
+
+// Integration tests need a migrated database: TEST_DATABASE_URL (as waf_ingestor) and
+// TEST_ADMIN_DATABASE_URL (as waf_migrator). They are run in the lab by tests/phase2/db-test.sh.
+func pools(t *testing.T) (ing, admin *pgxpool.Pool) {
+	t.Helper()
+	u, a := os.Getenv("TEST_DATABASE_URL"), os.Getenv("TEST_ADMIN_DATABASE_URL")
+	if u == "" || a == "" {
+		t.Skip("TEST_DATABASE_URL / TEST_ADMIN_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	ing, err := pgxpool.New(ctx, u)
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin, err = pgxpool.New(ctx, a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ing.Close(); admin.Close() })
+	return ing, admin
+}
+
+func count(t *testing.T, p *pgxpool.Pool, org, where string) int {
+	t.Helper()
+	var n int
+	err := pgx.BeginFunc(context.Background(), p, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(context.Background(), "SELECT set_config('app.org_id', $1, true)", org); err != nil {
+			return err
+		}
+		return tx.QueryRow(context.Background(), "SELECT count(*) FROM security_events WHERE "+where).Scan(&n)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+func TestIngestIdempotentAndIsolated(t *testing.T) {
+	ing, admin := pools(t)
+	ctx := context.Background()
+	const orgA, orgB = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-0000000000b2"
+	// Second organization owning site "blog" (created as the owner, through RLS with its own org).
+	err := pgx.BeginFunc(ctx, admin, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "INSERT INTO organizations (id,name,slug) VALUES ($1,'Org B','org-b') ON CONFLICT DO NOTHING", orgB); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "SELECT set_config('app.org_id', $1, true)", orgB); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "INSERT INTO sites (org_id,name) VALUES ($1,'blog') ON CONFLICT DO NOTHING", orgB)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	run := fmt.Sprintf("r%d", time.Now().UnixNano())
+	body := fmt.Sprintf(`{"ts":"%[1]s","event_id":"%[2]s-1","site":"shop","host":"shop.lab.test","client_ip":"203.0.113.7","method":"GET","uri":"/","action":"blocked","engine":"On","rules":[{"id":942100,"msg":"x","severity":"critical","tags":["attack-sqli"]}]}
+{"ts":"%[1]s","event_id":"%[2]s-2","site":"blog","host":"blog.lab.test","client_ip":"203.0.113.8","method":"GET","uri":"/","action":"detected","engine":"DetectionOnly","rules":[]}
+`, time.Now().UTC().Format(time.RFC3339Nano), run)
+	in := &Ingestor{Pool: ing, SpoolDir: dir, DefaultOrg: orgA, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	for i := 0; i < 2; i++ { // the same file twice: at-least-once delivery must not duplicate
+		if err := os.WriteFile(filepath.Join(dir, "events-1.ndjson"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if st, err := in.Step(ctx); err != nil || st.Events != 2 {
+			t.Fatalf("step %d: %+v %v", i, st, err)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "*")); len(left) != 0 {
+		t.Fatalf("ingested files not removed: %v", left)
+	}
+	like := "event_id LIKE '" + run + "-%'"
+	// Read as the schema owner: FORCE ROW LEVEL SECURITY applies to it too, so each org sees only its rows.
+	if a, b := count(t, admin, orgA, like), count(t, admin, orgB, like); a != 1 || b != 1 {
+		t.Fatalf("org A sees %d, org B sees %d; want 1 and 1 (no duplicates, no cross-tenant rows)", a, b)
+	}
+	if n := count(t, admin, "00000000-0000-0000-0000-00000000dead", like); n != 0 {
+		t.Fatalf("unknown org sees %d rows", n)
+	}
+	// RLS WITH CHECK: an insert for another organization than the session's must fail.
+	err = pgx.BeginFunc(ctx, ing, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT set_config('app.org_id', $1, true)", orgA); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, `INSERT INTO security_events (org_id, site_name, ts, event_id, action) VALUES ($1,'x',now(),$2,'blocked')`, orgB, run+"-x")
+		return err
+	})
+	if err == nil {
+		t.Fatal("cross-organization insert was accepted")
+	}
+	// The ingestor role is insert-only: it can neither read nor delete events.
+	if _, err := ing.Exec(ctx, "DELETE FROM security_events WHERE "+like); err == nil {
+		t.Fatal("ingestor could delete events")
+	}
+	if _, err := ing.Exec(ctx, "SELECT count(*) FROM security_events"); err == nil {
+		t.Fatal("ingestor could read events")
+	}
+}
+
+func TestSanitizeRemovesNUL(t *testing.T) {
+	e := Event{URI: "/ftp/a.bak\x00.md", Rules: []Rule{{Data: "x\x00y\xff", Tags: []string{"a\x00"}}}}
+	e.sanitize()
+	for _, s := range []string{e.URI, e.Rules[0].Data, e.Rules[0].Tags[0]} {
+		if strings.ContainsRune(s, 0) || !utf8.ValidString(s) {
+			t.Fatalf("not sanitized: %q", s)
+		}
+	}
+}

@@ -51,15 +51,15 @@ Tracked files: 129 at `8d326cc`. Code exists only in `poc/` (PoC + test harnesse
 
 | Feature | Status | Evidence / location |
 |---|---|---|
-| Coraza + CRS per site | 2 | PoC only, per-site directives inline in the Caddyfile |
-| Independent policies per site (mode, PL, limits, exclusions) | 2 | Mode and PL only, in the PoC |
-| Structured security events (`waf_events`) | 4 | ADR-0005. Coraza native log lines lack the hostname (L-010) |
-| Custom rules (`rules/custom`) | 5 | Empty folder |
-| False-positive handling / scoped exclusions | 5 | — |
+| Coraza + CRS per site | 1 | Generated per site from signed bundles (`sitecfg`); Phase 2 evidence |
+| Independent policies per site (mode, PL, limits, allowed methods, exclusions) | 1 | `sitecfg` + PL1–4 sweep (`docs/evidence/phase-2/`) |
+| Structured security events (`waf_events`), spool, ingestor, event store | 1 | ADR-0009; `wafevents`, `controlplane/ingest`, `db/migrations`; DB-down resilience test |
+| Custom rules (`rules/custom`) | 1 | Shipped in bundles (rule 100100); go-ftw shows no false positives |
+| False-positive handling / scoped exclusions | 1 | `sitecfg` exclusions (validated); FP baseline PL1–4 on Juice Shop |
 | Signed config bundles, atomic apply, rollback | 1 | `dataplane/bundle`, `dataplane/agent` (unit tests `-race`), `e2e-host.txt` (rollback, tampering, downgrade, restart) |
 | Per-site inspection concurrency limit (`inspect_limit`) | 1 | `poc/coraza-caddy/inspectlimit/` unit tests (`-race`) + `tests/dos/inspect-limit.sh` (0 leaks) |
 | Fail-closed inspection | 2 | Unknown host → 421, body/argument limit → 400 (`coraza.conf-recommended` 200002–200005). No test of engine failure or config-load failure |
-| Request redaction (cookies, tokens, bodies) | 5 | Audit engine is Off in the PoC. `SecAuditLogParts ABIJDEFHZ` in `coraza.conf-recommended` would log headers and bodies if enabled (SECURITY_FINDINGS S-03) |
+| Request redaction (cookies, tokens, bodies) | 1 | Redaction at the source in `wafevents` (tests + e2e: no secret stored) |
 
 ## Phase 3 — Management UI
 

@@ -81,3 +81,80 @@ func TestRejectsInjectionAndBadValues(t *testing.T) {
 		}
 	}
 }
+
+func TestExclusionsAndEventsRender(t *testing.T) {
+	c, err := Parse([]byte(`{"sites":[{"name":"shop","hosts":["shop.test"],"origin":{"url":"http://o:80"},"mode":"block","tls":"internal",
+	  "exclusions":[
+	    {"rule_id":942100,"target":"ARGS:search","note":"product search accepts SQL keywords"},
+	    {"rule_id":932236,"path_prefix":"/rest/products/search","note":"FP on plain words, ticket 12"},
+	    {"rule_id":941100,"target":"ARGS:comment","path_prefix":"/api/review","note":"rich text editor field"}]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Render(RenderInput{Version: "20261214T153000Z-001", BundleDir: "/bundles/releases/20261214T153000Z-001", Config: c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	for _, want := range []string{
+		`SecRuleUpdateTargetById 942100 "!ARGS:search"`,
+		`SecRule REQUEST_FILENAME "@beginsWith /rest/products/search" "id:100501,phase:1,pass,nolog,t:none,ctl:ruleRemoveById=932236"`,
+		`SecRule REQUEST_FILENAME "@beginsWith /api/review" "id:100502,phase:1,pass,nolog,t:none,ctl:ruleRemoveTargetById=941100;ARGS:comment"`,
+		"SecAuditLogType teledata_events",
+		"SecAuditLog /spool/shop",
+		"SecAuditLogParts ABFHKZ",
+		"exclude http.handlers.waf",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("rendered Caddyfile lacks %q", want)
+		}
+	}
+	// Path-scoped exclusions must come before CRS; site-wide target updates after it.
+	crs := strings.Index(s, "Include /etc/caddy/crs/rules/*.conf")
+	if strings.Index(s, "ctl:ruleRemoveById=932236") > crs || strings.Index(s, "SecRuleUpdateTargetById 942100") < crs {
+		t.Error("exclusions in the wrong position relative to CRS")
+	}
+}
+
+func TestRejectsUnsafeExclusions(t *testing.T) {
+	site := func(excl string) string {
+		return `{"sites":[{"name":"a","hosts":["a.test"],"origin":{"url":"http://o:80"},"mode":"block","tls":"internal","exclusions":[` + excl + `]}]}`
+	}
+	bad := map[string]string{
+		"whole rule site-wide":   `{"rule_id":942100,"note":"too broad exclusion"}`,
+		"anomaly evaluation":     `{"rule_id":949110,"path_prefix":"/x","note":"never allowed here"}`,
+		"initialisation rule":    `{"rule_id":901100,"target":"ARGS:x","note":"never allowed here"}`,
+		"own rule":               `{"rule_id":100100,"target":"ARGS:x","note":"never allowed here"}`,
+		"path is root":           `{"rule_id":942100,"path_prefix":"/","note":"whole site by path"}`,
+		"target injection":       `{"rule_id":942100,"target":"ARGS:x\" \"id:1,ctl:ruleEngine=Off","note":"injection attempt"}`,
+		"path injection":         `{"rule_id":942100,"path_prefix":"/x\" \"ctl:ruleEngine=Off","note":"injection attempt"}`,
+		"unsupported collection": `{"rule_id":942100,"target":"REQUEST_BODY","note":"body exclusion"}`,
+		"missing note":           `{"rule_id":942100,"target":"ARGS:x"}`,
+		"note injection":         `{"rule_id":942100,"target":"ARGS:x","note":"ok note\n SecRuleEngine Off"}`,
+	}
+	for name, e := range bad {
+		if _, err := Parse([]byte(site(e))); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestAllowedMethods(t *testing.T) {
+	c, err := Parse([]byte(`{"sites":[{"name":"api","hosts":["api.test"],"origin":{"url":"http://o:80"},"mode":"block","tls":"internal","allowed_methods":["get","HEAD","POST","OPTIONS","PUT","PATCH","DELETE"]}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Render(RenderInput{Version: "20261214T153000Z-001", BundleDir: "/b", Config: c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `setvar:'tx.allowed_methods=GET HEAD POST OPTIONS PUT PATCH DELETE'`) {
+		t.Errorf("allowed methods not rendered: %s", out)
+	}
+	for _, bad := range []string{`["TRACE"]`, `["CONNECT"]`, `["GET","GET"]`, `["GET' setvar:x"]`} {
+		raw := `{"sites":[{"name":"api","hosts":["api.test"],"origin":{"url":"http://o:80"},"mode":"block","tls":"internal","allowed_methods":` + bad + `}]}`
+		if _, err := Parse([]byte(raw)); err == nil {
+			t.Errorf("allowed_methods %s accepted", bad)
+		}
+	}
+}

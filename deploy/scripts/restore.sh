@@ -23,4 +23,7 @@ done
 rm -rf secrets.restore && mkdir secrets.restore && tar -C secrets.restore -xzf "$work/secrets.tar.gz"
 rm -rf secrets && mv secrets.restore/secrets secrets && rmdir secrets.restore && chmod 700 secrets
 docker compose "${files[@]}" up -d
+# Database: restore the dump into the running PostgreSQL (schema objects are replaced).
+for _ in $(seq 60); do docker exec "$(docker compose "${files[@]}" ps -q postgres)" pg_isready -U postgres -d waf -q && break; sleep 2; done
+docker exec -i "$(docker compose "${files[@]}" ps -q postgres)" pg_restore -U postgres -d waf --clean --if-exists --no-owner --role=waf_migrator < "$work/postgres.dump"
 echo "restored from $archive"

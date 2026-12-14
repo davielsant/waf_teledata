@@ -1,4 +1,5 @@
-# waf-proxy image: Caddy + coraza-caddy + CRS 4.25.2 + own modules (rxengine: RE2 @rx, inspectlimit).
+# waf-proxy image: Caddy + coraza-caddy + CRS 4.25.2 + own modules (rxengine: RE2 @rx, inspectlimit,
+# wafevents: redacted security events to the /spool volume).
 # Data-plane build adopted in Phase 0 (ADR-0002, ADR-0008). Build context: dataplane/.
 # Starts on the fail-closed bootstrap configuration; real configuration arrives only as signed bundles
 # applied by waf-agent through the admin Unix socket (ADR-0003). Base images are pinned by digest.
@@ -11,10 +12,12 @@ RUN apt-get -qq update && apt-get -qq install -y libre2-dev pkg-config >/dev/nul
 RUN go install github.com/caddyserver/xcaddy/cmd/xcaddy@${XCADDY_VERSION}
 COPY caddy/rxengine /src/rxengine
 COPY caddy/inspectlimit /src/inspectlimit
+COPY caddy/wafevents /src/wafevents
 RUN CGO_ENABLED=1 XCADDY_GO_BUILD_FLAGS="-tags=re2_cgo" xcaddy build ${CADDY_VERSION} \
       --with github.com/corazawaf/coraza-caddy/v2@${CORAZA_CADDY_VERSION} \
       --with github.com/davielsant/waf_teledata/dataplane/caddy/rxengine=/src/rxengine \
       --with github.com/davielsant/waf_teledata/dataplane/caddy/inspectlimit=/src/inspectlimit \
+      --with github.com/davielsant/waf_teledata/dataplane/caddy/wafevents=/src/wafevents \
       --output /out/caddy
 COPY go.mod /src/dp/go.mod
 COPY cmd/healthcheck /src/dp/cmd/healthcheck
@@ -29,7 +32,7 @@ ADD --checksum=sha256:${CRS_SHA256} \
 RUN mkdir -p /out/crs && tar -xzf /tmp/crs.tgz -C /out/crs --strip-components 1 \
  && echo "crs v${CRS_VERSION} sha256:${CRS_SHA256}" >> /out/versions.txt
 # Mount points owned by the runtime user, so fresh named volumes inherit the ownership.
-RUN mkdir -p /out/dirs/run/caddy /out/dirs/data /out/dirs/config /out/dirs/bundles
+RUN mkdir -p /out/dirs/run/caddy /out/dirs/data /out/dirs/config /out/dirs/bundles /out/dirs/spool
 
 FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f
 COPY --from=build /out/lib/ /usr/lib/x86_64-linux-gnu/

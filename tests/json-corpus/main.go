@@ -9,6 +9,7 @@ package main
 
 import (
 	"bytes"
+	"crypto/tls"
 	"encoding/json"
 	"flag"
 	"fmt"
@@ -56,6 +57,7 @@ func main() {
 	host := flag.String("host", "block.test", "Host header")
 	casesPath := flag.String("cases", "cases.json", "corpus file (built with gen-cases)")
 	timeout := flag.Duration("timeout", 30*time.Second, "per-request timeout")
+	insecure := flag.Bool("insecure", false, "skip TLS verification (lab targets with a test CA)")
 	flag.Parse()
 	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
 
@@ -69,7 +71,8 @@ func main() {
 		logger.Error("parse cases", "err", err)
 		os.Exit(2)
 	}
-	client := &http.Client{Timeout: *timeout}
+	client := &http.Client{Timeout: *timeout,
+		Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: *insecure, ServerName: *host}}} //nolint:gosec
 	enc := json.NewEncoder(os.Stdout)
 	failed, observed := 0, 0
 	for _, c := range cases {

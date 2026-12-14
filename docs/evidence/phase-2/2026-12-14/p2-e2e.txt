@@ -1,0 +1,23 @@
+PASS without WAF: login SQLi logs in (exploit works) -> 200
+PASS without WAF: UNION SQLi reaches the database (200 data or 500 SQL error) -> 500
+== paranoia level sweep (juice.lab.test, blocking) ==
+PL1: legit 403=0/15 []  attacks denied=9/9 [missed:]
+PASS PL1: no false positives on the legitimate corpus -> 0
+PASS PL1: all attacks denied -> 9/9
+PL2: legit 403=2/15 [search-red-shoes search-apostrophe]  attacks denied=9/9 [missed:]
+PL3: legit 403=2/15 [search-red-shoes search-apostrophe]  attacks denied=9/9 [missed:]
+PL4: legit 403=8/15 [search-phrase search-red-shoes search-apostrophe search-select-word register login review-text feedback-text]  attacks denied=9/9 [missed:]
+PASS PL2 + exclusion: plain search passes -> 200
+PASS PL2 + exclusion: SQLi in the same parameter still blocked -> 403
+PASS PL2 + exclusion: same rule still active on other paths -> 403
+PASS events stored for juice (attacks above) -> t
+PASS event attributed to site, host and category -> juice/juice.lab.test/xss
+PASS no secret value anywhere in stored events -> 0
+PASS categories recorded -> disclosure,generic,injection-php,lfi,protocol,rce,rfi,sqli,xss
+PASS DB+ingestor down: attack still blocked -> 403
+PASS DB+ingestor down: legitimate request served -> 200
+PASS DB+ingestor down: proxy healthy -> healthy
+PASS events spooled while the DB is down -> 1
+PASS spooled events delivered after recovery -> 6
+PASS spool drained -> 0
+TOTAL: PASS=17 FAIL=0

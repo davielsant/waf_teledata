@@ -1,52 +1,50 @@
 # PROJECT_STATUS — resume point
 
-Last updated: 2026-12-14. **Phases 0 and 1 complete** (tags `phase-0-complete`, `phase-1-complete`). **Current phase: Phase 2 — operational WAF (not started).**
+Last updated: 2026-12-14. **Phases 0, 1 and 2 complete** (tags `phase-0-complete`, `phase-1-complete`, `phase-2-complete` once CI is green). **Current phase: Phase 3 — Dashboard (not started).**
 
-## Phase 1 outcome (installable reverse proxy)
+## Phase 2 outcome (operational WAF)
 
-- `dataplane/`: the product data plane.
-  - `waf-proxy` image (`caddy/Dockerfile`): Caddy + coraza-caddy + CRS 4.25.2 + RE2 operator + `inspect_limit`. Fail-closed bootstrap; health check binary.
-  - `bundle`: Ed25519-signed bundles.
-  - `sitecfg`: validated site list → Caddyfile.
-  - `agent` / `cmd/waf-agent`: verify, release, load through the admin Unix socket, probe, roll back, re-apply after a restart.
-  - `cmd/waf-bundle`: keygen, build.
-  - `cmd/lab-origin`: lab only.
-- `deploy/`:
-  - hardened `compose.yaml` and lab overlay (two origins, Pebble ACME CA);
-  - `scripts/` install, publish-bundle, backup, restore;
-  - `nftables/` origin-protection sample.
-- CI: `.github/workflows/ci.yml` (gofmt/vet/test -race, image builds, fail-closed check, shellcheck). Green on GitHub.
-- Acceptance: `docs/phase1/acceptance-criteria.md`, 15/15. Evidence `docs/evidence/phase-1/2026-12-14/`: client 17/17, host 22/22, nmap shows only 22/80/443.
-- Operations guide: `docs/operations/deploy-data-plane.md`.
+- Per-site WAF policy in signed bundles (`dataplane/sitecfg`): mode, PL1–4, limits, `allowed_methods`, and narrowly scoped CRS exclusions (validated; never whole rules site-wide).
+- Security events (ADR-0009):
+  - `dataplane/caddy/wafevents` (Coraza audit-log writer, redaction at the source, NUL/UTF-8 sanitization, non-blocking spool);
+  - `controlplane/ingest` + `cmd/ingestor` (idempotent, RLS per organization, quarantine of refused events);
+  - `db/migrations/000001` (organizations, sites, `security_events` partitioned by day, RLS forced, insert-only `waf_ingestor`).
+- Deployment: PostgreSQL 17, migrate and ingestor on an internal `ctrl` network. Backup/restore now includes a PostgreSQL dump.
+- Lab: OWASP Juice Shop as a test origin.
+- Acceptance: `docs/phase2/acceptance-criteria.md`; evidence `docs/evidence/phase-2/2026-12-14/`.
+  - e2e 17/17; go-ftw 4,987/0 on the product image; JSON corpus 40/40; DB test; PL1–4 benchmark.
+  - Phase 1 regression 18/18 + 22/22.
+- Defects found and fixed: NUL-byte ingestion stall (S-16, was attacker-triggerable), panic on typed-nil in the writer (S-17), PUT false positive (allowed methods).
 
 ## Residual items
 
 | Item | Tracked | Phase |
 |---|---|---|
-| JSON with hundreds of fields over its latency target (+307 ms p95 for 904 fields) | PERFORMANCE_AUDIT §10, R17, L-015 | Sizing: Phase 8 |
+| 0.5 KB JSON p95 overhead +11 to +13 ms vs approved ≤ 10 ms; 904-field JSON far above | PERFORMANCE_AUDIT §5/§10, R17 | Dedicated hardware, Phase 8 |
+| No request totals (only relevant transactions become events); no interruption status in events | L-023 | Phase 3/8 counters |
+| Event retention job (drop partitions after 90 days) | TD-20 | Phase 3/8 |
+| Event contract duplicated in data and control plane | TD-19 | Phase 3 |
+| go-ftw harness log-timing flakiness | TD-15 | — |
 | Signing key on the WAF host in the lab | L-020 | Phase 3 (API signs bundles) |
-| ACME only tested with Pebble | L-021 | First production site |
-| Origin firewall for external origins untested | L-022 | Origin onboarding |
-| Health endpoint visible on the edge network | L-019 | Accepted |
-| Per-client rate limiting | L-018 | Phase 5 |
+| ACME only tested with Pebble; external origin firewall untested | L-021, L-022 | First production site |
 | Category B data sources; licence of own code | LICENSE_AUDIT | Before Phases 3–4 / before distribution |
-| Duplicate modules in `poc/` and `dataplane/caddy/` | TD-17 | Phase 2 cleanup |
 
 ## Lab state
 
-The Phase 1 stack is running on `DAVIEL-waf-bench` (172.30.36.110) from `~/p1/deploy` (project `wafteledata`, lab overlay). Ports 80/443/8080 on that VM accept only the load generator (172.30.36.96) through non-persistent `DOCKER-USER` rules (`docs/evidence/phase-1/2026-12-14/lab-firewall.txt`); re-apply them after a reboot. Addresses come from DHCP: check them before use.
+The Phase 2 stack runs on `DAVIEL-waf-bench` from `~/p2/deploy` (project `wafteledata`, lab overlay, sites `shop`, `blog`, `juice`). Ports 80/443/8080 accept only the load generator through non-persistent `DOCKER-USER` rules; re-apply them after a reboot (`docs/evidence/phase-1/2026-12-14/lab-firewall.txt`). Addresses come from DHCP: check them before use.
 
-## Next concrete task (Phase 2 — operational WAF)
+## Next concrete task (Phase 3 — Dashboard)
 
 Roadmap scope:
-- Coraza + CRS, detection/blocking per site, PL per site;
-- exclusions;
-- event module (`waf_events`) with a local spool, and the ingestor.
+- authentication with MFA, RBAC;
+- site/policy/rule CRUD that produces signed bundles (replacing the hand-run `waf-bundle`);
+- overview and event search over `security_events`;
+- audit log with hash chain.
 
-Start with the `waf_events` Caddy module: structured, redacted security events written to a local spool (ADR-0005). Fix L-010 (hostname in events) and S-03 (redaction at the source). Then add per-site scoped CRS exclusions in `sitecfg`.
+Acceptance evidence required: auth tests, CSRF/XSS tests, RBAC matrix tests, audit hash-chain verification.
 
-Acceptance evidence required:
-- go-ftw run;
-- Juice Shop + attack corpus blocked;
-- a false-positive baseline on a legitimate corpus;
-- benchmarks off / detect / block / PL1–4.
+Start with the Go API (`controlplane/`):
+1. sessions with argon2id + TOTP;
+2. an organization-scoped RLS session (`app.org_id`);
+3. read-only event search;
+4. site CRUD that builds bundles server-side with a key the API holds, closing L-020.

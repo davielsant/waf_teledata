@@ -9,7 +9,7 @@ services:
       origin: {}
 
   origin-a:
-    image: waf-teledata/lab-origin:phase1
+    image: waf-teledata/lab-origin:phase2
     build: { context: ../dataplane, dockerfile: Dockerfile.agent, target: lab-origin }
     environment: { ORIGIN_NAME: origin-a }
     read_only: true
@@ -18,9 +18,16 @@ services:
     networks: [origin]
 
   origin-b:
-    image: waf-teledata/lab-origin:phase1
+    image: waf-teledata/lab-origin:phase2
     environment: { ORIGIN_NAME: origin-b }
     read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    networks: [origin]
+
+  # OWASP Juice Shop (MIT): deliberately vulnerable app, test target only, reachable only through the WAF.
+  juice-shop:
+    image: bkimminich/juice-shop@sha256:c9fee339f833aafdcd7da115c9b99409f2766de5e2882f0267838efafbfedd09 # v20.5.0
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]
     networks: [origin]

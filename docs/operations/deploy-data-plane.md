@@ -1,4 +1,4 @@
-# Deploying the data plane (Phase 1)
+# Deploying WAF Teledata (Phases 1–2)
 
 The data plane is `waf-proxy` (Caddy + Coraza + CRS 4.25.2 + own modules) and `waf-agent`. The proxy starts **fail-closed**: every host answers 503 and nothing is proxied until the agent applies a signed bundle. Configuration changes only arrive as Ed25519-signed bundles (ADR-0003). There is no admin API on TCP; it exists only as a Unix socket shared with the agent.
 
@@ -50,6 +50,37 @@ The agent then:
 
 On any failure it rolls back to the last good bundle, or to the fail-closed bootstrap if there is none. After a proxy restart it re-applies the current bundle within one interval (5 s).
 
+## 3.1 False positives: allowed methods and scoped exclusions (Phase 2)
+
+- REST APIs that use `PUT`, `PATCH` or `DELETE` declare them per site, so CRS rule 911100 does not block them:
+
+  ```json
+  "allowed_methods": ["GET", "HEAD", "POST", "OPTIONS", "PUT", "PATCH", "DELETE"]
+  ```
+
+  `TRACE` and `CONNECT` cannot be allowed.
+- A CRS false positive is fixed with the narrowest exclusion that works, always with a `note`. Three forms are allowed:
+  - **rule + target**, site-wide: `{"rule_id": 942100, "target": "ARGS:search", "note": "..."}`;
+  - **rule + path**: `{"rule_id": 932236, "path_prefix": "/rest/products/search", "note": "..."}`;
+  - **rule + target + path**.
+
+  Whole rules cannot be removed site-wide, and the anomaly-evaluation rules (949/959), initialisation (901) and own rules cannot be excluded at all.
+- Find the rule to exclude from the stored event (`rule_ids`, `detail`) before excluding anything, and keep the site in `detect` mode while tuning.
+
+## 3.2 Security events (Phase 2)
+
+Every blocked request, and every request that detection mode would have blocked, becomes a redacted event:
+1. `waf-proxy` writes it to the `spool` volume (ADR-0009).
+2. `ingestor` stores it in PostgreSQL `security_events`, partitioned by day, with RLS by organization.
+
+Query as the superuser for administration:
+
+```bash
+docker exec -i wafteledata-postgres-1 psql -U postgres -d waf -c   "SET app.org_id='00000000-0000-0000-0000-000000000001'; SELECT ts, site_name, action, uri, rule_ids, category FROM security_events ORDER BY ts DESC LIMIT 20"
+```
+
+If PostgreSQL or the ingestor stop, the WAF keeps blocking and serving. Events wait in the spool (bounded at 512 MiB) and are delivered when the service returns. Events the database refuses are kept in `spool/quarantine/`.
+
 ## 4. Backup and restore
 
 ```bash
@@ -57,7 +88,7 @@ bash scripts/backup.sh                           # backups/waf-backup-<UTC>.tar.
 bash scripts/restore.sh backups/waf-backup-<UTC>.tar.gz
 ```
 
-The backup holds the bundles (releases and state), Caddy data (certificates and ACME account) and `secrets/`. Because it **contains the signing key**, store it encrypted and off-host. A restore verifies the checksums before touching anything.
+The backup holds the bundles (releases and state), Caddy data (certificates and ACME account), a PostgreSQL dump and `secrets/` (signing key pair, database passwords). Because it **contains the signing key**, store it encrypted and off-host. A restore verifies the checksums before touching anything.
 
 ## 5. Lab
 

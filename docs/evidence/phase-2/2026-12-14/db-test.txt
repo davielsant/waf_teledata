@@ -1,0 +1,5 @@
+MIGRATIONS up/down/up: OK
+--- PASS: TestParseFileSkipsMalformed (0.00s)
+--- PASS: TestIngestIdempotentAndIsolated (0.12s)
+--- PASS: TestSanitizeRemovesNUL (0.00s)
+ok  	github.com/davielsant/waf_teledata/controlplane/ingest	1.142s
