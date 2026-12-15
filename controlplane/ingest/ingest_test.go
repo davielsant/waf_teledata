@@ -144,3 +144,51 @@ func TestSanitizeRemovesNUL(t *testing.T) {
 		}
 	}
 }
+
+// Retention (TD-20): partitions older than the retention are dropped, recent ones stay, and old
+// rows in the catch-all partition are deleted. The ingestor role can do it only through the function.
+func TestRetentionDropsOldPartitions(t *testing.T) {
+	ing, admin := pools(t)
+	ctx := context.Background()
+	org := "00000000-0000-0000-0000-000000000001"
+	old := time.Now().UTC().AddDate(0, 0, -200).Truncate(24 * time.Hour)
+	if _, err := ing.Exec(ctx, "SELECT ensure_security_event_partitions($1::date, 1)", old); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ing.Exec(ctx, "SELECT ensure_security_event_partitions($1::date, 1)", time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	insert := func(ts time.Time, id string) {
+		err := pgx.BeginFunc(ctx, ing, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, "SELECT set_config('app.org_id', $1, true)", org); err != nil {
+				return err
+			}
+			_, err := tx.Exec(ctx, `INSERT INTO security_events (org_id, site_name, ts, event_id, action) VALUES ($1,'retention',$2,$3,'blocked')`, org, ts, id)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	suffix := fmt.Sprint(time.Now().UnixNano())
+	insert(old.Add(time.Hour), "ret-old-"+suffix)
+	insert(time.Now().UTC(), "ret-new-"+suffix)
+	// An old row outside any day partition lands in the catch-all one (here: 400 days ago).
+	insert(time.Now().UTC().AddDate(0, 0, -400), "ret-default-"+suffix)
+	if _, err := ing.Exec(ctx, "DROP TABLE security_events_"+old.Format("20060102")); err == nil {
+		t.Fatal("the ingestor role may drop partitions directly")
+	}
+	var dropped int
+	if err := ing.QueryRow(ctx, "SELECT drop_security_event_partitions(90)").Scan(&dropped); err != nil {
+		t.Fatal(err)
+	}
+	if dropped < 1 {
+		t.Fatalf("dropped %d partitions", dropped)
+	}
+	if n := count(t, admin, org, "event_id LIKE 'ret-%-"+suffix+"'"); n != 1 || count(t, admin, org, "event_id = 'ret-new-"+suffix+"'") != 1 {
+		t.Fatalf("after retention %d events remain, want only the recent one", n)
+	}
+	if err := ing.QueryRow(ctx, "SELECT drop_security_event_partitions(1)").Scan(&dropped); err == nil {
+		t.Fatal("retention below 7 days accepted")
+	}
+}

@@ -33,7 +33,7 @@ x-hardened: &hardened
 services:
   waf-proxy:
     <<: *hardened
-    image: ${WAF_PROXY_IMAGE:-waf-teledata/proxy:phase7}
+    image: ${WAF_PROXY_IMAGE:-waf-teledata/proxy:phase8}
     build: { context: ../dataplane, dockerfile: caddy/Dockerfile }
     # Lets the non-root user bind 80/443 without any capability (namespaced sysctl).
     sysctls: { net.ipv4.ip_unprivileged_port_start: "0" }
@@ -54,7 +54,7 @@ services:
 
   waf-agent:
     <<: *hardened
-    image: ${WAF_AGENT_IMAGE:-waf-teledata/agent:phase7}
+    image: ${WAF_AGENT_IMAGE:-waf-teledata/agent:phase8}
     build: { context: ../dataplane, dockerfile: Dockerfile.agent, target: agent }
     command: ["run", "-probe-addr", "waf-proxy:443", "-interval", "5s"]
     volumes:
@@ -96,11 +96,13 @@ services:
 
   ingestor:
     <<: *hardened
-    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase7}
+    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase8}
     build: { context: .., dockerfile: controlplane/Dockerfile }
     environment:
       DATABASE_URL: postgres://waf_ingestor@postgres:5432/waf?sslmode=disable
       DB_PASSWORD_FILE: /run/secrets/pg_ingestor_password
+      # Security events are kept this many days (daily partitions dropped after; TD-20).
+      EVENT_RETENTION_DAYS: ${EVENT_RETENTION_DAYS:-90}
     secrets: [pg_ingestor_password]
     volumes: ["spool:/spool"]
     tmpfs: ["/tmp:size=16m,mode=1777"]
@@ -110,7 +112,7 @@ services:
 
   api:
     <<: *hardened
-    image: ${WAF_API_IMAGE:-waf-teledata/api:phase7}
+    image: ${WAF_API_IMAGE:-waf-teledata/api:phase8}
     build: { context: .., dockerfile: controlplane/Dockerfile.api }
     environment:
       DATABASE_URL: postgres://waf_api@postgres:5432/waf?sslmode=disable
@@ -132,7 +134,7 @@ services:
 
   intel-worker:
     <<: *hardened
-    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase7}
+    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase8}
     entrypoint: ["/usr/local/bin/intel-worker"]
     command: ["run"]
     environment:
@@ -147,7 +149,7 @@ services:
 
   learning:
     <<: *hardened
-    image: ${WAF_LEARNING_IMAGE:-waf-teledata/learning:phase7}
+    image: ${WAF_LEARNING_IMAGE:-waf-teledata/learning:phase8}
     build: { context: .., dockerfile: learning/Dockerfile }
     environment:
       DATABASE_URL: postgres://waf_learning@postgres:5432/waf?sslmode=disable

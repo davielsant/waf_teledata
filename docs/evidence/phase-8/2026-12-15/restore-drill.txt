@@ -1,0 +1,35 @@
+# Phase 8 restore drill: tests/phase8/restore-drill.sh --lab on DAVIEL-waf-bench (deploy/), 2026-12-15.
+# The images were already built (a rebuilt host also needs 'docker compose build': network and several minutes, not in the RTO).
+
+== 1. before the backup
+organizations=1 users=19 sites=3 security_events=2501 audit_log=310 bundle_publications=22 intel_sources=11 threat_indicators=3262 candidate_rules=2 rule_versions=2 response_actions=64  (rows stamped before 2026-12-15 23:40:14.055458+00)
+bundle "current": "20261215T225101Z-000"
+backup backups/waf-backup-20261215T234018Z.tar.gz: 280K, took 1.7 s
+== 2. writes after the backup (lost by design)
+events after the backup: 5
+== 3. disaster
+volumes left: 0; secrets/ and .env moved to /home/daviel/drill-lost-2WGS
+RPO (age of the backup at the disaster): 6.0 s
+== 4. restore
+backups/waf-backup-20261215T234018Z.tar.gz: OK
+./bundles.tar.gz: OK
+./caddy_data.tar.gz: OK
+./secrets.tar.gz: OK
+postgres.dump: OK
+restored from backups/waf-backup-20261215T234018Z.tar.gz
+ready: same bundle ("current": "20261215T225101Z-000") applied, site served (200), attack refused (403), dashboard API up (401 without a session)
+RTO (restore start to ready): 12.4 s
+organizations=1 users=19 sites=3 security_events=2501 audit_log=310 bundle_publications=22 intel_sources=11 threat_indicators=3262 candidate_rules=2 rule_versions=2 response_actions=64 
+post-backup events absent (as expected for RPO)
+secrets/ and .env restored from the archive
+DRILL PASSED
+drill exit=0
+
+## Integrity check through the dashboard on the restored instance (new administrator, MFA, then GET /api/audit/verify)
+audit verify after restore: {'records': 315, 'ok': True}   (310 restored + the check's own records)
+bundle status: {'current': '20261215T225101Z-000', 'last_good': '20261215T225101Z-000'}
+
+## First attempt (failed, fixed before the recorded run)
+restore.sh ran docker compose before restoring .env: 'required variable PUBLIC_IP is missing a value' on the lost host.
+A second attempt restored the dump over a freshly migrated database with pg_restore --clean: 9 errors (cannot drop inherited constraint on event partitions), ignored by pg_restore.
+Fixed: configuration restored first; the database is restored before any other service starts (schema replaced, --exit-on-error); every service is stopped first.

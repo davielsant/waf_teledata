@@ -1,0 +1,11 @@
+# OWASP ZAP 2.17.1 (ghcr.io/zaproxy/zaproxy@sha256:d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c), tests/phase8/zap-scan.sh, 2026-12-15
+# dashboard: zap-full-scan (spider + active scan) of http://127.0.0.1:8443/ ; waf-front: zap-baseline (passive) of https://shop.lab.test/ through the edge network
+dashboard: Informational Modern Web Application (3 instances)
+dashboard: Informational Storable and Cacheable Content (5 instances)
+dashboard: SUMMARY High=0 Medium=0 Low=0 Informational=2
+waf-front: Low           Cross-Origin-Resource-Policy Header Missing or Invalid (3 instances)
+waf-front: Low           Strict-Transport-Security Header Not Set (3 instances)
+waf-front: Low           X-Content-Type-Options Header Missing (3 instances)
+waf-front: Informational Re-examine Cache-control Directives (3 instances)
+waf-front: Informational Storable and Cacheable Content (1 instances)
+waf-front: SUMMARY High=0 Medium=0 Low=3 Informational=2

@@ -237,6 +237,8 @@ func refuse(w http.ResponseWriter, status int, until, now time.Time) {
 		w.Header().Set("Retry-After", fmt.Sprint(max(1, secs)))
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	_, _ = w.Write([]byte(http.StatusText(status) + "\n"))
 }

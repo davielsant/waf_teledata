@@ -155,6 +155,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyht
 		h.emit(r, ipStr, now, action, RuleBlock, "IP reputation: source listed by "+strings.Join(v.Sources, ", "), "CRITICAL", v)
 		if h.Mode == "block" {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			w.Header().Set("Cache-Control", "no-store")
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = w.Write([]byte("forbidden\n"))
 			return nil

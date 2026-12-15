@@ -1,0 +1,7 @@
+# Vulnerabilities reported by govulncheck that are accepted, with the reason (Phase 8 audit,
+# docs/audit/SECURITY_AUDIT_PHASE8.md). tests/phase8/vulncheck.sh fails on anything not listed here.
+# Format: <OSV id> <module> <reason>. Review at every dependency update.
+GO-2026-6810 github.com/go-jose/go-jose/v3 no fix released (v3 is end of life). Linked through Caddy's caddypki -> smallstep/certificates -> go.step.sm/crypto/jose. It parses untrusted JOSE only for the ACME server (acme_server), which the WAF never configures. The internal CA signs locally.
+GO-2026-6811 github.com/go-jose/go-jose/v3 same as GO-2026-6810
+GO-2026-6812 github.com/go-jose/go-jose/v3 same as GO-2026-6810
+GO-2026-6813 github.com/go-jose/go-jose/v3 same as GO-2026-6810

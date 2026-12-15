@@ -14,7 +14,7 @@ and sends real traffic through waf-proxy from fixed edge addresses:
     single addresses, escalation blocks a /24 and never wider, the hourly limit makes the rest wait
     for a person, protected ranges are never blocked, revocation ends a block.
 """
-import base64, hashlib, hmac, http.cookiejar, json, os, re, struct, subprocess, sys, time, urllib.parse, urllib.request, urllib.error
+import base64, collections, datetime, hashlib, hmac, http.cookiejar, json, os, re, struct, subprocess, sys, time, urllib.parse, urllib.request, urllib.error
 
 API = "http://127.0.0.1:8443"
 P = os.environ.get("COMPOSE_PROJECT_NAME", "wafteledata")
@@ -200,50 +200,69 @@ ch_ev = wait_for(lambda: (lambda ev: ev if {e["rule_ids"][0] for e in ev} >= {10
 check("challenge issued, passed and failed are recorded", ch_ev, ch_ev and sorted({e["rule_ids"][0] for e in ch_ev}))
 
 # 3. Automatic response, through the trusted proxy (10.231.250.220) with forwarded addresses.
-settings = {"mode": "off", "block_minutes": 15, "max_blocks_per_hour": 10, "attack_events": 5, "escalate_after": 4, "protected_ranges": ["198.51.102.0/24"]}
+# Per-run networks in the benchmarking range 198.18.0.0/15: a rerun inside the block period of an
+# earlier run must not meet that run's blocks (still active, correctly not proposed again).
+_k = (int(time.time()) // 60 % 80) * 3
+NA, NB, NC = (f"198.{18 + (_k + j) // 256}.{(_k + j) % 256}" for j in range(3))
+# Automatic blocks of the last hour (earlier runs) count against the hourly limit: leave room for 10.
+_, prev = a.call("GET", "/api/response/status")
+hour_ago = datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)
+used = len([x for x in prev["actions"] if x["decided_by"] is None and x["state"] in ("active", "expired", "revoked")
+            and datetime.datetime.fromisoformat(x["created_at"].replace("Z", "+00:00")) > hour_ago])
+settings = {"mode": "off", "block_minutes": 15, "max_blocks_per_hour": used + 10, "attack_events": 5, "escalate_after": 4, "protected_ranges": [f"{NC}.0/24"]}
 st, _ = a.call("PUT", "/api/response/settings", settings)  # off while the traffic is generated: one evaluation sees all of it
 check("response limits saved", st == 200, st)
 SQLI = "/search?id=1%27%20OR%20%271%27%3D%271"
-attackers = [f"198.51.100.{i}" for i in range(1, 6)] + [f"198.51.101.{i}" for i in range(1, 5)] + ["198.51.102.7"]
+# Only this run's events and actions count: earlier runs (same addresses) must not satisfy the waits.
+run_start = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+since = run_start.strftime("%Y-%m-%dT%H:%M:%SZ")
+attackers = [f"{NA}.{i}" for i in range(1, 6)] + [f"{NB}.{i}" for i in range(1, 5)] + [f"{NC}.7"]
 codes = [web(220, "shop.lab.test", SQLI, headers=[f"X-Forwarded-For: {ip}"])[0] for ip in attackers for _ in range(6)]
 check("attack bursts refused by CRS (60 requests from 10 forwarded addresses)", codes.count(403) == 60, sorted(set(codes)))
-wait_for(lambda: len([e for e in events("site=shop&category=sqli") if e["src_ip"] in attackers]) >= 60, timeout=90)
+wait_for(lambda: len([e for e in events(f"site=shop&category=sqli&from={since}") if e["src_ip"] in attackers]) >= 60, timeout=90)
+# Other addresses that attacked in the last 10 minutes (earlier runs) are candidates too: leave room.
+behavioural = {"rate-limit", "bot", "brute-force", "credential-stuffing", "traffic-spike", "reputation-ip", "api-schema"}
+recent = a.call("GET", "/api/events?limit=500&from=" + (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ"))[1]["events"]
+others = collections.Counter(e["src_ip"] for e in recent if e["category"] and e["category"] not in behavioural and e["src_ip"] not in attackers)
+lingering = sorted(ip for ip, n in others.items() if n >= settings["attack_events"])
+extra = len(lingering)
+settings["protected_ranges"] = settings["protected_ranges"] + [f"{ip}/32" for ip in lingering][:150]  # out of this run's measurement
 settings["mode"] = "enforce"
 st, _ = a.call("PUT", "/api/response/settings", settings)
 check("response engine switched to enforce", st == 200, st)
 st, run = a.call("POST", "/api/response/run")
 check("engine evaluated from the dashboard", st == 200, run)
 _, rs = a.call("GET", "/api/response/status")
-acts = {x["cidr"]: x for x in rs["actions"]}
+acts = {x["cidr"]: x for x in rs["actions"] if datetime.datetime.fromisoformat(x["created_at"].replace("Z", "+00:00")) >= run_start}
 active = sorted(k for k, x in acts.items() if x["state"] == "active")
 pending = sorted(k for k, x in acts.items() if x["state"] == "pending")
-check("nine attackers blocked as single addresses, one /24 escalation within the hourly limit of 10",
-      len([k for k in active if k.endswith("/32")]) == 9 and active.count("198.51.100.0/24") == 1, active)
-check("the second escalation is over the hourly limit: pending, not enforced", pending == ["198.51.101.0/24"], pending)
+check(f"nine attackers blocked as single addresses, one /24 escalation within the hourly room of 10 ({used} used earlier this hour, {extra} other recent attackers set aside)",
+      len([k for k in active if k.endswith("/32") and k.split("/")[0] in attackers]) == 9 and active.count(f"{NA}.0/24") == 1, active)
+check("the second escalation is over the hourly limit: pending, not enforced", pending == [f"{NB}.0/24"], pending)
 check("never wider than /24", all(int(k.split("/")[1]) >= 24 for k in acts), sorted(acts))
-check("the protected range is never blocked", not any(k.startswith("198.51.102.") for k in acts))
+check("the protected range is never blocked", not any(k.startswith(f"{NC}.") for k in acts) and not any(k.split("/")[0] in lingering for k in acts))
 check("the trusted proxy itself is never blocked", not any(k.startswith("10.231.250.") for k in acts))
 st, snap = a.call("POST", "/api/intel/publish")
 wait_for(lambda: a.call("GET", "/api/intel/status")[1]["agent"].get("current", "") >= snap.get("version", "~"), timeout=90)
 time.sleep(7)
 check("an attacker's later harmless request is refused by the intel block (403)",
-      web(220, "shop.lab.test", "/", headers=["X-Forwarded-For: 198.51.100.3"])[0] == 403)
-check("a new address inside the escalated /24 is refused", web(220, "shop.lab.test", "/", headers=["X-Forwarded-For: 198.51.100.250"])[0] == 403)
-check("the pending /24 is not enforced yet", web(220, "shop.lab.test", "/", headers=["X-Forwarded-For: 198.51.101.250"])[0] == 200)
-check("addresses in the protected range are served", web(220, "shop.lab.test", "/", headers=["X-Forwarded-For: 198.51.102.7"])[0] == 200)
-pid = acts["198.51.101.0/24"]["id"]
+      web(220, "shop.lab.test", "/", headers=[f"X-Forwarded-For: {NA}.3"])[0] == 403)
+check("a new address inside the escalated /24 is refused", web(220, "shop.lab.test", "/", headers=[f"X-Forwarded-For: {NA}.250"])[0] == 403)
+check("the pending /24 is not enforced yet", web(220, "shop.lab.test", "/", headers=[f"X-Forwarded-For: {NB}.250"])[0] == 200)
+check("addresses in the protected range are served", web(220, "shop.lab.test", "/", headers=[f"X-Forwarded-For: {NC}.7"])[0] == 200)
+pid = acts[f"{NB}.0/24"]["id"]
 st, r1 = a.call("POST", f"/api/response/actions/{pid}/approve", {"reason": "same campaign from the neighbouring network"})
 check("a person approves the pending /24", st == 200 and r1.get("state") == "active", r1)
 wait_for(lambda: a.call("GET", "/api/intel/status")[1]["agent"].get("current", "") >= (r1.get("snapshot") or "~"), timeout=90)
 time.sleep(7)
-check("the approved /24 is enforced", web(220, "shop.lab.test", "/", headers=["X-Forwarded-For: 198.51.101.250"])[0] == 403)
-eid = acts["198.51.100.0/24"]["id"]
+check("the approved /24 is enforced", web(220, "shop.lab.test", "/", headers=[f"X-Forwarded-For: {NB}.250"])[0] == 403)
+eid = acts[f"{NA}.0/24"]["id"]
 st, r2 = a.call("POST", f"/api/response/actions/{eid}/revoke", {"reason": "lab: verify revocation"})
 check("revocation recorded", st == 200 and r2.get("state") == "revoked", r2)
 wait_for(lambda: a.call("GET", "/api/intel/status")[1]["agent"].get("current", "") >= (r2.get("snapshot") or "~"), timeout=90)
 time.sleep(7)
-check("after revocation a new address in that /24 is served again", web(220, "shop.lab.test", "/", headers=["X-Forwarded-For: 198.51.100.250"])[0] == 200)
-check("single-address blocks inside it stay in force", web(220, "shop.lab.test", "/", headers=["X-Forwarded-For: 198.51.100.3"])[0] == 403)
+check("after revocation a new address in that /24 is served again", web(220, "shop.lab.test", "/", headers=[f"X-Forwarded-For: {NA}.250"])[0] == 200)
+check("single-address blocks inside it stay in force", web(220, "shop.lab.test", "/", headers=[f"X-Forwarded-For: {NA}.3"])[0] == 403)
 st, again = a.call("POST", "/api/response/run")
 check("the revoked /24 is not blocked again by the next run", st == 200 and again.get("blocks") == 0, again)
 st, _ = a.call("PUT", "/api/response/settings", dict(settings, mode="monitor", protected_ranges=[]))

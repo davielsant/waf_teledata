@@ -83,7 +83,7 @@ function Editor({ initial, isNew, onSaved, onCancel }: { initial: SiteConfig; is
         </label>
         <label>
           Origin URL
-          <input value={s.origin.url} onChange={(e) => upd({ origin: { ...s.origin, url: e.target.value } })} placeholder="http://10.20.0.5:8080" required />
+          <input value={s.origin.url} onChange={(e) => upd({ origin: { ...s.origin, url: e.target.value } })} placeholder="http://origin.internal:8080" required />
         </label>
         <label>
           Origin TLS server name (SNI, optional)

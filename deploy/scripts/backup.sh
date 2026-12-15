@@ -14,7 +14,8 @@ for v in bundles caddy_data; do
   docker run --rm --network none -v "${COMPOSE_PROJECT_NAME}_${v}:/v:ro" -v "$work:/out" alpine:3.24 \
     tar -C /v --numeric-owner -czf "/out/${v}.tar.gz" .
 done
-tar -C . -czf "$work/secrets.tar.gz" secrets
+# secrets/ and the node configuration (.env: addresses, ACME, trusted proxies, retention).
+if [ -f .env ]; then tar -C . -czf "$work/secrets.tar.gz" secrets .env; else tar -C . -czf "$work/secrets.tar.gz" secrets; fi
 out="backups/waf-backup-${ts}.tar.gz"
 (cd "$work" && sha256sum ./*.tar.gz postgres.dump > MANIFEST.sha256 && tar -czf - ./*.tar.gz postgres.dump MANIFEST.sha256) > "$out"
 chmod 600 "$out"

@@ -1,0 +1,13 @@
+# tests/phase8/portscan.py run from DAVIEL-waf-loadgen against DAVIEL-waf-bench (PUBLIC_IP), 2026-12-15T22:33:54Z
+host 172.30.36.110: 3 open TCP ports of 65535: [22, 80, 443]
+unexpected open ports: none
+exit=0
+
+# Listening sockets on the WAF host (ss -ltn): the dashboard is on loopback only; PostgreSQL, Valkey, Caddy admin are not published
+0.0.0.0:22
+127.0.0.1:8443
+127.0.0.53%lo:53
+127.0.0.54:53
+172.30.36.110:443
+172.30.36.110:80
+[::]:22

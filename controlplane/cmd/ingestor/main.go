@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -66,6 +67,14 @@ func main() {
 	}
 	defer pool.Close()
 	in := &ingest.Ingestor{Pool: pool, SpoolDir: *spool, DefaultOrg: *defaultOrg, Logger: logger}
+	if v := os.Getenv("EVENT_RETENTION_DAYS"); v != "" {
+		d, err := strconv.Atoi(v)
+		if err != nil || d < 7 || d > 3650 {
+			logger.Error("EVENT_RETENTION_DAYS must be 7-3650", "value", v)
+			os.Exit(2)
+		}
+		in.RetentionDays = d
+	}
 	logger.Info("ingestor started", "spool", *spool)
 	backoff := *interval
 	for {

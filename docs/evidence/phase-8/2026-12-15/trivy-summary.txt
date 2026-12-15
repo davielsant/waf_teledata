@@ -1,0 +1,9 @@
+Trivy 0.77.0 (aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36), vulnerability DB of 2026-12-15, final images waf-teledata/*:phase8
+waf-teledata/agent:phase8        CRITICAL=0 HIGH=0 MEDIUM=0 LOW=0 UNKNOWN=0
+waf-teledata/api:phase8          CRITICAL=0 HIGH=0 MEDIUM=0 LOW=0 UNKNOWN=0
+waf-teledata/control:phase8      CRITICAL=0 HIGH=0 MEDIUM=0 LOW=0 UNKNOWN=0
+waf-teledata/learning:phase8     CRITICAL=0 HIGH=0 MEDIUM=27 LOW=12 UNKNOWN=2
+waf-teledata/proxy:phase8        CRITICAL=0 HIGH=1 MEDIUM=29 LOW=12 UNKNOWN=2
+    HIGH CVE-2026-116587 github.com/go-jose/go-jose/v3 v3.0.5 fixed in: none (caddy)
+TOTAL CRITICAL=0 HIGH=1 MEDIUM=56 LOW=24 UNKNOWN=4
+exit=0 (1 would mean a CRITICAL)

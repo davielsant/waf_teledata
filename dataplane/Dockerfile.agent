@@ -18,7 +18,7 @@ RUN CGO_ENABLED=0 go build -trimpath -o /out/waf-agent ./cmd/waf-agent \
  && CGO_ENABLED=0 go build -trimpath -o /out/lab-origin ./cmd/lab-origin \
  && mkdir -p /out/dirs/bundles /out/dirs/run/caddy
 
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS agent
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS agent
 COPY --from=build /out/waf-agent /out/waf-bundle /usr/local/bin/
 COPY --from=build --chown=65532:65532 /out/dirs/ /
 USER 65532:65532
@@ -27,7 +27,7 @@ ENTRYPOINT ["/usr/local/bin/waf-agent"]
 CMD ["run"]
 
 # Lab-only origin: answers "origin=<ORIGIN_NAME>" for any request. Never part of a production deployment.
-FROM gcr.io/distroless/static-debian12:nonroot@sha256:afa5c872c891853ca7fcf1f12c3edb23f7eeef36189728842dd51042ff57f7ab AS lab-origin
+FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS lab-origin
 COPY --from=build /out/lab-origin /lab-origin
 USER 65532:65532
 ENTRYPOINT ["/lab-origin"]

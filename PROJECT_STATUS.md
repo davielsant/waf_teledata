@@ -1,6 +1,21 @@
 # PROJECT_STATUS — resume point
 
-Last updated: 2026-12-15. **Phases 0–7 complete** (tags `phase-0-complete` … `phase-7-complete`; CI green). **Current phase: Phase 8 — Production hardening (not started).**
+Last updated: 2026-12-15. **Phases 0–8 complete** (tags `phase-0-complete` … `phase-8-complete`; CI green). **Current phase: Phase 9 — Multi-tenant readiness (not started).**
+
+## Phase 8 outcome (production hardening)
+
+- **Security audit.** `docs/audit/SECURITY_AUDIT_PHASE8.md`; no open critical.
+  - **Trivy:** 0 CRITICAL on the 5 images. The only HIGH, `go-jose` v3, has no fix, is not reachable and is accepted.
+  - **govulncheck:** clean except the accepted entries.
+  - **`npm audit`:** 0.
+  - **ZAP:** dashboard 0 High/Medium/Low; WAF front 0 High/Medium.
+  - **Exposure:** only 22/80/443.
+- **Fixes.** Runtime images moved to Debian 13 distroless (with `libre2-11` and its Abseil libraries); `x/net`, `x/crypto`, `compress`, OpenTelemetry and `vite` raised; security headers on WAF-generated responses and the dashboard.
+- **CI gates:** Trivy (CRITICAL) and govulncheck (`docs/audit/accepted-vulnerabilities.txt`).
+- **Restore drill:** RTO 12.4 s and RPO 6.0 s, measured. It found two restore defects, both fixed: `.env` handling, and database restore ordering.
+- **Load and failure:** zero unexpected results with the control plane down for 2 min, and every outage event ingested. The proxy restart costs about 5.2 s (single node, L-047).
+- **Event retention (TD-20)** and the operations runbook.
+- Acceptance: `docs/phase8/acceptance-criteria.md` (10/10). Evidence: `docs/evidence/phase-8/2026-12-15/`.
 
 ## Phase 7 outcome (advanced protection)
 
@@ -75,17 +90,18 @@ Last updated: 2026-12-15. **Phases 0–7 complete** (tags `phase-0-complete` …
 | Crawler allow ranges disabled until their terms are reviewed; Tor list without published terms | L-034 | Terms review |
 | Management over HTTP + SSH tunnel; TOTP only; per-instance login limiter; node-wide publication | L-027–L-030 | 8/9 |
 | 0.5 KB JSON p95 overhead +11 to +13 ms vs ≤ 10 ms; 904-field JSON far above | PERFORMANCE_AUDIT, R17 | 8 |
-| Event retention job; request totals | TD-20, L-023 | 8 |
+| Request totals | L-023 | 9 |
+| Single node (proxy restart ~5 s outage); origin response headers; go-jose v3 accepted | L-047–L-049 | Stage 2 |
 | ACME only tested with Pebble; external origin firewall untested | L-021, L-022 | First production site |
 | Licence of own code | LICENSE_AUDIT | Before distribution |
 
 ## Lab state
 
-The Phase 7 stack runs on `DAVIEL-waf-bench` from `~/p7/deploy` (project `wafteledata`, lab overlay), upgraded in place from `~/p6` … `~/p3` on the same volumes. `~/p7/deploy/secrets` is the authoritative copy. The lab-only Pebble files (`lab/pebble-minica.pem`, `lab/pebble-config.json`) are not in the repository: copy them on each upgrade. The k6 scenarios run from `DAVIEL-waf-loadgen` (`~/p5k6`).
+The Phase 8 stack runs on `DAVIEL-waf-bench` from `~/p8/deploy` (project `wafteledata`, lab overlay), restored from backup in the drill. `~/p8/deploy/secrets` is the authoritative copy. Drill backups (they contain the signing key) are in `~/drill-safety` (mode 0700). The lab-only Pebble files (`lab/pebble-minica.pem`, `lab/pebble-config.json`) are not in the repository: copy them on each upgrade. The k6 scenarios run from `DAVIEL-waf-loadgen` (`~/p5k6`).
 - Lab feeds are served from `lab/feeds/` by `lab-feeds`. The real Spamhaus DROP and Tor feeds are fetched through `intel_egress`.
 - The dashboard listens on host `127.0.0.1:8443` only (SSH tunnel). Ports 80/443/8080 accept only the load generator through non-persistent `DOCKER-USER` rules.
 - Addresses come from DHCP: check them before use.
 
-## Next concrete task (Phase 8 — Production hardening)
+## Next concrete task (Phase 9 — Multi-tenant readiness)
 
-Read the Phase 8 row of `docs/phase0/11-roadmap.md` and its required evidence before starting.
+Read the Phase 9 row of `docs/phase0/11-roadmap.md` and its required evidence before starting (per-organization intel and publication, L-030/L-032).

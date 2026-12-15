@@ -1,0 +1,14 @@
+Go: go1.27.5
+Scanner: govulncheck@v1.11.0
+DB: https://vuln.go.dev
+DB updated: 2026-12-11 21:51:05 +0000 UTC
+dataplane: ok (0 accepted)
+dataplane/caddy/rxengine: ok (0 accepted)
+dataplane/caddy/inspectlimit: ok (4 accepted)
+dataplane/caddy/wafevents: ok (0 accepted)
+dataplane/caddy/wafintel: ok (4 accepted)
+dataplane/caddy/wafbehavior: ok (4 accepted)
+controlplane: ok (0 accepted)
+learning: ok (0 accepted)
+tests/json-corpus: ok (0 accepted)
+exit=0

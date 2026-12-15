@@ -185,6 +185,7 @@ func writeChallenge(w http.ResponseWriter, r *http.Request, site, ip string, dif
 	h.Set("Content-Type", "text/html; charset=utf-8")
 	h.Set("Cache-Control", "no-store")
 	h.Set("X-Frame-Options", "DENY")
+	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", fmt.Sprintf("default-src 'none'; script-src 'nonce-%s'; style-src 'nonce-%s'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", nonce, nonce))
 	w.WriteHeader(http.StatusForbidden)
 	if r.Method != http.MethodHead {

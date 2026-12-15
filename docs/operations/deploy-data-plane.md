@@ -207,7 +207,7 @@ bash scripts/backup.sh                           # backups/waf-backup-<UTC>.tar.
 bash scripts/restore.sh backups/waf-backup-<UTC>.tar.gz
 ```
 
-The backup holds the bundles (releases and state), Caddy data (certificates and ACME account), a PostgreSQL dump and `secrets/` (signing key pair, database passwords). Because it **contains the signing key**, store it encrypted and off-host. A restore verifies the checksums before touching anything.
+The backup holds the bundles (releases and state), Caddy data (certificates and ACME account), a PostgreSQL dump, `secrets/` (signing key pair, database passwords) and `.env`. It restores a lost host from the archive alone: drill and measured RTO/RPO in `docs/evidence/phase-8/`; schedule and procedure in `runbook.md`. Because it **contains the signing key**, store it encrypted and off-host. A restore verifies the checksums before touching anything.
 
 ## 5. Lab
 

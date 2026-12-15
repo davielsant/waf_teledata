@@ -93,6 +93,8 @@ type Ingestor struct {
 	SpoolDir   string
 	DefaultOrg string // organization for events of sites not registered yet
 	Logger     *slog.Logger
+	// RetentionDays drops event partitions older than this, once a day (TD-20; 0 = 90 days).
+	RetentionDays int
 
 	mu        sync.Mutex
 	sites     map[string]siteRef
@@ -179,6 +181,9 @@ func (in *Ingestor) Step(ctx context.Context) (Stats, error) {
 	return st, nil
 }
 
+// DefaultRetentionDays is how long security events are kept (doc 05 §4).
+const DefaultRetentionDays = 90
+
 func (in *Ingestor) ensurePartitions(ctx context.Context) error {
 	today := time.Now().UTC().Truncate(24 * time.Hour)
 	if in.partDay.Equal(today) {
@@ -191,6 +196,18 @@ func (in *Ingestor) ensurePartitions(ctx context.Context) error {
 	in.partDay = today
 	if created > 0 {
 		in.Logger.Info("event partitions created", "count", created)
+	}
+	keep := in.RetentionDays
+	if keep == 0 {
+		keep = DefaultRetentionDays
+	}
+	var dropped int
+	if err := in.Pool.QueryRow(ctx, "SELECT drop_security_event_partitions($1)", keep).Scan(&dropped); err != nil {
+		in.partDay = time.Time{} // try again on the next pass
+		return fmt.Errorf("event retention: %w", err)
+	}
+	if dropped > 0 {
+		in.Logger.Info("event partitions dropped (retention)", "count", dropped, "keep_days", keep)
 	}
 	return nil
 }

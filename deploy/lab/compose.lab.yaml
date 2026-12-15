@@ -20,7 +20,7 @@ services:
     volumes: ["bundles:/bundles", "./lab/pebble-minica.pem:/lab/pebble-minica.pem:ro"]
 
   origin-a:
-    image: waf-teledata/lab-origin:phase7
+    image: waf-teledata/lab-origin:phase8
     build: { context: ../dataplane, dockerfile: Dockerfile.agent, target: lab-origin }
     environment: { ORIGIN_NAME: origin-a }
     read_only: true
@@ -30,7 +30,7 @@ services:
 
   # Lab feed server for the threat-intel tests (files from lab/feeds/, plain HTTP on a private address).
   lab-feeds:
-    image: waf-teledata/lab-origin:phase7
+    image: waf-teledata/lab-origin:phase8
     environment: { FEEDS_DIR: /feeds }
     volumes: ["./lab/feeds:/feeds:ro"]
     read_only: true
@@ -45,7 +45,7 @@ services:
     command: ["run", "-interval", "10s"]
 
   origin-b:
-    image: waf-teledata/lab-origin:phase7
+    image: waf-teledata/lab-origin:phase8
     environment: { ORIGIN_NAME: origin-b }
     read_only: true
     security_opt: ["no-new-privileges:true"]

@@ -30,6 +30,14 @@ jobs:
           tags=""; [ "${{ matrix.module }}" = dataplane/caddy/rxengine ] && tags="-tags=re2_cgo"
           go vet $tags ./...
           CGO_ENABLED=1 go test -count=1 -race $tags ./...
+  vulncheck:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version: "1.27.5" }
+      - name: govulncheck on every module (fails on vulnerabilities not accepted with a reason)
+        run: bash tests/phase8/vulncheck.sh
   images:
     runs-on: ubuntu-24.04
     needs: go
@@ -47,6 +55,11 @@ jobs:
         run: |
           docker build -f dataplane/Dockerfile.agent --target agent -t waf-teledata/agent:ci dataplane
           docker build -f dataplane/Dockerfile.agent --target lab-origin -t waf-teledata/lab-origin:ci dataplane
+      - name: no CRITICAL vulnerabilities in the images (Trivy)
+        run: |
+          for i in proxy control api agent learning; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36               image -q --scanners vuln --severity CRITICAL --exit-code 1 waf-teledata/$i:ci
+          done
       - name: proxy starts fail-closed
         run: |
           docker run -d --name waf-proxy-ci --sysctl net.ipv4.ip_unprivileged_port_start=0 -p 127.0.0.1:18080:80 waf-teledata/proxy:ci
@@ -76,4 +89,4 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: shellcheck
-        run: shellcheck -S warning deploy/scripts/*.sh deploy/postgres/*.sh tests/phase1/*.sh tests/phase2/*.sh tests/dos/*.sh && python3 -m py_compile tests/phase3/e2e.py tests/phase4/e2e.py tests/phase5/e2e.py tests/phase6/e2e.py tests/phase7/e2e.py
+        run: shellcheck -S warning deploy/scripts/*.sh deploy/postgres/*.sh tests/phase1/*.sh tests/phase2/*.sh tests/dos/*.sh tests/phase8/*.sh && python3 -m py_compile tests/phase3/e2e.py tests/phase4/e2e.py tests/phase5/e2e.py tests/phase6/e2e.py tests/phase7/e2e.py tests/phase8/portscan.py tests/phase8/trivy-summary.py

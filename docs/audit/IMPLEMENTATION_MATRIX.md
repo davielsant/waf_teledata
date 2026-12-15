@@ -122,10 +122,13 @@ Tracked files: 129 at `8d326cc`. Code exists only in `poc/` (PoC + test harnesse
 
 | Feature | Status |
 |---|---|
-| Observability (metrics, logs, alerts), log rotation, retention | 5 |
-| Backups and restore tests | 5 |
-| SBOM | 5 (`sbom/` empty) |
-| CI (build, tests, licence gate, vulnerability scan) | 5 |
+| Vulnerability scanning (Trivy, govulncheck, npm audit) with CI gates | 1 (`docs/evidence/phase-8/`, `ci.yml`) |
+| DAST (ZAP) of dashboard and WAF front | 1 (no High/Medium) |
+| Backup/restore with a measured drill (RTO/RPO) | 1 (`restore-drill.txt`) |
+| Load and failure tests (control plane outage, agent and proxy restart) | 1 (`load-failover.txt`) |
+| Event retention | 1 (`TestRetentionDropsOldPartitions`) |
+| Operations runbook | 1 (`docs/operations/runbook.md`) |
+| Independent penetration test; capacity on reference hardware | 5 (recommended before the first production site; R17) |
 
 ## Phase 9 — Multi-tenant readiness
 

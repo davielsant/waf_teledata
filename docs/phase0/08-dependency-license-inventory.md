@@ -111,6 +111,18 @@ No new dependencies:
 - **No third-party CAPTCHA or bot service** (rule 5).
 - **No LLM** (ADR-0014).
 
+## 3.8 Phase 8 (verified 2026-12-15)
+
+**Runtime base images moved to Debian 13.** The vulnerability scan (`docs/audit/SECURITY_AUDIT_PHASE8.md`) found HIGH glibc and OpenSSL findings in the Debian 12 distroless base, with no rebuilt Debian 12 image available.
+- **Images.** `distroless/cc-debian13` and `static-debian13` at runtime; `golang:1.27.5-trixie` as builder for the cgo images (proxy, learning). All pinned by digest.
+- **`libre2-11`** (BSD-3-Clause, Debian 13) replaces `libre2-9`. It links the **Abseil** shared libraries (`libabsl20240722`, Apache-2.0). They are copied into the images with their Debian copyright files.
+- **Go modules raised to fixed versions:**
+  - `golang.org/x/net` v0.64.0, `golang.org/x/crypto` v0.60.0, `github.com/klauspost/compress` v1.20.2 (BSD-3-Clause, BSD-3-Clause and BSD-3-Clause/MIT);
+  - OpenTelemetry v1.47.0 (Apache-2.0).
+
+  The licences are unchanged.
+- **Web build tool** `vite` 6.4.6 (MIT, build only).
+
 ## 4. Test / dev tools (not shipped)
 
 | Name | License | Note |
@@ -123,7 +135,7 @@ No new dependencies:
 | k6 | **AGPL-3.0** | Used as a tool, not distributed or modified, so no obligation |
 | Syft / Grype | Apache-2.0 | SBOM / vulnerability scanning |
 | Trivy | Apache-2.0 | Image scanning |
-| govulncheck | BSD-3-Clause | Go vulnerability scanning |
+| govulncheck (v1.11.0 in CI) | BSD-3-Clause | Go vulnerability reachability analysis (`tests/phase8/vulncheck.sh`) |
 | quic-go | MIT | HTTP/3 test client in the PoC (`h3client/`). Also an indirect dependency of Caddy. |
 | albedo (coreruleset) | To verify | Echo backend for go-ftw (container image, test only) |
 | coraza-wasilibs v0.3.0 | Apache-2.0 (module LICENSE read 2026-12-14) | Profiling harness only (`poc/coraza-profile`). Not used by the product: its `rx` operator was ported to `rxengine/re2.go` |
