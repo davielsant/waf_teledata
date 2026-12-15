@@ -17,7 +17,7 @@ Evidence: `docs/evidence/phase-5/2026-12-15/`. Design: ADR-0012.
 | P5-09 | **Policy:**<br>• validated (no Caddyfile injection);<br>• shipped in the signed bundle;<br>• editable in the dashboard;<br>• invalid policies refused | `TestBehaviorPolicyAndTrustedProxies`; e2e through the dashboard API (policies saved, 422 on invalid); Sites page JSON editor (built and type-checked in CI; not walked through in a browser this phase) | ☑ |
 | P5-10 | **Events:**<br>• redacted;<br>• categories rate-limit / brute-force / credential-stuffing / bot / traffic-spike;<br>• one per key and minute | Unit tests; e2e (events, overview) | ☑ |
 | P5-11 | **No synchronous calls on the request path** (ADR-0001): no DNS, no control plane | Code review (`wafbehavior`), ADR-0012 | ☑ |
-| P5-12 | CI covers the new module | CI run (recorded below) | ☑ when CI is green |
+| P5-12 | CI covers the new module | CI run 49569761759 green (13/13 jobs, incl. `go (dataplane/caddy/wafbehavior)`, `web` and the images) on commit 5f02561 | ☑ |
 
 ## Defects and issues found while building and testing Phase 5 (fixed unless stated)
 
