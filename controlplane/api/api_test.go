@@ -25,6 +25,7 @@ import (
 
 	"github.com/davielsant/waf_teledata/controlplane/authn"
 	"github.com/davielsant/waf_teledata/dataplane/bundle"
+	dp "github.com/davielsant/waf_teledata/dataplane/intel"
 	"github.com/davielsant/waf_teledata/dataplane/sitecfg"
 )
 
@@ -325,9 +326,34 @@ func TestRBACMatrix(t *testing.T) {
 		}, PermUsersManage},
 		{"GET", "/api/audit", nil, PermAuditRead},
 		{"GET", "/api/audit/verify", nil, PermAuditRead},
+		{"GET", "/api/intel/status", nil, PermIntelRead},
+		{"GET", "/api/intel/lookup?ip=198.51.100.200", nil, PermIntelRead},
+		{"GET", "/api/intel/entries", nil, PermIntelRead},
+		{"POST", "/api/intel/entries", func(r string) any {
+			return map[string]any{"cidr": fmt.Sprintf("198.51.100.%d/32", 200+len(r)), "action": "block", "ttl_minutes": 5, "note": "rbac test " + r}
+		}, PermIntelManage},
+		{"DELETE", "/api/intel/entries/999999999", nil, PermIntelManage},
+		{"POST", "/api/intel/publish", nil, PermIntelManage},
+		{"POST", "/api/intel/sources", func(r string) any {
+			return map[string]any{"name": e.prefix + "-src-" + r, "kind": "feed", "format": "ip-list", "url": "https://feeds.example.org/" + r,
+				"reliability": 0.4, "interval_seconds": 3600, "ttl_seconds": 7200, "terms": "test source, no real terms"}
+		}, PermIntelSources},
+		{"PUT", "/api/intel/sources/tor-exits", func(string) any { return map[string]any{"reliability": 0.3} }, PermIntelSources},
+	}
+	// Every permission a route needs belongs to admin, and /me reports exactly the role's permissions
+	// (the UI shows pages from that list).
+	for _, rt := range routes {
+		if !allowed([]string{"admin"}, rt.perm) {
+			t.Errorf("admin lacks %s", rt.perm)
+		}
 	}
 	for _, role := range Roles {
 		c, _ := e.user(orgA, role)
+		_, me, _ := c.do("GET", "/api/auth/me", nil, nil)
+		got := fmt.Sprint(me["permissions"])
+		if want := fmt.Sprint(RolePermissions[role]); got != want {
+			t.Errorf("%s: /me permissions %s, want %s", role, got, want)
+		}
 		for _, rt := range routes {
 			path := strings.ReplaceAll(rt.path, "{site}", e.prefix+"-rbac-"+role)
 			var body any
@@ -488,3 +514,145 @@ func TestPublishSignedBundle(t *testing.T) {
 }
 
 func mustURL(s string) *url.URL { u, _ := url.Parse(s); return u }
+
+// intelSnapshot reads and verifies an intel bundle written by the API.
+func (e *env) intelSnapshot(version string) map[string]dp.Entry {
+	e.t.Helper()
+	dir := filepath.Join(e.s.BundlesDir, "intel", "inbox", version)
+	m, err := bundle.Verify(dir, e.pub)
+	if err != nil || m.Entry != dp.SnapshotFile {
+		e.t.Fatalf("intel bundle %s does not verify: %v", version, err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, dp.SnapshotFile))
+	if _, err := dp.Parse(raw); err != nil {
+		e.t.Fatalf("data plane refuses the snapshot: %v", err)
+	}
+	var s dp.Snapshot
+	_ = json.Unmarshal(raw, &s)
+	out := map[string]dp.Entry{}
+	for _, en := range s.Entries {
+		out[en.CIDR] = en
+	}
+	return out
+}
+
+func TestIntelSnapshotCorroborationExpiryAndAudit(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	c, _ := e.user(orgA, "operator")
+	// Two low-reliability feeds (0.5 each) seeded directly, as the worker would store them.
+	now := e.s.now()
+	for _, src := range []string{e.prefix + "-fa", e.prefix + "-fb"} {
+		if _, err := e.admin.Exec(ctx, `INSERT INTO intel_sources (name, kind, format, url, reliability, enabled, terms)
+			VALUES ($1,'feed','ip-list','https://feeds.example.org/x',0.5,true,'test feed')`, src); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed := func(src, cidr string) {
+		if _, err := e.admin.Exec(ctx, `INSERT INTO threat_indicators (source_id, cidr, first_seen, last_seen, expires_at)
+			SELECT id, $2::cidr, $3, $3, $4 FROM intel_sources WHERE name = $1`, src, cidr, now, now.Add(6*time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seed(e.prefix+"-fa", "198.51.100.10/32")
+	seed(e.prefix+"-fa", "198.51.100.11/32")
+	seed(e.prefix+"-fb", "198.51.100.11/32")
+
+	st, b, _ := c.do("POST", "/api/intel/publish", nil, nil)
+	if st != 200 || b["changed"] != true {
+		t.Fatalf("publish: %d %v", st, b)
+	}
+	snap := e.intelSnapshot(b["version"].(string))
+	if en := snap["198.51.100.10/32"]; en.Action != dp.Score {
+		t.Errorf("single low-reliability source must only score: %+v", en)
+	}
+	if en := snap["198.51.100.11/32"]; en.Action != dp.Block {
+		t.Errorf("two sources must block: %+v", en)
+	}
+	// Unchanged indicators: no new version.
+	_, again, _ := c.do("POST", "/api/intel/publish", nil, nil)
+	if res, err := e.s.PublishIntel(ctx, false); err != nil || res.Changed || res.Version != again["version"] {
+		t.Errorf("unchanged snapshot republished: %+v %v", res, err)
+	}
+
+	// Manual entries: limits, protected ranges, allow wins, expiry.
+	for _, bad := range []map[string]any{
+		{"cidr": "10.0.0.0/8", "action": "block", "ttl_minutes": 5, "note": "too wide"},
+		{"cidr": "127.0.0.1", "action": "block", "ttl_minutes": 5, "note": "protected"},
+		{"cidr": "198.51.100.12", "action": "block", "ttl_minutes": 0, "note": "no ttl"},
+		{"cidr": "198.51.100.12", "action": "drop", "ttl_minutes": 5, "note": "bad action"},
+		{"cidr": "198.51.100.12", "action": "block", "ttl_minutes": 5, "note": "<script>"},
+	} {
+		if st, b, _ := c.do("POST", "/api/intel/entries", bad, nil); st != 422 {
+			t.Errorf("%v accepted: %d %v", bad, st, b)
+		}
+	}
+	st, b, _ = c.do("POST", "/api/intel/entries", map[string]any{"cidr": "198.51.100.13", "action": "block", "ttl_minutes": 1, "note": "short block"}, nil)
+	if st != 200 {
+		t.Fatalf("manual block: %d %v", st, b)
+	}
+	snapInfo := b["snapshot"].(map[string]any)
+	if en := e.intelSnapshot(snapInfo["version"].(string))["198.51.100.13/32"]; en.Action != dp.Block {
+		t.Errorf("manual block not in snapshot: %+v", en)
+	}
+	st, b, _ = c.do("POST", "/api/intel/entries", map[string]any{"cidr": "198.51.100.11", "action": "allow", "ttl_minutes": 60, "note": "known partner"}, nil)
+	if st != 200 {
+		t.Fatalf("manual allow: %d %v", st, b)
+	}
+	allowID := int64(b["id"].(float64))
+	snap = e.intelSnapshot(b["snapshot"].(map[string]any)["version"].(string))
+	if en := snap["198.51.100.11/32"]; en.Action != dp.Allow {
+		t.Errorf("allow must win over a corroborated block: %+v", en)
+	}
+	st, b, _ = c.do("GET", "/api/intel/lookup?ip=198.51.100.11", nil, nil)
+	if v, _ := b["verdict"].(map[string]any); st != 200 || v["action"] != "allow" || len(b["matches"].([]any)) != 3 {
+		t.Errorf("lookup: %d %v", st, b)
+	}
+	// Removing the allow entry restores the block.
+	if st, b, _ = c.do("DELETE", fmt.Sprintf("/api/intel/entries/%d", allowID), nil, nil); st != 200 {
+		t.Fatalf("remove: %d %v", st, b)
+	}
+	snap = e.intelSnapshot(b["snapshot"].(map[string]any)["version"].(string))
+	if en := snap["198.51.100.11/32"]; en.Action != dp.Block {
+		t.Errorf("after removing the allow entry: %+v", en)
+	}
+	// Expiry: two minutes later the 1-minute manual block is gone from the next snapshot.
+	e.advance(2 * time.Minute)
+	res, err := e.s.PublishIntel(ctx, false)
+	if err != nil || !res.Changed {
+		t.Fatalf("publish after expiry: %+v %v", res, err)
+	}
+	if _, still := e.intelSnapshot(res.Version)["198.51.100.13/32"]; still {
+		t.Error("expired manual block still in the snapshot")
+	}
+
+	// Feed sources: non-public or non-https URLs are refused (SSRF), built-in URLs are fixed.
+	admin, _ := e.user(orgA, "admin")
+	for _, u := range []string{"http://feeds.example.org/x", "https://169.254.169.254/latest", "https://10.0.0.1/list", "https://[::1]/x"} {
+		body := map[string]any{"name": e.prefix + "-ssrf", "kind": "feed", "format": "ip-list", "url": u, "reliability": 0.5,
+			"interval_seconds": 3600, "ttl_seconds": 7200, "terms": "test source terms"}
+		if st, _, _ := admin.do("POST", "/api/intel/sources", body, nil); st != 422 {
+			t.Errorf("feed URL %s accepted: %d", u, st)
+		}
+	}
+	if st, _, _ := admin.do("PUT", "/api/intel/sources/spamhaus-drop-v4", map[string]any{"url": "https://evil.example.org/drop"}, nil); st != 422 {
+		t.Errorf("built-in URL changed: %d", st)
+	}
+	if st, _, _ := admin.do("PUT", "/api/intel/sources/manual-allow", map[string]any{"enabled": false}, nil); st != 422 {
+		t.Errorf("manual allowlist disabled: %d", st)
+	}
+
+	// Every change is in the audit chain.
+	st, b, _ = admin.do("GET", "/api/audit", nil, nil)
+	got := map[string]bool{}
+	for _, r := range b["records"].([]any) {
+		got[r.(map[string]any)["action"].(string)] = true
+	}
+	for _, a := range []string{"intel.entry.add", "intel.entry.remove", "intel.publish"} {
+		if !got[a] {
+			t.Errorf("audit lacks %s", a)
+		}
+	}
+	// (Chain verification is covered by TestAuditChainVerificationDetectsTampering, which leaves this
+	// organization's chain deliberately broken.)
+}

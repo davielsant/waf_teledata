@@ -24,13 +24,16 @@ const (
 	PermPublish      = "bundle:publish"
 	PermUsersManage  = "users:manage"
 	PermAuditRead    = "audit:read"
+	PermIntelRead    = "intel:read"
+	PermIntelManage  = "intel:manage"  // manual block/allow entries, publication
+	PermIntelSources = "intel:sources" // feed sources (URLs, reliability)
 )
 
 // RolePermissions is the RBAC matrix; tests enumerate it against every route.
 var RolePermissions = map[string][]string{
-	"admin":    {PermOverviewRead, PermEventsRead, PermSitesRead, PermSitesWrite, PermPublish, PermUsersManage, PermAuditRead},
-	"operator": {PermOverviewRead, PermEventsRead, PermSitesRead, PermSitesWrite, PermPublish},
-	"analyst":  {PermOverviewRead, PermEventsRead, PermSitesRead},
+	"admin":    {PermOverviewRead, PermEventsRead, PermSitesRead, PermSitesWrite, PermPublish, PermUsersManage, PermAuditRead, PermIntelRead, PermIntelManage, PermIntelSources},
+	"operator": {PermOverviewRead, PermEventsRead, PermSitesRead, PermSitesWrite, PermPublish, PermIntelRead, PermIntelManage},
+	"analyst":  {PermOverviewRead, PermEventsRead, PermSitesRead, PermIntelRead},
 	"viewer":   {PermOverviewRead, PermSitesRead},
 }
 
@@ -298,7 +301,7 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 
 func permissionsOf(roles []string) []string {
 	var out []string
-	for _, p := range []string{PermOverviewRead, PermEventsRead, PermSitesRead, PermSitesWrite, PermPublish, PermUsersManage, PermAuditRead} {
+	for _, p := range RolePermissions["admin"] { // admin holds every permission (checked by TestRBACMatrix)
 		if allowed(roles, p) {
 			out = append(out, p)
 		}

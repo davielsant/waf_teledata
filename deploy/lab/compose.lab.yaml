@@ -10,13 +10,15 @@ services:
 
   api:
     environment:
+      INTEL_ALLOW_PRIVATE: "true"
+      INTEL_ALLOW_HTTP: "true"
       ACME_EMAIL: waf-lab@example.org
       ACME_CA: https://pebble:14000/dir
       ACME_CA_ROOT_FILE: /lab/pebble-minica.pem
     volumes: ["bundles:/bundles", "./lab/pebble-minica.pem:/lab/pebble-minica.pem:ro"]
 
   origin-a:
-    image: waf-teledata/lab-origin:phase3
+    image: waf-teledata/lab-origin:phase4
     build: { context: ../dataplane, dockerfile: Dockerfile.agent, target: lab-origin }
     environment: { ORIGIN_NAME: origin-a }
     read_only: true
@@ -24,8 +26,24 @@ services:
     cap_drop: ["ALL"]
     networks: [origin]
 
+  # Lab feed server for the threat-intel tests (files from lab/feeds/, plain HTTP on a private address).
+  lab-feeds:
+    image: waf-teledata/lab-origin:phase4
+    environment: { FEEDS_DIR: /feeds }
+    volumes: ["./lab/feeds:/feeds:ro"]
+    read_only: true
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    networks: [intel_egress]
+
+  intel-worker:
+    environment:
+      INTEL_ALLOW_PRIVATE: "true"
+      INTEL_ALLOW_HTTP: "true"
+    command: ["run", "-interval", "10s"]
+
   origin-b:
-    image: waf-teledata/lab-origin:phase3
+    image: waf-teledata/lab-origin:phase4
     environment: { ORIGIN_NAME: origin-b }
     read_only: true
     security_opt: ["no-new-privileges:true"]

@@ -76,8 +76,10 @@ Tracked files: 129 at `8d326cc`. Code exists only in `poc/` (PoC + test harnesse
 
 | Feature | Status |
 |---|---|
-| Feed ingestion, dedup, confidence, expiry, provenance, correlation, local cache | 4 (doc 04 data flow; source terms not verified, LICENSE_AUDIT §4) |
-| Geo/ASN databases | 4 (DB-IP Lite named; licence not re-verified) |
+| Feed ingestion, dedup, reliability, corroboration, expiry, provenance, local snapshot | 1 (ADR-0011; `controlplane/intel`, `dataplane/intel`, `wafintel`; Phase 4 evidence) |
+| IP reputation enforcement in the data plane (block / monitor / score signal) | 1 (`waf_intel`; lab e2e) |
+| Threat-intel view in the dashboard | 1 (`web/src/pages/Intel.tsx`) |
+| Geo/ASN databases | 5 (DB-IP Lite chosen in P0-07; not integrated yet — maps in a later phase) |
 
 ## Phase 5 — Behavioural detection
 

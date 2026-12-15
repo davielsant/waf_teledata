@@ -1,5 +1,5 @@
 # waf-proxy image: Caddy + coraza-caddy + CRS 4.25.2 + own modules (rxengine: RE2 @rx, inspectlimit,
-# wafevents: redacted security events to the /spool volume).
+# wafevents: redacted security events to the /spool volume, wafintel: threat-intel snapshot lookup).
 # Data-plane build adopted in Phase 0 (ADR-0002, ADR-0008). Build context: dataplane/.
 # Starts on the fail-closed bootstrap configuration; real configuration arrives only as signed bundles
 # applied by waf-agent through the admin Unix socket (ADR-0003). Base images are pinned by digest.
@@ -13,11 +13,18 @@ RUN go install github.com/caddyserver/xcaddy/cmd/xcaddy@${XCADDY_VERSION}
 COPY caddy/rxengine /src/rxengine
 COPY caddy/inspectlimit /src/inspectlimit
 COPY caddy/wafevents /src/wafevents
+# wafintel imports the dataplane module's intel package; keep the repository layout so its replace
+# directives resolve, and pass the dataplane module with --replace (a library, not a Caddy plugin).
+COPY go.mod /src/dataplane/go.mod
+COPY intel /src/dataplane/intel
+COPY caddy/wafintel /src/dataplane/caddy/wafintel
 RUN CGO_ENABLED=1 XCADDY_GO_BUILD_FLAGS="-tags=re2_cgo" xcaddy build ${CADDY_VERSION} \
       --with github.com/corazawaf/coraza-caddy/v2@${CORAZA_CADDY_VERSION} \
       --with github.com/davielsant/waf_teledata/dataplane/caddy/rxengine=/src/rxengine \
       --with github.com/davielsant/waf_teledata/dataplane/caddy/inspectlimit=/src/inspectlimit \
       --with github.com/davielsant/waf_teledata/dataplane/caddy/wafevents=/src/wafevents \
+      --with github.com/davielsant/waf_teledata/dataplane/caddy/wafintel=/src/dataplane/caddy/wafintel \
+      --replace github.com/davielsant/waf_teledata/dataplane=/src/dataplane \
       --output /out/caddy
 COPY go.mod /src/dp/go.mod
 COPY cmd/healthcheck /src/dp/cmd/healthcheck

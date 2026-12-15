@@ -1,47 +1,46 @@
 # PROJECT_STATUS — resume point
 
-Last updated: 2026-12-14. **Phases 0–3 complete** (tags `phase-0-complete` … `phase-3-complete`; CI green). **Current phase: Phase 4 — Threat intelligence (not started).**
+Last updated: 2026-12-15. **Phases 0–4 complete** (tags `phase-0-complete` … `phase-4-complete`; CI green). **Current phase: Phase 5 — Behavioural detection (not started).**
 
-## Phase 3 outcome (dashboard)
+## Phase 4 outcome (threat intelligence)
 
-- Management API in Go (`controlplane/api`, `cmd/api`) with the design in ADR-0010:
-  - argon2id passwords, mandatory TOTP MFA (single-use codes, secrets sealed with AES-GCM);
-  - lockout, rotating sessions, CSRF, strict CSP;
-  - RBAC admin/operator/analyst/viewer;
-  - RLS session scope per organization;
-  - hash-chained audit log with verification.
-- Site CRUD validated by `sitecfg`; the API signs and publishes bundles through `dataplane/publish` (TD-18 resolved, L-020 partly). Overview and event search over real events.
-- Web UI (`web/`, React 18 + Vite) served by the API on `MGMT_IP` (default loopback), reached through an SSH tunnel.
-- Schema: `db/migrations/000002_dashboard` (users, roles, sessions, audit, publications; role `waf_api` without BYPASSRLS).
-- Acceptance: `docs/phase3/acceptance-criteria.md` (12/12); evidence `docs/evidence/phase-3/2026-12-14/`:
-  - integration tests: api 8/8, authn 4/4, ingest 3/3, all with `-race`;
-  - lab e2e 31/31;
-  - screenshots and npm licences.
+- ADR-0011. `intel-worker` (role `waf_intel`, the only service with Internet egress) refreshes the feeds:
+  - Spamhaus DROP v4/v6, at most daily;
+  - the Tor exit list, as a score signal only;
+  - administrator-added feeds, https and public addresses only.
+- The API builds the snapshot under these rules:
+  - one source ≥ 0.90 blocks alone; otherwise two sources are needed;
+  - allow entries and protected ranges always win;
+  - each entry carries its own expiry.
+  - It signs the snapshot as an intel bundle only when it changed.
+- `waf-agent` applies intel bundles on their own channel. The `waf_intel` Caddy handler reloads the local file, enforces expiry itself and emits redacted events (category `reputation-ip`).
+- Dashboard "Threat intelligence":
+  - status, address lookup and source toggles;
+  - manual block/allow with a reason, limits and audit;
+  - Spamhaus attribution.
+- `deploy/scripts/upgrade-roles.sh` creates roles added after the first install; the lab was upgraded from Phase 3 in place.
+- Acceptance: `docs/phase4/acceptance-criteria.md` (12/12). Evidence: `docs/evidence/phase-4/2026-12-15/`.
 
 ## Residual items
 
 | Item | Tracked | Phase |
 |---|---|---|
-| 0.5 KB JSON p95 overhead +11 to +13 ms vs approved ≤ 10 ms; 904-field JSON far above | PERFORMANCE_AUDIT §5/§10, R17 | Dedicated hardware, Phase 8 |
-| Management over HTTP + SSH tunnel; TOTP only (no WebAuthn); per-instance login limiter; node-wide publication | L-027–L-030 | Phases 8/9 |
-| Upgrade from pre-Phase-3 installs needs the `waf_api` role by hand | L-031 | Phase 8 |
-| Signing key on the same host (only in the API container) | L-020 | Phase 8/9 |
-| No request totals; no interruption status in events | L-023 | Phase 8 |
-| Event retention job (drop partitions after 90 days) | TD-20 | Phase 8 |
-| Event contract duplicated in data and control plane | TD-19 | — |
-| UI for custom/generated rules and threat intel | IMPLEMENTATION_MATRIX | Phases 4 and 6 |
+| Intel is node-wide (any organization's operator affects every site on the node) | L-032 | 9 |
+| Reputation uses the connection address; trusted proxies and score use pending | L-033 | 5 |
+| Crawler allow ranges disabled until their terms are reviewed; Tor list without published terms | L-034 | Terms review |
+| Management over HTTP + SSH tunnel; TOTP only; per-instance login limiter; node-wide publication | L-027–L-030 | 8/9 |
+| 0.5 KB JSON p95 overhead +11 to +13 ms vs ≤ 10 ms; 904-field JSON far above | PERFORMANCE_AUDIT, R17 | 8 |
+| Event retention job; request totals | TD-20, L-023 | 8 |
 | ACME only tested with Pebble; external origin firewall untested | L-021, L-022 | First production site |
-| Category B data sources; licence of own code | LICENSE_AUDIT | Before Phase 4 feeds / before distribution |
+| Licence of own code | LICENSE_AUDIT | Before distribution |
 
 ## Lab state
 
-The Phase 3 stack runs on `DAVIEL-waf-bench` from `~/p3/deploy` (project `wafteledata`, lab overlay, sites `shop`, `blog`, `juice` published from the dashboard). The dashboard listens on the host's `127.0.0.1:8443` only; use `ssh -N -L 18443:127.0.0.1:8443` to reach it. Ports 80/443/8080 accept only the load generator through non-persistent `DOCKER-USER` rules; re-apply them after a reboot (`docs/evidence/phase-1/2026-12-14/lab-firewall.txt`). Addresses come from DHCP: check them before use.
+The Phase 4 stack runs on `DAVIEL-waf-bench` from `~/p4/deploy` (project `wafteledata`, lab overlay). It was upgraded in place from `~/p3/deploy`, and `~/p4/deploy/secrets` is now the authoritative copy (it adds `pg_intel_password`).
+- Lab feeds are served from `lab/feeds/` by `lab-feeds`. The real Spamhaus DROP and Tor feeds are fetched through `intel_egress`.
+- The dashboard listens on host `127.0.0.1:8443` only (SSH tunnel). Ports 80/443/8080 accept only the load generator through non-persistent `DOCKER-USER` rules.
+- Addresses come from DHCP: check them before use.
 
-## Next concrete task (Phase 4 — Threat intelligence)
+## Next concrete task (Phase 5 — Behavioural detection)
 
-Roadmap scope (`docs/phase0/11-roadmap.md`): free feeds, IP reputation with expiry, distribution to the data plane without synchronous calls (ADR-0001).
-
-1. Confirm the terms of each category B feed before use (`docs/phase0/08-dependency-license-inventory.md` §3).
-2. Start with the `intel-worker` and a reputation table.
-3. Distribute reputation in signed bundles, evaluated by `waf_intel`.
-4. Add a dashboard view.
+Roadmap: `waf_ratelimit`, `waf_bot`, brute-force detection, reputation scores combined with behaviour; evidence per doc 11. Start with per-site rate limits in the data plane (local state only, ADR-0001), including `trusted_proxies` (L-033).

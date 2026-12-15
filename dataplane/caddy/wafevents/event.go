@@ -14,6 +14,7 @@
 package wafevents
 
 import (
+	"net/http"
 	"net/url"
 	"reflect"
 	"regexp"
@@ -193,4 +194,24 @@ func FromAuditLog(site string, al plugintypes.AuditLog, now time.Time) Event {
 		})
 	}
 	return ev
+}
+
+// FromRequest builds a redacted event for a decision taken outside Coraza (waf_intel). The same
+// redaction rules apply: no body, no cookies, no Authorization header, sensitive query values masked.
+func FromRequest(site, clientIP string, r *http.Request, now time.Time, eventID string) Event {
+	ev := Event{TS: now.UTC(), EventID: clean(eventID, 64), Site: site, ClientIP: clean(clientIP, 64),
+		Method: capStr(r.Method, 16), URI: redactURI(r.RequestURI), UserAgent: capStr(r.UserAgent(), maxUA)}
+	if hostRE.MatchString(r.Host) {
+		ev.Host = strings.ToLower(r.Host)
+	}
+	return ev
+}
+
+// RuleFor builds a rule entry with the same sanitization as Coraza matches.
+func RuleFor(id int, msg, severity, data string, tags []string) Rule {
+	clean := make([]string, 0, len(tags))
+	for _, t := range tags {
+		clean = append(clean, capStr(t, 64))
+	}
+	return Rule{ID: id, Msg: capStr(msg, maxMsg), Severity: capStr(severity, 32), Data: capStr(data, maxData), Tags: clean}
 }

@@ -1,4 +1,4 @@
-# Deploying WAF Teledata (Phases 1–3)
+# Deploying WAF Teledata (Phases 1–4)
 
 The data plane is `waf-proxy` (Caddy + Coraza + CRS 4.25.2 + own modules) and `waf-agent`. The proxy starts **fail-closed**: every host answers 503 and nothing is proxied until the agent applies a signed bundle. Configuration changes only arrive as Ed25519-signed bundles (ADR-0003). There is no admin API on TCP; it exists only as a Unix socket shared with the agent.
 
@@ -102,6 +102,20 @@ At first sign-in the dashboard requires TOTP enrolment (any RFC 6238 authenticat
 If the dashboard is reached other than through a tunnel, give it a certificate (`TLS_CERT_FILE`, `TLS_KEY_FILE`) and set `API_SECURE_COOKIES=true` (L-027).
 
 Upgrading an installation from before Phase 3: create the `waf_api` role first (L-031).
+
+## 3.4 Threat intelligence (Phase 4)
+
+`intel-worker` downloads the enabled feeds (Spamhaus DROP v4/v6 daily, the Tor exit list hourly as a score signal). The API turns them into a signed snapshot that `waf-agent` installs; `waf_intel` refuses listed addresses before any other inspection (ADR-0011).
+- **Dashboard → Threat intelligence:**
+  - see what the WAF node applied;
+  - look up an address;
+  - add manual block or allow entries (reason and duration required);
+  - enable or disable sources (admin).
+- **Per site:** `"intel": "monitor"` only logs, `"intel": "off"` disables it. Detection-mode sites always log only.
+- **Behind a CDN or load balancer:** configure trusted proxies first, or the reputation lookup sees the proxy's address (L-033).
+- **Outbound access:** the worker is the only service on the `intel_egress` network. Allow HTTPS to `www.spamhaus.org` and `check.torproject.org` from the host.
+
+Upgrading from Phase 3: `bash scripts/upgrade-roles.sh` (creates `waf_intel` and its secret), then `docker compose up -d --build`.
 
 ## 4. Backup and restore
 

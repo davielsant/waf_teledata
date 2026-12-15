@@ -1,0 +1,45 @@
+generated secrets/pg_intel_password
+ Container wafteledata-postgres-1 Recreate 
+ Container wafteledata-postgres-1 Recreated 
+ Container wafteledata-postgres-1 Starting 
+ Container wafteledata-postgres-1 Started 
+role waf_api exists
+CREATE ROLE
+created role waf_intel
+ Image waf-teledata/control:phase4 Built 
+ Image waf-teledata/agent:phase4 Built 
+ Image waf-teledata/lab-origin:phase4 Built 
+ Image waf-teledata/proxy:phase4 Built 
+ Image waf-teledata/api:phase4 Built 
+ Container wafteledata-origin-b-1 Starting 
+ Container wafteledata-pebble-1 Starting 
+ Container wafteledata-postgres-1 Healthy 
+ Container wafteledata-migrate-1 Starting 
+ Container wafteledata-waf-proxy-1 Started 
+ Container wafteledata-waf-agent-1 Starting 
+ Container wafteledata-waf-agent-1 Started 
+ Container wafteledata-lab-feeds-1 Started 
+ Container wafteledata-origin-a-1 Started 
+ Container wafteledata-origin-b-1 Started 
+ Container wafteledata-pebble-1 Started 
+ Container wafteledata-migrate-1 Started 
+ Container wafteledata-migrate-1 Waiting 
+ Container wafteledata-migrate-1 Exited 
+ Container wafteledata-api-1 Starting 
+ Container wafteledata-intel-worker-1 Starting 
+ Container wafteledata-ingestor-1 Starting 
+ Container wafteledata-api-1 Started 
+ Container wafteledata-intel-worker-1 Started 
+ Container wafteledata-ingestor-1 Started 
+wafteledata-waf-agent-1 Up 22 seconds (healthy)
+wafteledata-api-1 Up 20 seconds (healthy)
+wafteledata-ingestor-1 Up 20 seconds (healthy)
+wafteledata-intel-worker-1 Up 20 seconds (health: starting)
+wafteledata-waf-proxy-1 Up 22 seconds (healthy)
+wafteledata-lab-feeds-1 Up 22 seconds
+wafteledata-pebble-1 Up 21 seconds
+wafteledata-origin-a-1 Up 22 seconds
+wafteledata-origin-b-1 Up 21 seconds
+wafteledata-postgres-1 Up 4 minutes (healthy)
+wafteledata-challtestsrv-1 Up 16 hours
+wafteledata-juice-shop-1 Up 16 hours

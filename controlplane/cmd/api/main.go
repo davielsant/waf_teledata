@@ -33,6 +33,7 @@ import (
 	"github.com/davielsant/waf_teledata/controlplane/api"
 	"github.com/davielsant/waf_teledata/controlplane/audit"
 	"github.com/davielsant/waf_teledata/controlplane/authn"
+	"github.com/davielsant/waf_teledata/controlplane/intel"
 	"github.com/davielsant/waf_teledata/dataplane/bundle"
 	"github.com/davielsant/waf_teledata/dataplane/sitecfg"
 )
@@ -105,7 +106,8 @@ func serve(logger *slog.Logger) error {
 	}
 	s := &api.Server{Pool: p, Sealer: sealer, Logger: logger, BundlesDir: os.Getenv("BUNDLES_DIR"), RulesDir: os.Getenv("RULES_DIR"),
 		StaticDir: os.Getenv("STATIC_DIR"), SecureCookies: os.Getenv("SECURE_COOKIES") == "true",
-		ACME: sitecfg.ACME{Email: os.Getenv("ACME_EMAIL"), CA: os.Getenv("ACME_CA")}}
+		ACME:      sitecfg.ACME{Email: os.Getenv("ACME_EMAIL"), CA: os.Getenv("ACME_CA")},
+		IntelURLs: &intel.Fetcher{AllowPrivate: os.Getenv("INTEL_ALLOW_PRIVATE") == "true", AllowHTTP: os.Getenv("INTEL_ALLOW_HTTP") == "true"}}
 	if f := os.Getenv("SIGNING_KEY_FILE"); f != "" {
 		if s.SigningKey, err = bundle.ReadPrivateKey(f); err != nil {
 			return err
@@ -128,6 +130,9 @@ func serve(logger *slog.Logger) error {
 		defer cancel()
 		_ = srv.Shutdown(sctx)
 	}()
+	if s.SigningKey != nil && s.BundlesDir != "" {
+		go s.RunIntelPublisher(ctx, time.Minute)
+	}
 	logger.Info("api listening", "addr", addr, "tls", os.Getenv("TLS_CERT_FILE") != "", "publishing", s.SigningKey != nil)
 	if cert := os.Getenv("TLS_CERT_FILE"); cert != "" {
 		err = srv.ListenAndServeTLS(cert, os.Getenv("TLS_KEY_FILE"))

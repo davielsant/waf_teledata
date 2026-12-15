@@ -14,3 +14,4 @@ Format: Context → Decision → Consequences. Status values: Proposed, Accepted
 | [0008](0008-regex-engine-and-inspection-limits.md) | RE2 regex engine and explicit inspection resource controls | Accepted (2026-12-14) |
 | [0009](0009-security-events-audit-writer.md) | Security events through a Coraza audit-log writer plugin | Accepted (2026-12-14) |
 | [0010](0010-dashboard-security.md) | Dashboard security: MFA, sessions, CSRF/XSS, RBAC, RLS, audit chain | Accepted (2026-12-14) |
+| [0011](0011-threat-intelligence.md) | Threat intelligence: feeds, corroboration, expiry, signed snapshot channel | Accepted (2026-12-15) |

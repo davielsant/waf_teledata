@@ -1,0 +1,35 @@
+PASS administrator signed in with MFA -> 200
+PASS site bundle with waf_intel published and applied -> 20261215T124901Z-000
+PASS rendered configuration has waf_intel in every non-maintenance site -> 3
+PASS source lab-feed-a created (reliability 0.5) -> {'error': 'a source with this name exists'}
+PASS source lab-feed-b created (reliability 0.5) -> {'error': 'a source with this name exists'}
+PASS worker fetched both feeds; corroborated address blocks, single-source address scores -> ('score', 'block')
+PASS agent applied the signed intel snapshot holding the lab feeds -> 20261215T124907Z-000
+PASS one 0.5 source: request served (score signal only)
+PASS two 0.5 sources: request refused 403
+PASS unlisted address served
+PASS manual block (2 minutes) accepted -> {'version': '20261215T124918Z-000', 'changed': True, 'entries': 3218, 'blocks': 1845}
+PASS manual allow accepted
+PASS manually blocked address refused
+PASS allowlisted address served although two feeds list it
+PASS detection-mode site (blog) logs but serves a blocked address
+PASS blocked intel events searchable (category reputation-ip) -> 3
+PASS detection-mode intel event recorded
+PASS score signal recorded as detected event
+PASS control plane and feeds stopped
+PASS feed + control-plane outage: corroborated address still refused
+waiting for the 2-minute manual block to expire with the control plane down
+PASS expired manual block lifted by the data plane itself (control plane down)
+PASS allowlisted and scored addresses unaffected by the outage
+PASS control plane restarted
+PASS worker records the feed outage -> Get "http://lab-feeds:8080/a.txt": dial tcp: lookup lab-feeds on 127.0.0.11:53: server misbehaving
+PASS outage keeps the feed's indicators (still active) -> 3
+PASS corroborated address still refused after the feed outage
+PASS real feed spamhaus-drop-v4 fetched -> count=1753 error=None
+PASS real feed tor-exits fetched -> count=1362 error=None
+PASS intel-worker is the only control-plane service with Internet egress -> ['wafteledata_ctrl wafteledata_intel_egress ', 'wafteledata_ctrl wafteledata_mgmt ', '']
+PASS intel-worker has no bundles volume and no signing key -> /home/daviel/p4/deploy/secrets/pg_intel_password
+PASS audit records intel.source.create
+PASS audit records intel.entry.add
+PASS audit hash chain verifies -> {'records': 36, 'ok': True}
+TOTAL: PASS=33 FAIL=0

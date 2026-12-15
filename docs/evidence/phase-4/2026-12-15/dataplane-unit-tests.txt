@@ -1,0 +1,19 @@
+--- PASS: TestLookupPrecedenceAndExpiry (0.01s)
+--- PASS: TestParseRejectsInvalid (0.00s)
+ok  	github.com/davielsant/waf_teledata/dataplane/intel	1.071s
+--- PASS: TestApplyThenRollbackScenarios (2.50s)
+--- PASS: TestTamperedBundleIsNeverLoaded (0.04s)
+--- PASS: TestFirstBundleFailingFallsBackToBootstrap (2.15s)
+--- PASS: TestIntelChannel (0.10s)
+ok  	github.com/davielsant/waf_teledata/dataplane/agent	5.817s
+--- PASS: TestParseAppliesDefaultsAndRenders (0.01s)
+--- PASS: TestRejectsInjectionAndBadValues (0.01s)
+--- PASS: TestExclusionsAndEventsRender (0.00s)
+--- PASS: TestRejectsUnsafeExclusions (0.00s)
+--- PASS: TestAllowedMethods (0.00s)
+--- PASS: TestIntelDirective (0.01s)
+ok  	github.com/davielsant/waf_teledata/dataplane/sitecfg	1.174s
+--- PASS: TestBlockMonitorSignalAndAllow (0.41s)
+--- PASS: TestReloadKeepsLastGoodAndExpiryIsLocal (1.91s)
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/wafintel	3.435s
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/wafevents	1.716s

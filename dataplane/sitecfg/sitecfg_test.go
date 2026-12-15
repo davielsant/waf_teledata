@@ -158,3 +158,40 @@ func TestAllowedMethods(t *testing.T) {
 		}
 	}
 }
+
+func TestIntelDirective(t *testing.T) {
+	raw := `{"sites": [
+	  {"name": "shop", "hosts": ["shop.lab.test"], "origin": {"url": "http://origin-a:8080"}, "mode": "block", "tls": "internal"},
+	  {"name": "blog", "hosts": ["blog.lab.test"], "origin": {"url": "http://origin-b:8080"}, "mode": "detect", "tls": "internal"},
+	  {"name": "api", "hosts": ["api.lab.test"], "origin": {"url": "http://origin-b:8080"}, "mode": "block", "tls": "internal", "intel": "monitor"},
+	  {"name": "int", "hosts": ["int.lab.test"], "origin": {"url": "http://origin-b:8080"}, "mode": "block", "tls": "internal", "intel": "off"}]}`
+	c, err := Parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Render(RenderInput{Version: "20261214T153000Z-001", BundleDir: "/bundles/releases/x", Config: c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	block := func(name string) string {
+		b := s[strings.Index(s, "# site "+name+" "):]
+		return b[:strings.Index(b, "\n}\n")]
+	}
+	if !strings.Contains(s, "order waf_intel before inspect_limit") {
+		t.Error("waf_intel not ordered first")
+	}
+	for name, want := range map[string]string{"shop": "mode block", "blog": "mode monitor", "api": "mode monitor"} {
+		b := block(name)
+		if !strings.Contains(b, "waf_intel {") || !strings.Contains(b, want) || !strings.Contains(b, "snapshot "+DefaultIntelSnapshot) {
+			t.Errorf("site %s: waf_intel with %q missing:\n%s", name, want, b)
+		}
+	}
+	if strings.Contains(block("int"), "waf_intel") {
+		t.Error("intel off still renders waf_intel")
+	}
+	c.Sites[0].Intel = "block"
+	if _, err := Parse([]byte(strings.Replace(raw, `"intel": "off"`, `"intel": "block"`, 1))); err == nil {
+		t.Error("invalid intel value accepted")
+	}
+}

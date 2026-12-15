@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [dataplane, dataplane/caddy/rxengine, dataplane/caddy/inspectlimit, dataplane/caddy/wafevents, controlplane, tests/json-corpus]
+        module: [dataplane, dataplane/caddy/rxengine, dataplane/caddy/inspectlimit, dataplane/caddy/wafevents, dataplane/caddy/wafintel, controlplane, tests/json-corpus]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: build waf-proxy
         run: docker build -f dataplane/caddy/Dockerfile -t waf-teledata/proxy:ci dataplane
-      - name: build control plane (ingestor)
+      - name: build control plane (ingestor, intel-worker)
         run: docker build -f controlplane/Dockerfile -t waf-teledata/control:ci .
       - name: build dashboard (API + UI)
         run: docker build -f controlplane/Dockerfile.api -t waf-teledata/api:ci .
@@ -74,4 +74,4 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: shellcheck
-        run: shellcheck -S warning deploy/scripts/*.sh deploy/postgres/*.sh tests/phase1/*.sh tests/phase2/*.sh tests/dos/*.sh && python3 -m py_compile tests/phase3/e2e.py
+        run: shellcheck -S warning deploy/scripts/*.sh deploy/postgres/*.sh tests/phase1/*.sh tests/phase2/*.sh tests/dos/*.sh && python3 -m py_compile tests/phase3/e2e.py tests/phase4/e2e.py

@@ -23,6 +23,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/davielsant/waf_teledata/controlplane/authn"
+	"github.com/davielsant/waf_teledata/controlplane/intel"
 	"github.com/davielsant/waf_teledata/dataplane/sitecfg"
 )
 
@@ -44,13 +45,15 @@ type Server struct {
 	SigningKey    ed25519.PrivateKey
 	ACME          sitecfg.ACME
 	ACMECARoot    []byte
-	RulesDir      string // own rule files shipped in every bundle
-	StaticDir     string // built SPA (web/dist)
-	SecureCookies bool   // true behind TLS: __Host- prefix and Secure flag
+	RulesDir      string         // own rule files shipped in every bundle
+	StaticDir     string         // built SPA (web/dist)
+	SecureCookies bool           // true behind TLS: __Host- prefix and Secure flag
+	IntelURLs     *intel.Fetcher // URL policy for feed sources added in the dashboard (lab: private/http allowed)
 	Now           func() time.Time
 
 	limiter ipLimiter
 	pubMu   sync.Mutex
+	intelMu sync.Mutex
 }
 
 func (s *Server) now() time.Time {
@@ -91,6 +94,14 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("PUT /api/users/{id}", s.auth(stageFull, PermUsersManage, s.handleUserUpdate))
 	mux.Handle("GET /api/audit", s.auth(stageFull, PermAuditRead, s.handleAuditList))
 	mux.Handle("GET /api/audit/verify", s.auth(stageFull, PermAuditRead, s.handleAuditVerify))
+	mux.Handle("GET /api/intel/status", s.auth(stageFull, PermIntelRead, s.handleIntelStatus))
+	mux.Handle("GET /api/intel/lookup", s.auth(stageFull, PermIntelRead, s.handleIntelLookup))
+	mux.Handle("GET /api/intel/entries", s.auth(stageFull, PermIntelRead, s.handleIntelEntries))
+	mux.Handle("POST /api/intel/entries", s.auth(stageFull, PermIntelManage, s.handleIntelEntryAdd))
+	mux.Handle("DELETE /api/intel/entries/{id}", s.auth(stageFull, PermIntelManage, s.handleIntelEntryRemove))
+	mux.Handle("POST /api/intel/publish", s.auth(stageFull, PermIntelManage, s.handleIntelPublish))
+	mux.Handle("POST /api/intel/sources", s.auth(stageFull, PermIntelSources, s.handleIntelSourceCreate))
+	mux.Handle("PUT /api/intel/sources/{name}", s.auth(stageFull, PermIntelSources, s.handleIntelSourceUpdate))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeErr(w, http.StatusNotFound, "not found") })
 	mux.HandleFunc("/", s.handleStatic)
 	return s.securityHeaders(mux)

@@ -142,7 +142,10 @@ func (a *Agent) Step(ctx context.Context) error {
 	}
 	a.ensureRunning(ctx, &st)
 	a.processInbox(ctx, &st)
-	return a.saveState(st)
+	if err := a.saveState(st); err != nil {
+		return err
+	}
+	return a.stepIntel()
 }
 
 // ensureRunning re-applies the current bundle when the proxy is not running it (e.g. after a restart

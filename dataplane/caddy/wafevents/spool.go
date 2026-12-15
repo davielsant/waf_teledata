@@ -200,3 +200,13 @@ func (w *writer) Write(al plugintypes.AuditLog) (err error) {
 }
 
 func (w *writer) Close() error { return nil }
+
+// EnqueueEvent marshals and enqueues an event without blocking.
+func (s *Spooler) EnqueueEvent(ev Event) error {
+	b, err := json.Marshal(ev)
+	if err != nil {
+		return fmt.Errorf("waf_events: marshal: %w", err)
+	}
+	s.Enqueue(append(b, '\n'))
+	return nil
+}

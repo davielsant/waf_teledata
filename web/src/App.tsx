@@ -6,13 +6,15 @@ import EventsPage from './pages/Events';
 import SitesPage from './pages/Sites';
 import UsersPage from './pages/Users';
 import AuditPage from './pages/Audit';
+import IntelPage from './pages/Intel';
 
-type Page = 'overview' | 'events' | 'sites' | 'users' | 'audit';
+type Page = 'overview' | 'events' | 'sites' | 'intel' | 'users' | 'audit';
 
 const NAV: { page: Page; label: string; perm: string }[] = [
   { page: 'overview', label: 'Overview', perm: 'overview:read' },
   { page: 'events', label: 'Security events', perm: 'events:read' },
   { page: 'sites', label: 'Protected sites', perm: 'sites:read' },
+  { page: 'intel', label: 'Threat intelligence', perm: 'intel:read' },
   { page: 'users', label: 'Users', perm: 'users:manage' },
   { page: 'audit', label: 'Audit log', perm: 'audit:read' },
 ];
@@ -88,6 +90,7 @@ export default function App() {
         {active === 'events' && <EventsPage />}
         {active === 'sites' && <SitesPage me={me} />}
         {active === 'users' && <UsersPage me={me} />}
+        {active === 'intel' && <IntelPage me={me} />}
         {active === 'audit' && <AuditPage />}
       </main>
     </div>

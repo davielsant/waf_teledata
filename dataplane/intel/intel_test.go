@@ -1,0 +1,78 @@
+package intel
+
+import (
+	"encoding/json"
+	"net/netip"
+	"testing"
+	"time"
+)
+
+func snap(t *testing.T, entries ...Entry) *Table {
+	t.Helper()
+	raw, _ := json.Marshal(Snapshot{Format: Format, Version: "20261214T000000Z-000", Entries: entries})
+	tb, err := Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return tb
+}
+
+func TestLookupPrecedenceAndExpiry(t *testing.T) {
+	now := time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+	later, earlier := now.Add(time.Hour), now.Add(-time.Second)
+	tb := snap(t,
+		Entry{CIDR: "203.0.113.0/24", Action: Block, Expires: later, Sources: []string{"spamhaus-drop"}},
+		Entry{CIDR: "203.0.113.7/32", Action: Allow, Expires: later, Sources: []string{"manual-allow"}},
+		Entry{CIDR: "198.51.100.0/24", Action: Score, Score: 30, Expires: later, Sources: []string{"tor-exits"}},
+		Entry{CIDR: "198.51.100.9/32", Action: Score, Score: 51, Expires: later, Sources: []string{"feed-a", "feed-b"}},
+		Entry{CIDR: "192.0.2.0/24", Action: Block, Expires: earlier, Sources: []string{"manual"}},
+		Entry{CIDR: "2001:db8::/32", Action: Block, Expires: later, Sources: []string{"manual"}},
+	)
+	cases := []struct {
+		ip    string
+		want  Action
+		score int
+		cidr  string
+	}{
+		{"203.0.113.1", Block, 0, "203.0.113.0/24"},
+		{"203.0.113.7", Allow, 0, "203.0.113.7/32"}, // allow wins over a covering block
+		{"198.51.100.1", Score, 30, "198.51.100.0/24"},
+		{"198.51.100.9", Score, 51, "198.51.100.9/32"}, // highest score
+		{"192.0.2.5", "", 0, ""},                       // expired: ignored by the data plane itself
+		{"2001:db8::1", Block, 0, "2001:db8::/32"},
+		{"::ffff:203.0.113.1", Block, 0, "203.0.113.0/24"}, // IPv4-mapped
+		{"10.0.0.1", "", 0, ""},
+	}
+	for _, c := range cases {
+		v := tb.Lookup(netip.MustParseAddr(c.ip), now)
+		if v.Action != c.want || v.Score != c.score || v.CIDR != c.cidr {
+			t.Errorf("%s: got %+v, want %s/%d/%s", c.ip, v, c.want, c.score, c.cidr)
+		}
+	}
+	if v := (*Table)(nil).Lookup(netip.MustParseAddr("203.0.113.1"), now); v.Action != "" {
+		t.Errorf("nil table matched: %+v", v)
+	}
+}
+
+func TestParseRejectsInvalid(t *testing.T) {
+	exp := time.Now().Add(time.Hour)
+	bad := []Snapshot{
+		{Format: 2},
+		{Format: Format, Entries: []Entry{{CIDR: "203.0.113.1/24", Action: Block, Expires: exp}}}, // non-canonical
+		{Format: Format, Entries: []Entry{{CIDR: "nonsense", Action: Block, Expires: exp}}},
+		{Format: Format, Entries: []Entry{{CIDR: "203.0.113.0/24", Action: "deny", Expires: exp}}},
+		{Format: Format, Entries: []Entry{{CIDR: "203.0.113.0/24", Action: Score, Score: 0, Expires: exp}}},
+		{Format: Format, Entries: []Entry{{CIDR: "203.0.113.0/24", Action: Block}}}, // no expiry
+		{Format: Format, Entries: []Entry{{CIDR: "203.0.113.0/24", Action: Block, Expires: exp, Sources: []string{"Bad Name"}}}},
+		{Format: Format, Entries: []Entry{{CIDR: "203.0.113.0/24", Action: Block, Expires: exp}, {CIDR: "203.0.113.0/24", Action: Allow, Expires: exp}}},
+	}
+	for i, s := range bad {
+		raw, _ := json.Marshal(s)
+		if _, err := Parse(raw); err == nil {
+			t.Errorf("case %d accepted", i)
+		}
+	}
+	if _, err := Parse([]byte(`{"format":1,"entries":[],"extra":1}`)); err == nil {
+		t.Error("unknown field accepted")
+	}
+}

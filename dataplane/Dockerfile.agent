@@ -8,6 +8,7 @@ COPY agent agent
 COPY bundle bundle
 COPY sitecfg sitecfg
 COPY publish publish
+COPY intel intel
 COPY cmd cmd
 RUN CGO_ENABLED=0 go build -trimpath -o /out/waf-agent ./cmd/waf-agent \
  && CGO_ENABLED=0 go build -trimpath -o /out/waf-bundle ./cmd/waf-bundle \

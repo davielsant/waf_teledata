@@ -3,12 +3,13 @@
 Plataforma **Web Application Firewall** autoalojada, en desarrollo: proxy inverso, inspección OWASP CRS, inteligencia de amenazas y motor de aprendizaje. Se construye solo con software libre utilizable comercialmente (Caddy, OWASP Coraza, OWASP CRS, Go, React, PostgreSQL, Valkey y Python).
 
 > [!WARNING]
-> **Estado: Fases 0 a 3 completadas (2026-12-14).**
+> **Estado: Fases 0 a 4 completadas (2026-12-15).**
 > - El WAF se instala con Docker Compose y se configura por sitio con paquetes firmados.
 > - Bloquea o detecta según el sitio y guarda eventos de seguridad sin datos sensibles en PostgreSQL.
 > - Se administra desde un panel web con MFA obligatorio, roles y auditoría encadenada.
+> - Bloquea direcciones de listas de reputación (Spamhaus DROP, entradas manuales) y sigue protegiendo aunque falle el plano de control.
 >
-> Todavía faltan la inteligencia de amenazas, la detección por comportamiento y el aprendizaje. **No lo use para proteger sitios en producción todavía.**
+> Todavía faltan la detección por comportamiento y el aprendizaje. **No lo use para proteger sitios en producción todavía.**
 
 ---
 
@@ -20,8 +21,8 @@ Plataforma **Web Application Firewall** autoalojada, en desarrollo: proxy invers
 | 1 — Proxy inverso funcional | Despliegue Docker Compose, TLS, multidominio, aislamiento de gestión | ✅ **Completada (2026-12-14)**: 15/15 criterios con evidencia |
 | 2 — WAF operativo | Coraza + CRS por sitio, eventos, falsos positivos | ✅ **Completada (2026-12-14)**: 11/11 criterios con evidencia |
 | 3 — Panel de gestión | Autenticación con MFA, roles, gestión de sitios y reglas, auditoría | ✅ **Completada (2026-12-14)**: 12/12 criterios con evidencia |
-| 4 — Inteligencia de amenazas | Feeds gratuitos, reputación de IP, caducidad | **Siguiente fase** (no iniciada) |
-| 5 — Detección por comportamiento | Límites de tasa, bots, fuerza bruta | No iniciada |
+| 4 — Inteligencia de amenazas | Feeds gratuitos, reputación de IP, caducidad | ✅ **Completada (2026-12-15)**: 12/12 criterios con evidencia |
+| 5 — Detección por comportamiento | Límites de tasa, bots, fuerza bruta | **Siguiente fase** (no iniciada) |
 | 6 — Aprendizaje continuo | Agrupación de ataques, reglas candidatas, reproducción histórica, aprobación humana | No iniciada |
 | 7 — Protección avanzada | Seguridad de APIs, desafíos, respuesta automática | No iniciada |
 | 8 — Endurecimiento para producción | Auditoría, rendimiento, recuperación ante desastres | No iniciada |
@@ -90,10 +91,15 @@ Resultados: [poc/coraza-caddy/RESULTS.md](poc/coraza-caddy/RESULTS.md) · Eviden
   - Auditoría con cadena de hashes verificable.
   - Solo se publica en `127.0.0.1`; se accede por túnel SSH.
   - Evidencias: [docs/evidence/phase-3/](docs/evidence/phase-3/2026-12-14/).
+- **Inteligencia de amenazas** ([ADR-0011](docs/adr/0011-threat-intelligence.md)): Spamhaus DROP y la lista de salidas de Tor (solo como señal), más bloqueos y permisos manuales desde el panel.
+  - Una fuente poco fiable no bloquea sola: hacen falta dos fuentes o una de fiabilidad alta. Las listas de permitidos siempre ganan.
+  - Cada entrada caduca, y el proxy aplica la caducidad por sí mismo.
+  - El proxy sigue bloqueando aunque caigan los feeds, la base de datos o la API.
+  - Evidencias: [docs/evidence/phase-4/](docs/evidence/phase-4/2026-12-15/).
 
 ### Qué NO existe todavía
 
-Límites de tasa, detección de bots, inteligencia de amenazas, detección por comportamiento, motor de aprendizaje, seguridad de APIs, respuesta automática y multi-cliente. Todo esto está **diseñado** en [`docs/`](docs/), pero **no implementado**.
+Límites de tasa, detección de bots, detección por comportamiento, motor de aprendizaje, seguridad de APIs, respuesta automática y multi-cliente. Todo esto está **diseñado** en [`docs/`](docs/), pero **no implementado**.
 
 ### Arquitectura prevista (resumen)
 
@@ -188,8 +194,8 @@ Todo escucha solo en `127.0.0.1` o en redes Docker internas. Los resultados se g
 ## 6. Qué falta para terminar
 
 1. **Fase 0 cerrada** (tag `phase-0-complete`). Pendientes heredados: los JSON con cientos de campos (+307 ms con 904 campos), el límite de peticiones por cliente (Fase 5), la medición en hardware dedicado (Fase 8) y la licencia del código propio.
-2. **Fases 1 a 3 cerradas** (tags `phase-1-complete`, `phase-2-complete` y `phase-3-complete`).
-3. **Fases 4 a 9:** inteligencia de amenazas, comportamiento, aprendizaje, protección avanzada, endurecimiento y multi-cliente (ver la tabla de la sección 1 y [docs/phase0/11-roadmap.md](docs/phase0/11-roadmap.md)).
+2. **Fases 1 a 4 cerradas** (tags `phase-1-complete` a `phase-4-complete`).
+3. **Fases 5 a 9:** comportamiento, aprendizaje, protección avanzada, endurecimiento y multi-cliente (ver la tabla de la sección 1 y [docs/phase0/11-roadmap.md](docs/phase0/11-roadmap.md)).
 
 ---
 

@@ -85,6 +85,12 @@ Details and URLs: `docs/evidence/phase-0/licenses/data-sources-2026-12-14.md`.
 | Vite, TypeScript, @vitejs/plugin-react and their tree (109 packages) | 5.4.11 / 5.6.3 / 4.3.4 | MIT, Apache-2.0, ISC, BSD-3-Clause; caniuse-lite CC-BY-4.0 | same CSV | Build time only, not shipped |
 | Node.js image `node:22.12.0-bookworm` | pinned by digest | MIT (Node.js) | Upstream LICENSE | Build stage only |
 
+## 3.4 Phase 4 (verified 2026-12-15)
+
+No new code dependencies: `waf_intel` uses Caddy and zap (already listed), and `intel-worker` uses the Go standard library and pgx.
+
+Data sources enabled by default follow §3: Spamhaus DROP (C, attribution shown in the dashboard), Tor bulk exit list (B, live score signal only, never redistributed). Googlebot and Bingbot ranges ship disabled (B, terms not re-read). abuse.ch stays excluded.
+
 ## 4. Test / dev tools (not shipped)
 
 | Name | License | Note |

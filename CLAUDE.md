@@ -4,7 +4,7 @@ Permanent working instructions for this repository. The full product specificati
 
 ## Current phase
 
-**Phase 4 — Threat intelligence.** Phases 0–3 closed on 2026-12-14 (tags `phase-0-complete` … `phase-3-complete`; criteria in `docs/phase0/12-phase0-acceptance-criteria.md`, `docs/phase1/acceptance-criteria.md`, `docs/phase2/acceptance-criteria.md`, `docs/phase3/acceptance-criteria.md`). Dashboard: `controlplane/api` + `web/` (ADR-0010), served on `MGMT_IP` only. Product data plane: `dataplane/` (proxy image `dataplane/caddy/Dockerfile`, `waf-agent`, signed bundles) deployed with `deploy/compose.yaml`. Security events: `waf_events` writer → spool → `controlplane` ingestor → PostgreSQL (ADR-0009).
+**Phase 5 — Behavioural detection.** Phases 0–4 closed (tags `phase-0-complete` … `phase-4-complete`; criteria in `docs/phaseN/acceptance-criteria.md`, Phase 0 in `docs/phase0/12-phase0-acceptance-criteria.md`). Threat intel: `intel-worker` + API snapshot + `waf_intel` (ADR-0011). Dashboard: `controlplane/api` + `web/` (ADR-0010), served on `MGMT_IP` only. Product data plane: `dataplane/` (proxy image `dataplane/caddy/Dockerfile`, `waf-agent`, signed bundles) deployed with `deploy/compose.yaml`. Security events: `waf_events` writer → spool → `controlplane` ingestor → PostgreSQL (ADR-0009).
 
 ## Non-negotiable rules
 
