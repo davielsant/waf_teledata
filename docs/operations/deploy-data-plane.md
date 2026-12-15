@@ -171,6 +171,35 @@ Every candidate is linted and replayed with the same Coraza, RE2 engine, CRS rel
 
 Upgrading from Phase 5: `bash scripts/upgrade-roles.sh` (creates `waf_learning` and its secret), then `docker compose up -d --build`.
 
+## 3.7 Advanced protection (Phase 7)
+
+See ADR-0014.
+
+**API schema validation.** Add `api_security` to the site's behaviour policy (Dashboard → Protected sites). The document must be OpenAPI 3.0 or 3.1 JSON.
+
+```json
+{ "api_security": { "mode": "block", "schemas": [
+  { "path_prefix": "/api", "unknown_paths": "block", "spec": { "openapi": "3.0.3", "paths": { "/items": { "get": {} } } } } ] } }
+```
+
+- **What is checked.** Under `path_prefix`, undeclared paths and methods, invalid path and query parameters, and JSON bodies that do not match the schema get 400. Detection-mode sites and `"mode": "log"` only record them.
+- **Test before blocking.** Start with `"mode": "log"` and watch the `api-schema` events: an incomplete document blocks real calls.
+- **Unsupported keywords** are listed as warnings and not enforced (L-043).
+
+**Challenges.** Set `"bot": { "mode": "challenge" }` (optional `challenge`: `score`, `spike_score`, `difficulty` 8-24, `ttl_minutes`).
+- A page load scoring at or above `score` (default 50) gets a short proof-of-work page; during a traffic spike, `spike_score` applies (default 20).
+- Scores at or above `block_score` (default 90) are refused, as in block mode.
+- `/.well-known/waf-challenge` is answered by the WAF itself.
+
+**Automatic response** (Dashboard → Automatic response):
+- **Mode:** the default `monitor` records what would be blocked. Switch to `enforce` once the proposals look right.
+- **What it blocks:**
+  - single addresses with `attack_events` attacks in 10 minutes, or 3 brute-force lockouts in an hour;
+  - a /24 (IPv4) or /48 (IPv6) once `escalate_after` of its addresses are blocked — never wider;
+  - temporarily (`block_minutes`, at most 24 h), and at most `max_blocks_per_hour` blocks an hour. The rest wait for approval.
+- **Never blocked:** protected ranges, `TRUSTED_PROXIES`, allowlists and built-in ranges. Add your offices, monitoring and partners to the protected ranges.
+- **People:** approve or reject pending actions, revoke active ones, all with a reason. Everything is audited.
+
 ## 4. Backup and restore
 
 ```bash

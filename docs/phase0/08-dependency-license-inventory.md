@@ -102,6 +102,15 @@ No new dependencies. The learning engine is written in Go (ADR-0013), so Python,
 - The `learning` image reuses the proxy's pinned bases (`golang:1.27.5-bookworm` builder, `distroless/cc-debian12` runtime, Debian `libre2-9` with its copyright file) and the checksum-verified CRS 4.25.2 release (Apache-2.0).
 - The replay corpora (`learning/corpus/*.json`) are written by the project. The attack strings are generic public test payloads.
 
+## 3.7 Phase 7 (verified 2026-12-15)
+
+No new dependencies:
+- **OpenAPI validation:** `dataplane/apischema` is written with the Go standard library (JSON, RE2 `regexp`). No OpenAPI library is linked.
+- **Challenges:** `wafbehavior` uses the standard library (HMAC-SHA-256, `crypto/rand`). The challenge page runs the browser's own Web Crypto API.
+- **Response engine:** runs in the API with pgx.
+- **No third-party CAPTCHA or bot service** (rule 5).
+- **No LLM** (ADR-0014).
+
 ## 4. Test / dev tools (not shipped)
 
 | Name | License | Note |

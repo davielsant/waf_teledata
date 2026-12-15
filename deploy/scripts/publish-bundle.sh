@@ -16,4 +16,4 @@ if [ -n "$caroot" ]; then
   mounts+=(-v "$(realpath "$caroot"):/in/ca-root.pem:ro"); args+=(-ca-root /in/ca-root.pem)
 fi
 docker run --rm -i --network none --read-only --user 65532:65532 "${mounts[@]}" \
-  --entrypoint /usr/local/bin/waf-bundle "${WAF_AGENT_IMAGE:-waf-teledata/agent:phase6}" "${args[@]}" < secrets/bundle.key
+  --entrypoint /usr/local/bin/waf-bundle "${WAF_AGENT_IMAGE:-waf-teledata/agent:phase7}" "${args[@]}" < secrets/bundle.key

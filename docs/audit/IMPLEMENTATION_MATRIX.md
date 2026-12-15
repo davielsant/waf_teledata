@@ -107,7 +107,11 @@ Tracked files: 129 at `8d326cc`. Code exists only in `poc/` (PoC + test harnesse
 
 | Feature | Status |
 |---|---|
-| API security, adaptive challenges, dynamic rules, controlled automatic response | 5 |
+| API security: OpenAPI 3.0/3.1 import, schema validation of paths, methods, parameters and JSON bodies (`waf_api`) | 1 (ADR-0014; `apischema` and `wafbehavior` tests, lab e2e) |
+| Adaptive proof-of-work challenges (`waf_bot` mode challenge) | 1 (unit tests; lab e2e without the spike part) |
+| Controlled automatic response with hard limits (/24, hourly cap, expiry, protected ranges), approval, revocation | 1 (`response` tests, `TestResponseEngineLimits`, lab e2e) |
+| Dynamic rules from the response engine (temporary WAF rules) | 5 (only temporary address blocks are automatic) |
+| Local LLM | 5 (not adopted, ADR-0014) |
 | SQLi, XSS, RCE, LFI, scanner UA (CRS) | 1 (PoC attack sample + go-ftw) |
 | RFI, PHP, generic, Java, session fixation, protocol, multipart (CRS) | 2 (go-ftw only, no own corpus) |
 | Response inspection (data leakage, web shells) | 6 (rules exist in CRS, disabled by default for latency, L-014) |

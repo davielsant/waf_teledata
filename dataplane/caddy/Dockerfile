@@ -18,6 +18,7 @@ COPY caddy/wafevents /src/wafevents
 COPY go.mod /src/dataplane/go.mod
 COPY intel /src/dataplane/intel
 COPY behavior /src/dataplane/behavior
+COPY apischema /src/dataplane/apischema
 COPY caddy/wafintel /src/dataplane/caddy/wafintel
 COPY caddy/wafbehavior /src/dataplane/caddy/wafbehavior
 RUN CGO_ENABLED=1 XCADDY_GO_BUILD_FLAGS="-tags=re2_cgo" xcaddy build ${CADDY_VERSION} \

@@ -1,38 +1,180 @@
 {
-  "acme": { "email": "waf-lab@example.org", "ca": "https://pebble:14000/dir" },
+  "acme": {
+    "email": "waf-lab@example.org",
+    "ca": "https://pebble:14000/dir"
+  },
   "sites": [
     {
       "name": "shop",
-      "hosts": ["shop.lab.test"],
-      "origin": { "url": "http://origin-a:8080" },
+      "hosts": [
+        "shop.lab.test"
+      ],
+      "origin": {
+        "url": "http://origin-a:8080"
+      },
       "mode": "block",
       "tls": "acme",
       "max_args": 1000,
       "inspect_max": 16,
       "rate_limits": [
-        { "name": "api", "path_prefix": "/api", "requests": 20, "window_seconds": 10, "block_seconds": 30 }
+        {
+          "name": "api",
+          "path_prefix": "/api",
+          "requests": 20,
+          "window_seconds": 10,
+          "block_seconds": 30
+        }
       ],
-      "bot": { "mode": "block" }
+      "bot": {
+        "mode": "challenge",
+        "challenge": {
+          "difficulty": 14
+        }
+      },
+      "api_security": {
+        "mode": "block",
+        "schemas": [
+          {
+            "path_prefix": "/api",
+            "spec": {
+              "openapi": "3.0.3",
+              "info": {
+                "title": "Lab shop API",
+                "version": "1"
+              },
+              "paths": {
+                "/items": {
+                  "get": {
+                    "parameters": [
+                      {
+                        "name": "limit",
+                        "in": "query",
+                        "schema": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 100
+                        }
+                      },
+                      {
+                        "name": "sort",
+                        "in": "query",
+                        "schema": {
+                          "type": "string",
+                          "enum": [
+                            "price",
+                            "name"
+                          ]
+                        }
+                      }
+                    ]
+                  },
+                  "post": {
+                    "requestBody": {
+                      "required": true,
+                      "content": {
+                        "application/json": {
+                          "schema": {
+                            "$ref": "#/components/schemas/NewItem"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "/items/{id}": {
+                  "parameters": [
+                    {
+                      "name": "id",
+                      "in": "path",
+                      "required": true,
+                      "schema": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
+                  ],
+                  "get": {}
+                }
+              },
+              "components": {
+                "schemas": {
+                  "NewItem": {
+                    "type": "object",
+                    "required": [
+                      "name",
+                      "price"
+                    ],
+                    "additionalProperties": false,
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 60
+                      },
+                      "price": {
+                        "type": "number",
+                        "minimum": 0
+                      },
+                      "tags": {
+                        "type": "array",
+                        "maxItems": 5,
+                        "items": {
+                          "type": "string",
+                          "maxLength": 20
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
     },
     {
       "name": "blog",
-      "hosts": ["blog.lab.test"],
-      "origin": { "url": "http://origin-b:8080" },
+      "hosts": [
+        "blog.lab.test"
+      ],
+      "origin": {
+        "url": "http://origin-b:8080"
+      },
       "mode": "detect",
       "tls": "acme",
       "rate_limits": [
-        { "name": "api", "path_prefix": "/api", "requests": 20, "window_seconds": 10 }
+        {
+          "name": "api",
+          "path_prefix": "/api",
+          "requests": 20,
+          "window_seconds": 10
+        }
       ],
-      "traffic_baseline": { "factor": 3, "min_per_minute": 60 }
+      "traffic_baseline": {
+        "factor": 3,
+        "min_per_minute": 60
+      }
     },
     {
       "name": "juice",
-      "hosts": ["juice.lab.test"],
-      "origin": { "url": "http://juice-shop:3000" },
+      "hosts": [
+        "juice.lab.test"
+      ],
+      "origin": {
+        "url": "http://juice-shop:3000"
+      },
       "mode": "block",
       "tls": "acme",
       "probe_path": "/rest/admin/application-version",
-      "allowed_methods": ["GET", "HEAD", "POST", "OPTIONS", "PUT", "PATCH", "DELETE"],
+      "allowed_methods": [
+        "GET",
+        "HEAD",
+        "POST",
+        "OPTIONS",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ],
       "login_protection": [
         {
           "name": "login",
@@ -43,7 +185,9 @@
           "stuffing_failures_per_minute": 20
         }
       ],
-      "bot": { "mode": "block" }
+      "bot": {
+        "mode": "block"
+      }
     }
   ]
 }

@@ -22,12 +22,17 @@ import (
 func init() {
 	caddy.RegisterModule(RateLimit{})
 	caddy.RegisterModule(Bot{})
+	caddy.RegisterModule(API{})
 	httpcaddyfile.RegisterHandlerDirective("waf_ratelimit", func(h httpcaddyfile.Helper) (caddyhttp.MiddlewareHandler, error) {
 		m := new(RateLimit)
 		return m, m.UnmarshalCaddyfile(h.Dispenser)
 	})
 	httpcaddyfile.RegisterHandlerDirective("waf_bot", func(h httpcaddyfile.Helper) (caddyhttp.MiddlewareHandler, error) {
 		m := new(Bot)
+		return m, m.UnmarshalCaddyfile(h.Dispenser)
+	})
+	httpcaddyfile.RegisterHandlerDirective("waf_api", func(h httpcaddyfile.Helper) (caddyhttp.MiddlewareHandler, error) {
+		m := new(API)
 		return m, m.UnmarshalCaddyfile(h.Dispenser)
 	})
 }
@@ -108,6 +113,7 @@ func (h *RateLimit) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddy
 	ip := clientIP(r)
 	if h.baseline != nil {
 		if n, limit, spike := h.baseline.add(now); spike {
+			markSpike(h.Site, now)
 			h.em.emit(r, ip, now, "spike", time.Minute, event{action: "detected", severity: "WARNING", rule: RuleTrafficSpike, category: "traffic-spike",
 				msg: "Traffic spike above the learned baseline", data: fmt.Sprintf("%d requests this minute, threshold %d", n, limit)})
 		}

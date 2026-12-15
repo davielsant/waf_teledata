@@ -6,9 +6,12 @@
 package behavior
 
 import (
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/davielsant/waf_teledata/dataplane/apischema"
 )
 
 // Key types of a rate limit.
@@ -58,13 +61,39 @@ type LoginRule struct {
 }
 
 // Bot configures bot scoring. Mode off disables it, log records scores at or above LogScore, block
-// also refuses scores at or above BlockScore (403).
+// also refuses scores at or above BlockScore (403), challenge additionally sends page navigations
+// scoring at or above Challenge.Score a proof-of-work challenge (Phase 7, ADR-0014).
 type Bot struct {
-	Mode       string `json:"mode"`
-	LogScore   int    `json:"log_score,omitempty"`
-	BlockScore int    `json:"block_score,omitempty"`
+	Mode       string     `json:"mode"`
+	Challenge  *Challenge `json:"challenge,omitempty"`
+	LogScore   int        `json:"log_score,omitempty"`
+	BlockScore int        `json:"block_score,omitempty"`
 	// VelocityPerTenSeconds adds to the score of an address sending more requests than this in 10 s.
 	VelocityPerTenSeconds int `json:"velocity_per_10s,omitempty"`
+}
+
+// Challenge tunes the proof-of-work challenge. While the site sees a traffic spike, SpikeScore
+// replaces Score (adaptive).
+type Challenge struct {
+	Score      int `json:"score,omitempty"`
+	SpikeScore int `json:"spike_score,omitempty"`
+	Difficulty int `json:"difficulty,omitempty"` // leading zero bits of SHA-256
+	TTLMinutes int `json:"ttl_minutes,omitempty"`
+}
+
+// APISchema is one OpenAPI document enforced under PathPrefix. UnknownPaths allow lets undeclared
+// paths through (they are still inspected by CRS); the default blocks them.
+type APISchema struct {
+	PathPrefix   string          `json:"path_prefix"`
+	Spec         json.RawMessage `json:"spec"`
+	UnknownPaths string          `json:"unknown_paths,omitempty"`
+}
+
+// APISecurity is the waf_api policy (Phase 7, ADR-0014). Mode block refuses violations with 400,
+// log only records them.
+type APISecurity struct {
+	Mode    string      `json:"mode,omitempty"`
+	Schemas []APISchema `json:"schemas"`
 }
 
 // Baseline raises a traffic-spike event when a minute has more than Factor times the learned
@@ -76,10 +105,11 @@ type Baseline struct {
 
 // Policy is the behavioural part of a site.
 type Policy struct {
-	RateLimits      []RateLimit `json:"rate_limits,omitempty"`
-	LoginProtection []LoginRule `json:"login_protection,omitempty"`
-	Bot             *Bot        `json:"bot,omitempty"`
-	Baseline        *Baseline   `json:"traffic_baseline,omitempty"`
+	RateLimits      []RateLimit  `json:"rate_limits,omitempty"`
+	LoginProtection []LoginRule  `json:"login_protection,omitempty"`
+	Bot             *Bot         `json:"bot,omitempty"`
+	Baseline        *Baseline    `json:"traffic_baseline,omitempty"`
+	API             *APISecurity `json:"api_security,omitempty"`
 }
 
 // File is the content of behavior/<site>.json.
@@ -96,6 +126,12 @@ const (
 	DefaultBaselineFactor  = 5
 	DefaultBaselineMinimum = 600
 	MaxRules               = 32
+	DefaultChallengeScore  = 50
+	DefaultSpikeScore      = 20
+	DefaultDifficulty      = 14
+	DefaultChallengeTTL    = 30
+	MaxSchemas             = 16
+	MaxSpecBytes           = 512 << 10
 )
 
 var (
@@ -210,8 +246,15 @@ func (p *Policy) Normalize() error {
 	}
 	switch p.Bot.Mode {
 	case "off", ActionLog, ActionBlock:
+		if p.Bot.Challenge != nil {
+			return fmt.Errorf("bot: challenge settings need mode challenge")
+		}
+	case ModeChallenge:
+		if p.Bot.Challenge == nil {
+			p.Bot.Challenge = &Challenge{}
+		}
 	default:
-		return fmt.Errorf("bot mode must be off, log or block")
+		return fmt.Errorf("bot mode must be off, log, block or challenge")
 	}
 	if p.Bot.LogScore == 0 {
 		p.Bot.LogScore = DefaultLogScore
@@ -226,11 +269,76 @@ func (p *Policy) Normalize() error {
 		p.Bot.VelocityPerTenSeconds < 1 || p.Bot.VelocityPerTenSeconds > 100000 {
 		return fmt.Errorf("bot: log_score 1-100, block_score log_score-100, velocity_per_10s 1-100000")
 	}
+	if c := p.Bot.Challenge; c != nil {
+		if c.Score == 0 {
+			c.Score = DefaultChallengeScore
+		}
+		if c.SpikeScore == 0 {
+			c.SpikeScore = min(DefaultSpikeScore, c.Score)
+		}
+		if c.Difficulty == 0 {
+			c.Difficulty = DefaultDifficulty
+		}
+		if c.TTLMinutes == 0 {
+			c.TTLMinutes = DefaultChallengeTTL
+		}
+		if c.Score < 1 || c.Score >= p.Bot.BlockScore || c.SpikeScore < 1 || c.SpikeScore > c.Score || c.Difficulty < 8 || c.Difficulty > 24 ||
+			c.TTLMinutes < 1 || c.TTLMinutes > 1440 {
+			return fmt.Errorf("bot challenge: score 1-(block_score-1), spike_score 1-score, difficulty 8-24, ttl_minutes 1-1440")
+		}
+	}
+	if err := p.API.normalize(); err != nil {
+		return err
+	}
 	if p.Baseline == nil {
 		p.Baseline = &Baseline{Factor: DefaultBaselineFactor, MinPerMinute: DefaultBaselineMinimum}
 	}
 	if p.Baseline.Factor != 0 && (p.Baseline.Factor < 1.5 || p.Baseline.Factor > 100 || p.Baseline.MinPerMinute < 1) {
 		return fmt.Errorf("traffic_baseline: factor 1.5-100 (0 disables), min_per_minute >= 1")
+	}
+	return nil
+}
+
+// ModeChallenge is the bot mode that challenges suspicious page navigations.
+const ModeChallenge = "challenge"
+
+func (a *APISecurity) normalize() error {
+	if a == nil {
+		return nil
+	}
+	if a.Mode == "" {
+		a.Mode = ActionBlock
+	}
+	if a.Mode != ActionBlock && a.Mode != ActionLog {
+		return fmt.Errorf("api_security: mode must be block or log")
+	}
+	if len(a.Schemas) == 0 || len(a.Schemas) > MaxSchemas {
+		return fmt.Errorf("api_security: 1-%d schemas", MaxSchemas)
+	}
+	seen := map[string]bool{}
+	for i := range a.Schemas {
+		s := &a.Schemas[i]
+		s.PathPrefix = strings.TrimSuffix(s.PathPrefix, "/")
+		if s.PathPrefix == "" {
+			s.PathPrefix = "/"
+		}
+		if !pathRE.MatchString(s.PathPrefix) || seen[s.PathPrefix] {
+			return fmt.Errorf("api_security schema %d: invalid or duplicate path_prefix", i)
+		}
+		seen[s.PathPrefix] = true
+		switch s.UnknownPaths {
+		case "":
+			s.UnknownPaths = ActionBlock
+		case ActionBlock, "allow":
+		default:
+			return fmt.Errorf("api_security schema %s: unknown_paths must be block or allow", s.PathPrefix)
+		}
+		if len(s.Spec) > MaxSpecBytes {
+			return fmt.Errorf("api_security schema %s: document larger than %d bytes", s.PathPrefix, MaxSpecBytes)
+		}
+		if _, err := apischema.Compile(s.Spec); err != nil {
+			return fmt.Errorf("api_security schema %s: %w", s.PathPrefix, err)
+		}
 	}
 	return nil
 }

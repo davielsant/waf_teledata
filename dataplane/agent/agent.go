@@ -22,10 +22,12 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/davielsant/waf_teledata/dataplane/bundle"
@@ -50,6 +52,10 @@ type State struct {
 	Current  string  `json:"current"`
 	LastGood string  `json:"last_good"`
 	History  []Event `json:"history"`
+	// ProbeSource is the address the agent's probes come from as the proxy sees it. Its canary
+	// attack (the waf-blocks probe) is recorded as an attack event, so the control plane's response
+	// engine must never block this address (ADR-0014).
+	ProbeSource string `json:"probe_source,omitempty"`
 }
 
 // Agent holds the configuration of one data-plane node.
@@ -61,6 +67,9 @@ type Agent struct {
 	ProbeTimeout time.Duration
 	Logger       *slog.Logger
 	probe        *http.Client
+
+	srcMu       sync.Mutex
+	probeSource string
 }
 
 // NewAdminClient returns an HTTP client bound to Caddy's admin Unix socket.
@@ -113,6 +122,11 @@ func (a *Agent) saveState(st State) error {
 	if len(st.History) > 200 {
 		st.History = st.History[len(st.History)-200:]
 	}
+	a.srcMu.Lock()
+	if a.probeSource != "" {
+		st.ProbeSource = a.probeSource
+	}
+	a.srcMu.Unlock()
 	b, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal state: %w", err)
@@ -128,6 +142,28 @@ func (st *State) record(version, action, reason string) {
 	st.History = append(st.History, Event{Time: time.Now().UTC(), Version: version, Action: action, Reason: reason})
 }
 
+// detectProbeSource learns the agent's address as the proxy sees it with a plain TCP connection,
+// so it is in state.json from the first pass, before any probe ran (after an upgrade, too).
+func (a *Agent) detectProbeSource(ctx context.Context) {
+	a.srcMu.Lock()
+	known := a.probeSource != ""
+	a.srcMu.Unlock()
+	if known || a.ProbeAddr == "" {
+		return
+	}
+	d := net.Dialer{Timeout: 2 * time.Second}
+	c, err := d.DialContext(ctx, "tcp", a.ProbeAddr)
+	if err != nil {
+		return // the proxy may still be starting; the next pass or the first probe records it
+	}
+	defer c.Close()
+	if host, _, err := net.SplitHostPort(c.LocalAddr().String()); err == nil {
+		a.srcMu.Lock()
+		a.probeSource = host
+		a.srcMu.Unlock()
+	}
+}
+
 // Step runs one reconciliation pass. Errors are recorded in the state; only state I/O errors are returned.
 func (a *Agent) Step(ctx context.Context) error {
 	a.init()
@@ -140,6 +176,7 @@ func (a *Agent) Step(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	a.detectProbeSource(ctx)
 	a.ensureRunning(ctx, &st)
 	a.processInbox(ctx, &st)
 	if err := a.saveState(st); err != nil {
@@ -340,6 +377,14 @@ func (a *Agent) probeOnce(ctx context.Context, p bundle.Probe) error {
 		return err
 	}
 	req.Host = p.Host
+	req.Header.Set("User-Agent", "waf-agent-probe")
+	req = req.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
+		if host, _, err := net.SplitHostPort(info.Conn.LocalAddr().String()); err == nil {
+			a.srcMu.Lock()
+			a.probeSource = host
+			a.srcMu.Unlock()
+		}
+	}}))
 	tr := a.probe.Transport.(*http.Transport).Clone()
 	tr.TLSClientConfig.ServerName = p.Host
 	c := *a.probe

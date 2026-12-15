@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -32,7 +33,12 @@ func main() {
 		ReadHeaderTimeout: 5 * time.Second,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-			fmt.Fprintf(w, "origin=%s host=%s path=%s\n", name, r.Host, r.URL.Path)
+			// Cookie names only (never values): lets the lab verify what reaches an origin.
+			var cookies []string
+			for _, c := range r.Cookies() {
+				cookies = append(cookies, c.Name)
+			}
+			fmt.Fprintf(w, "origin=%s host=%s path=%s cookies=%s\n", name, r.Host, r.URL.Path, strings.Join(cookies, ","))
 		}),
 	}
 	logger.Info("lab origin listening", "name", name, "addr", addr)

@@ -16,8 +16,9 @@ import (
 )
 
 // Bot is the waf_bot handler of one site. It scores every request 0-100 from cheap local signals,
-// stores the score in the waf_bot_score variable (challenges use it in Phase 7), logs suspicious
-// clients and, in block mode, refuses scores at or above the block score with 403.
+// stores the score in the waf_bot_score variable, logs suspicious clients and, in block and challenge
+// modes, refuses scores at or above the block score with 403. Challenge mode also sends suspicious
+// page navigations a proof-of-work challenge (challenge.go).
 type Bot struct {
 	common
 
@@ -103,24 +104,47 @@ func (h *Bot) score(r *http.Request, ip string, now time.Time) (int, []string) {
 	return min(score, 100), reasons
 }
 
-// ServeHTTP scores the request; it never waits on I/O.
+// ServeHTTP scores the request; it never waits on I/O. In challenge mode it also answers the
+// challenge endpoint and sends suspicious page navigations a proof-of-work page (ADR-0014).
 func (h *Bot) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyhttp.Handler) error {
 	now := h.now()
 	ip := clientIP(r)
+	enforce := h.Mode == "block" && (h.cfg.Mode == behavior.ActionBlock || h.cfg.Mode == behavior.ModeChallenge)
+	challenge := h.Mode == "block" && h.cfg.Mode == behavior.ModeChallenge
+	if challenge && r.URL.Path == ChallengePath {
+		h.verify(w, r, ip, now)
+		return nil
+	}
 	score, reasons := h.score(r, ip, now)
 	caddyhttp.SetVar(r.Context(), varBotScore, score)
-	if score < h.cfg.LogScore {
-		return next.ServeHTTP(w, r)
-	}
 	data := fmt.Sprintf("score %d: %s", score, strings.Join(reasons, "; "))
-	if score >= h.cfg.BlockScore && h.cfg.Mode == behavior.ActionBlock && h.Mode == "block" {
+	if score >= h.cfg.BlockScore && enforce {
 		h.em.emit(r, ip, now, "botb|"+ip, time.Minute, event{action: "blocked", status: http.StatusForbidden, severity: "CRITICAL", rule: RuleBotBlocked,
 			category: "bot", msg: "Automated client refused", data: data})
 		refuse(w, http.StatusForbidden, time.Time{}, now)
 		return nil
 	}
-	h.em.emit(r, ip, now, "botl|"+ip, 10*time.Minute, event{action: "detected", severity: "NOTICE", rule: RuleBotSuspicious,
-		category: "bot", msg: "Suspicious automated client", data: data})
+	if challenge {
+		threshold := h.cfg.Challenge.Score
+		if spiking(h.Site, now) {
+			threshold = h.cfg.Challenge.SpikeScore
+		}
+		ok := cleared(r, h.Site, ip, now)
+		stripClearance(r) // the WAF's cookie never reaches the origin
+		if score >= threshold && !ok && navigation(r) {
+			h.em.emit(r, ip, now, "chi|"+ip, time.Minute, event{action: "blocked", status: http.StatusForbidden, severity: "NOTICE", rule: RuleChallengeIssued,
+				category: "bot", msg: "Browser challenge issued", data: fmt.Sprintf("%s; threshold %d", data, threshold)})
+			writeChallenge(w, r, h.Site, ip, h.cfg.Challenge.Difficulty, now)
+			return nil
+		}
+		if ok {
+			return next.ServeHTTP(w, r) // a solved challenge clears the client below the block score
+		}
+	}
+	if score >= h.cfg.LogScore {
+		h.em.emit(r, ip, now, "botl|"+ip, 10*time.Minute, event{action: "detected", severity: "NOTICE", rule: RuleBotSuspicious,
+			category: "bot", msg: "Suspicious automated client", data: data})
+	}
 	return next.ServeHTTP(w, r)
 }
 

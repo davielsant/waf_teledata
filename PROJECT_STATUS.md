@@ -1,6 +1,25 @@
 # PROJECT_STATUS — resume point
 
-Last updated: 2026-12-15. **Phases 0–6 complete** (tags `phase-0-complete` … `phase-6-complete`; CI green). **Current phase: Phase 7 — Advanced protection (not started).**
+Last updated: 2026-12-15. **Phases 0–7 complete** (tags `phase-0-complete` … `phase-7-complete`; CI green). **Current phase: Phase 8 — Production hardening (not started).**
+
+## Phase 7 outcome (advanced protection)
+
+- ADR-0014.
+- **`waf_api`** (in `wafbehavior`, after `waf_bot`) validates requests under a site's `api_security` prefixes against OpenAPI 3.0/3.1 JSON documents (`dataplane/apischema`, standard library only).
+  - It checks paths, methods, path and query parameters, and JSON bodies (documented JSON Schema subset).
+  - Blocking sites answer 400; events never carry values.
+- **`waf_bot` mode `challenge`.**
+  - Self-hosted proof-of-work page (nonce CSP), HMAC-signed challenge, clearance cookie bound to the address and User-Agent.
+  - The threshold drops during traffic spikes. The WAF's cookie is stripped before the origin.
+- **Response engine** (API loop + "Evaluate now"):
+  - **Blocks:** attack bursts and repeated brute force block single addresses; escalation goes to /24 (/48) and never wider (also a database CHECK).
+  - **Limits:** at most N blocks an hour, the rest pending for a person; every block expires.
+  - **Never blocked:** protected ranges, trusted proxies, allowlists and the agent's own probe address.
+  - **Defaults:** monitor mode. Blocks are `auto-response` intel indicators in the signed snapshot.
+- Acceptance: `docs/phase7/acceptance-criteria.md` (11/11). Evidence: `docs/evidence/phase-7/2026-12-15/`:
+  - lab e2e 51/51;
+  - integration 43;
+  - unit 31.
 
 ## Phase 6 outcome (continuous learning)
 
@@ -51,6 +70,7 @@ Last updated: 2026-12-15. **Phases 0–6 complete** (tags `phase-0-complete` …
 |---|---|---|
 | Intel is node-wide (any organization's operator affects every site on the node) | L-032 | 9 |
 | Behaviour state per node and lost on proxy restart; login protection by status only; crawlers unverified without range sources | L-035–L-037 | Stage 2 / 7 |
+| API schema subset, challenges need a browser, node-wide automatic blocks, no LLM | L-043–L-046 | 8/9 |
 | Learning: FP evaluation on a corpus (no stored allowed traffic); replay from redacted events; single-rule exclusions only; exclusions not monitored after deploy; patches after CRS | L-038–L-042 | 7/8 |
 | Crawler allow ranges disabled until their terms are reviewed; Tor list without published terms | L-034 | Terms review |
 | Management over HTTP + SSH tunnel; TOTP only; per-instance login limiter; node-wide publication | L-027–L-030 | 8/9 |
@@ -61,11 +81,11 @@ Last updated: 2026-12-15. **Phases 0–6 complete** (tags `phase-0-complete` …
 
 ## Lab state
 
-The Phase 6 stack runs on `DAVIEL-waf-bench` from `~/p6/deploy` (project `wafteledata`, lab overlay), upgraded in place from `~/p5`, `~/p4` and `~/p3` on the same volumes. `~/p6/deploy/secrets` is the authoritative copy. The lab-only Pebble files (`lab/pebble-minica.pem`, `lab/pebble-config.json`) are not in the repository: copy them on each upgrade. The k6 scenarios run from `DAVIEL-waf-loadgen` (`~/p5k6`).
+The Phase 7 stack runs on `DAVIEL-waf-bench` from `~/p7/deploy` (project `wafteledata`, lab overlay), upgraded in place from `~/p6` … `~/p3` on the same volumes. `~/p7/deploy/secrets` is the authoritative copy. The lab-only Pebble files (`lab/pebble-minica.pem`, `lab/pebble-config.json`) are not in the repository: copy them on each upgrade. The k6 scenarios run from `DAVIEL-waf-loadgen` (`~/p5k6`).
 - Lab feeds are served from `lab/feeds/` by `lab-feeds`. The real Spamhaus DROP and Tor feeds are fetched through `intel_egress`.
 - The dashboard listens on host `127.0.0.1:8443` only (SSH tunnel). Ports 80/443/8080 accept only the load generator through non-persistent `DOCKER-USER` rules.
 - Addresses come from DHCP: check them before use.
 
-## Next concrete task (Phase 7 — Advanced protection)
+## Next concrete task (Phase 8 — Production hardening)
 
-Roadmap doc 11: API security, adaptive challenges, dynamic rules, controlled automatic response. Read the Phase 7 row of `docs/phase0/11-roadmap.md` and its required evidence before starting.
+Read the Phase 8 row of `docs/phase0/11-roadmap.md` and its required evidence before starting.

@@ -132,6 +132,10 @@ func TestApplyThenRollbackScenarios(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(e.a.Dir, "releases", v1, "Caddyfile")); err != nil {
 		t.Fatal("release not stored")
 	}
+	// The probes' source address is recorded for the response engine (ADR-0014).
+	if st.ProbeSource != "127.0.0.1" {
+		t.Fatalf("probe source %q", st.ProbeSource)
+	}
 
 	// Invalid config: Caddy refuses it, the agent keeps v1 and reloads it.
 	v2 := e.put(2, "INVALID")

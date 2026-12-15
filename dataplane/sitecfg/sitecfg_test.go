@@ -238,7 +238,7 @@ func TestBehaviorPolicyAndTrustedProxies(t *testing.T) {
 		"session no cookie": `"sites": [{"name": "a", "hosts": ["a.lab.test"], "origin": {"url": "http://o:80"}, "mode": "block", "tls": "internal", "rate_limits": [{"name": "s", "key": "session", "requests": 1, "window_seconds": 1}]}]`,
 		"zero requests":     `"sites": [{"name": "a", "hosts": ["a.lab.test"], "origin": {"url": "http://o:80"}, "mode": "block", "tls": "internal", "rate_limits": [{"name": "s", "requests": 0, "window_seconds": 1}]}]`,
 		"login on /":        `"sites": [{"name": "a", "hosts": ["a.lab.test"], "origin": {"url": "http://o:80"}, "mode": "block", "tls": "internal", "login_protection": [{"name": "l", "path": "/", "max_failures": 3, "window_seconds": 60, "block_seconds": 60}]}]`,
-		"bad bot mode":      `"sites": [{"name": "a", "hosts": ["a.lab.test"], "origin": {"url": "http://o:80"}, "mode": "block", "tls": "internal", "bot": {"mode": "challenge"}}]`,
+		"bad bot mode":      `"sites": [{"name": "a", "hosts": ["a.lab.test"], "origin": {"url": "http://o:80"}, "mode": "block", "tls": "internal", "bot": {"mode": "captcha"}}]`,
 		"injection in path": `"sites": [{"name": "a", "hosts": ["a.lab.test"], "origin": {"url": "http://o:80"}, "mode": "block", "tls": "internal", "rate_limits": [{"name": "s", "path_prefix": "/x }\n respond 200", "requests": 1, "window_seconds": 1}]}]`,
 	} {
 		if _, err := Parse([]byte("{" + bad + "}")); err == nil {
@@ -283,5 +283,34 @@ func TestCorazaDirectivesPerSiteRulesAndReplay(t *testing.T) {
 	}
 	if _, err := CorazaDirectives(blog, DirectiveOptions{BundleDir: "relative", Recommended: "/r", CRSDir: "/c"}); err == nil {
 		t.Error("relative bundle dir accepted")
+	}
+}
+
+// Phase 7: waf_api is rendered after waf_bot only for sites with an API policy, with the site's
+// body limit; an invalid OpenAPI document is refused when the configuration is parsed.
+func TestAPISecurityRendering(t *testing.T) {
+	spec := `{"openapi":"3.0.3","paths":{"/items":{"get":{}}}}`
+	cfg := `{"acme":{"email":"ops@example.org"},"sites":[
+	  {"name":"a","hosts":["a.lab.test"],"origin":{"url":"http://o:80"},"mode":"block","tls":"internal","max_body_bytes":4096,
+	   "api_security":{"schemas":[{"path_prefix":"/api/","spec":` + spec + `}]}, "bot":{"mode":"challenge"}},
+	  {"name":"b","hosts":["b.lab.test"],"origin":{"url":"http://o:80"},"mode":"block","tls":"internal"}]}`
+	c, err := Parse([]byte(cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := c.Sites[0].API.Schemas[0]; p.PathPrefix != "/api" || p.UnknownPaths != "block" || c.Sites[0].API.Mode != "block" {
+		t.Fatalf("api policy not normalized: %+v", c.Sites[0].API)
+	}
+	out, err := Render(RenderInput{Version: "v", BundleDir: "/bundles/releases/v", Config: c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	if !strings.Contains(s, "order waf_api after waf_bot") || strings.Count(s, "waf_api {") != 1 || !strings.Contains(s, "max_body 4096") {
+		t.Fatalf("waf_api not rendered as expected:\n%s", s)
+	}
+	bad := strings.Replace(cfg, `"openapi":"3.0.3"`, `"swagger":"2.0"`, 1)
+	if _, err := Parse([]byte(bad)); err == nil || !strings.Contains(err.Error(), "api_security") {
+		t.Fatalf("invalid OpenAPI document accepted: %v", err)
 	}
 }

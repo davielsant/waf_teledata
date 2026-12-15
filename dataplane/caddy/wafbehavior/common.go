@@ -37,7 +37,36 @@ const (
 	RuleTrafficSpike  = 101030
 	RuleBotBlocked    = 101040
 	RuleBotSuspicious = 101041
+	// Phase 7 (ADR-0014).
+	RuleChallengeIssued = 101042
+	RuleChallengePassed = 101043
+	RuleChallengeFailed = 101044
+	RuleAPIUndeclared   = 101100 // path or method not in the document
+	RuleAPIParameter    = 101101 // path or query parameter violates its schema
+	RuleAPIBody         = 101102 // request body missing, not JSON or violating its schema
 )
+
+// Spike state shared between handlers of a site: waf_ratelimit marks a spike, waf_bot lowers its
+// challenge threshold while it lasts (adaptive challenges, ADR-0014).
+var (
+	spikeMu    sync.Mutex
+	spikeUntil = map[string]time.Time{}
+)
+
+// spikeHold keeps a site "under spike" for this long after the last request above the threshold.
+const spikeHold = 2 * time.Minute
+
+func markSpike(site string, now time.Time) {
+	spikeMu.Lock()
+	spikeUntil[site] = now.Add(spikeHold)
+	spikeMu.Unlock()
+}
+
+func spiking(site string, now time.Time) bool {
+	spikeMu.Lock()
+	defer spikeMu.Unlock()
+	return now.Before(spikeUntil[site])
+}
 
 // Request variables shared with waf_intel.
 const (
@@ -46,7 +75,7 @@ const (
 	varBotScore = "waf_bot_score"
 )
 
-// common is the configuration shared by both handlers.
+// common is the configuration shared by the handlers.
 type common struct {
 	Site   string `json:"site"`
 	Policy string `json:"policy"`
@@ -68,7 +97,10 @@ func (c *common) validate(name string) error {
 	return nil
 }
 
-func (c *common) unmarshal(d *caddyfile.Dispenser) error {
+func (c *common) unmarshal(d *caddyfile.Dispenser) error { return c.unmarshalWith(d, nil) }
+
+// unmarshalWith parses the common options; extra handles handler-specific ones.
+func (c *common) unmarshalWith(d *caddyfile.Dispenser, extra func(key, val string) error) error {
 	for d.Next() {
 		for d.NextBlock(0) {
 			key := d.Val()
@@ -85,7 +117,12 @@ func (c *common) unmarshal(d *caddyfile.Dispenser) error {
 			case "spool":
 				c.Spool = d.Val()
 			default:
-				return d.Errf("unknown option %q", key)
+				if extra == nil {
+					return d.Errf("unknown option %q", key)
+				}
+				if err := extra(key, d.Val()); err != nil {
+					return d.Err(err.Error())
+				}
 			}
 		}
 	}

@@ -8,8 +8,9 @@ import UsersPage from './pages/Users';
 import AuditPage from './pages/Audit';
 import IntelPage from './pages/Intel';
 import LearningPage from './pages/Learning';
+import ResponsePage from './pages/Response';
 
-type Page = 'overview' | 'events' | 'sites' | 'intel' | 'learning' | 'users' | 'audit';
+type Page = 'overview' | 'events' | 'sites' | 'intel' | 'learning' | 'response' | 'users' | 'audit';
 
 const NAV: { page: Page; label: string; perm: string }[] = [
   { page: 'overview', label: 'Overview', perm: 'overview:read' },
@@ -17,6 +18,7 @@ const NAV: { page: Page; label: string; perm: string }[] = [
   { page: 'sites', label: 'Protected sites', perm: 'sites:read' },
   { page: 'intel', label: 'Threat intelligence', perm: 'intel:read' },
   { page: 'learning', label: 'Learning', perm: 'learning:read' },
+  { page: 'response', label: 'Automatic response', perm: 'response:read' },
   { page: 'users', label: 'Users', perm: 'users:manage' },
   { page: 'audit', label: 'Audit log', perm: 'audit:read' },
 ];
@@ -94,6 +96,7 @@ export default function App() {
         {active === 'users' && <UsersPage me={me} />}
         {active === 'intel' && <IntelPage me={me} />}
         {active === 'learning' && <LearningPage me={me} />}
+        {active === 'response' && <ResponsePage me={me} />}
         {active === 'audit' && <AuditPage />}
       </main>
     </div>

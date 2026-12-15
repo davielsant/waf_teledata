@@ -33,15 +33,19 @@ const (
 	PermLearningRun      = "learning:run"      // queue an analysis now
 	PermRulesApprove     = "rules:approve"     // approve or reject candidates, roll rules back
 	PermLearningSettings = "learning:settings" // two-person rule, automatic rollback threshold
+	// Automatic response (ADR-0014).
+	PermResponseRead     = "response:read"     // actions and limits
+	PermResponseManage   = "response:manage"   // run now, approve, reject, revoke
+	PermResponseSettings = "response:settings" // mode and limits
 )
 
 // RolePermissions is the RBAC matrix; tests enumerate it against every route.
 var RolePermissions = map[string][]string{
 	"admin": {PermOverviewRead, PermEventsRead, PermSitesRead, PermSitesWrite, PermPublish, PermUsersManage, PermAuditRead, PermIntelRead, PermIntelManage, PermIntelSources,
-		PermEventsReport, PermLearningRead, PermLearningRun, PermRulesApprove, PermLearningSettings},
+		PermEventsReport, PermLearningRead, PermLearningRun, PermRulesApprove, PermLearningSettings, PermResponseRead, PermResponseManage, PermResponseSettings},
 	"operator": {PermOverviewRead, PermEventsRead, PermSitesRead, PermSitesWrite, PermPublish, PermIntelRead, PermIntelManage,
-		PermEventsReport, PermLearningRead, PermLearningRun, PermRulesApprove},
-	"analyst": {PermOverviewRead, PermEventsRead, PermSitesRead, PermIntelRead, PermEventsReport, PermLearningRead},
+		PermEventsReport, PermLearningRead, PermLearningRun, PermRulesApprove, PermResponseRead, PermResponseManage},
+	"analyst": {PermOverviewRead, PermEventsRead, PermSitesRead, PermIntelRead, PermEventsReport, PermLearningRead, PermResponseRead},
 	"viewer":  {PermOverviewRead, PermSitesRead},
 }
 

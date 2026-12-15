@@ -348,6 +348,12 @@ func TestRBACMatrix(t *testing.T) {
 		{"POST", "/api/learning/candidates/999999999/decision", func(string) any { return map[string]any{"decision": "reject", "reason": "rbac test"} }, PermRulesApprove},
 		{"POST", "/api/learning/rules/999999999/rollback", func(string) any { return map[string]any{"reason": "rbac test"} }, PermRulesApprove},
 		{"PUT", "/api/learning/settings", func(string) any { return map[string]any{"required_approvals": 1, "auto_rollback_reports": 3} }, PermLearningSettings},
+		{"GET", "/api/response/status", nil, PermResponseRead},
+		{"POST", "/api/response/run", nil, PermResponseManage},
+		{"POST", "/api/response/actions/999999999/revoke", func(string) any { return map[string]any{"reason": "rbac test"} }, PermResponseManage},
+		{"PUT", "/api/response/settings", func(string) any {
+			return map[string]any{"mode": "monitor", "block_minutes": 60, "max_blocks_per_hour": 20, "attack_events": 10, "escalate_after": 5, "protected_ranges": []string{}}
+		}, PermResponseSettings},
 	}
 	// Every permission a route needs belongs to admin, and /me reports exactly the role's permissions
 	// (the UI shows pages from that list).

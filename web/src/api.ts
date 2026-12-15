@@ -126,9 +126,11 @@ export interface SiteConfig {
   login_protection?: unknown[];
   bot?: unknown;
   traffic_baseline?: unknown;
+  // API schema validation (Phase 7): OpenAPI documents per path prefix.
+  api_security?: unknown;
 }
 
-export const BEHAVIOUR_KEYS = ['rate_limits', 'login_protection', 'bot', 'traffic_baseline'] as const;
+export const BEHAVIOUR_KEYS = ['rate_limits', 'login_protection', 'bot', 'traffic_baseline', 'api_security'] as const;
 
 export interface SiteRow {
   name: string;

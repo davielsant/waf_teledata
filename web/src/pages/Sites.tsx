@@ -163,7 +163,7 @@ function Editor({ initial, isNew, onSaved, onCancel }: { initial: SiteConfig; is
         </button>
       </fieldset>
       <fieldset className="stack">
-        <legend>Behaviour policy (rate_limits, login_protection, bot, traffic_baseline) — JSON, validated on save</legend>
+        <legend>Behaviour policy (rate_limits, login_protection, bot incl. challenge, traffic_baseline, api_security with OpenAPI documents) — JSON, validated on save</legend>
         <textarea className="mono" rows={10} value={behaviour} onChange={(e) => setBehaviour(e.target.value)} spellCheck={false}
           placeholder='{"rate_limits": [{"name": "api", "path_prefix": "/api", "requests": 100, "window_seconds": 60, "block_seconds": 60}]}' />
         <span className="muted small">
