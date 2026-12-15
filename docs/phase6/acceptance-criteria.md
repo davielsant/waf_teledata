@@ -18,7 +18,7 @@ Evidence: `docs/evidence/phase-6/2026-12-15/`. Design: ADR-0013 (refines ADR-000
 | P6-10 | **Versioning:**<br>• a new SecLang for the same fingerprint becomes version n+1 of the same rule id;<br>• the effective version is the highest one not retired;<br>• deployments are recorded per bundle | `TestLearningApprovalWorkflow`; `e2e.txt` | ☑ |
 | P6-11 | **Rollback:**<br>• a manual rollback retires the effective version and publishes at once (the previous version takes effect);<br>• post-deploy monitoring retires a virtual patch after N false-positive reports, as an audited system action | `e2e.txt` (live: patch matched by the WAF, 3 reports, automatic rollback, new bundle; manual rollback: comment refused again); `TestLearningApprovalWorkflow` | ☑ |
 | P6-12 | **Dashboard:**<br>• Learning page (candidates, replayed requests, decisions, rules and versions, rollback, settings);<br>• false-positive report button on events | Built and type-checked (CI); every action it calls exercised through the API by `e2e.txt`. Not walked through in a browser this phase | ☑ |
-| P6-13 | CI covers the new module and image | PENDING (CI run) | PENDING |
+| P6-13 | CI covers the new module and image | CI run 49619160950 green (14/14 jobs, incl. `go (learning)`, `db` with the learning integration tests, `web` and the `learning` image) on commit 82b8f56 | ☑ |
 
 ## Defects and issues found while building and testing Phase 6 (fixed unless stated)
 
