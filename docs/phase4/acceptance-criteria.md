@@ -17,7 +17,7 @@ Evidence: `docs/evidence/phase-4/2026-12-15/`. Design: ADR-0011.
 | P4-09 | Dashboard: status, address lookup, manual block/allow with mandatory reason and limits, source enable/disable (admin), Spamhaus attribution; RBAC matrix covers every intel route; every change audited | `TestRBACMatrix`; API test; lab e2e (audit); screenshot | ☑ |
 | P4-10 | Intel decisions visible as redacted security events (category `reputation-ip`), detection-mode sites log instead of blocking | `wafintel` tests; lab e2e (events) | ☑ |
 | P4-11 | Upgrade from Phase 3 on the same volumes (new role, migration) | Lab upgrade log (`upgrade.txt`) | ☑ |
-| P4-12 | CI covers the new module and images | CI run (recorded below) | ☑ when CI is green |
+| P4-12 | CI covers the new module and images | CI run 49547397320 green (12/12 jobs, incl. `go (dataplane/caddy/wafintel)`, `db` and the images) on commit ad2b1f8 | ☑ |
 
 ## Defects found while building and testing Phase 4 (fixed)
 
