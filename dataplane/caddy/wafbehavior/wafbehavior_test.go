@@ -82,6 +82,14 @@ func serve(t *testing.T, h caddyhttp.MiddlewareHandler, r *http.Request, o *orig
 	return w
 }
 
+// tempSpoolDir is t.TempDir whose spoolers are stopped before the directory is removed (cleanups
+// run last-in first-out), so an asynchronous write cannot race the removal.
+func tempSpoolDir(t *testing.T) string {
+	dir := t.TempDir()
+	t.Cleanup(func() { wafevents.StopSpoolersUnder(dir) })
+	return dir
+}
+
 func spooled(t *testing.T, dir string) []wafevents.Event {
 	t.Helper()
 	time.Sleep(400 * time.Millisecond)
@@ -115,7 +123,7 @@ func byRule(evs []wafevents.Event, id int) []wafevents.Event {
 
 func newRL(t *testing.T, site, mode string, p behavior.Policy, c *clock) (*RateLimit, string) {
 	t.Helper()
-	spool := filepath.Join(t.TempDir(), "spool")
+	spool := filepath.Join(tempSpoolDir(t), "spool")
 	h := &RateLimit{common: common{Site: site, Policy: policyFile(t, site, p), Mode: mode, Spool: spool}, now: c.now}
 	if err := h.Validate(); err != nil {
 		t.Fatal(err)
@@ -274,7 +282,7 @@ func TestBaselineSpike(t *testing.T) {
 func TestBotScoring(t *testing.T) {
 	c := &clock{t: time.Now()}
 	mk := func(site, mode, botMode string) (*Bot, string) {
-		spool := filepath.Join(t.TempDir(), "spool")
+		spool := filepath.Join(tempSpoolDir(t), "spool")
 		h := &Bot{common: common{Site: site, Policy: policyFile(t, site, behavior.Policy{Bot: &behavior.Bot{Mode: botMode, VelocityPerTenSeconds: 20}}), Mode: mode, Spool: spool}, now: c.now}
 		if err := h.setup(); err != nil {
 			t.Fatal(err)

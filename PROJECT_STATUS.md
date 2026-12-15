@@ -51,7 +51,6 @@ Last updated: 2026-12-15. **Phases 0–6 complete** (tags `phase-0-complete` …
 |---|---|---|
 | Intel is node-wide (any organization's operator affects every site on the node) | L-032 | 9 |
 | Behaviour state per node and lost on proxy restart; login protection by status only; crawlers unverified without range sources | L-035–L-037 | Stage 2 / 7 |
-| Intermittent `wafevents` unit test failure under load (once) | TD-21 | — |
 | Learning: FP evaluation on a corpus (no stored allowed traffic); replay from redacted events; single-rule exclusions only; exclusions not monitored after deploy; patches after CRS | L-038–L-042 | 7/8 |
 | Crawler allow ranges disabled until their terms are reviewed; Tor list without published terms | L-034 | Terms review |
 | Management over HTTP + SSH tunnel; TOTP only; per-instance login limiter; node-wide publication | L-027–L-030 | 8/9 |

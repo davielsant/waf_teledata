@@ -97,6 +97,7 @@ func spooled(t *testing.T, dir string) []wafevents.Event {
 
 func TestBlockMonitorSignalAndAllow(t *testing.T) {
 	dir := t.TempDir()
+	t.Cleanup(func() { wafevents.StopSpoolersUnder(dir) })
 	snapPath, spool := filepath.Join(dir, "snapshot.json"), filepath.Join(dir, "spool")
 	exp := time.Now().Add(time.Hour).UTC()
 	writeSnapshot(t, snapPath, "20261214T100000Z-000",
@@ -149,6 +150,7 @@ func TestBlockMonitorSignalAndAllow(t *testing.T) {
 
 func TestReloadKeepsLastGoodAndExpiryIsLocal(t *testing.T) {
 	dir := t.TempDir()
+	t.Cleanup(func() { wafevents.StopSpoolersUnder(dir) })
 	snapPath, spool := filepath.Join(dir, "snapshot.json"), filepath.Join(dir, "spool")
 	h := newHandler(t, snapPath, spool, "block")
 	if code, _ := do(t, h, "203.0.113.5", "/"); code != 200 {
@@ -181,6 +183,7 @@ func TestReloadKeepsLastGoodAndExpiryIsLocal(t *testing.T) {
 
 func TestCrawlerStates(t *testing.T) {
 	dir := t.TempDir()
+	t.Cleanup(func() { wafevents.StopSpoolersUnder(dir) })
 	snapPath := filepath.Join(dir, "snapshot.json")
 	writeSnapshot(t, snapPath, "20261215T100000Z-000",
 		intel.Entry{CIDR: "10.231.250.210/32", Action: intel.Allow, Expires: time.Now().Add(time.Hour), Sources: []string{"googlebot-lab"}})

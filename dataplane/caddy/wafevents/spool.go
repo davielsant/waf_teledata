@@ -68,6 +68,26 @@ func SpoolerFor(dir string) (*Spooler, error) {
 	return s, nil
 }
 
+// StopSpoolersUnder completes the current file of every spooler whose directory is root or below it,
+// stops them and forgets them. Tests call it before their temporary directory is removed; a running
+// proxy never does (its spoolers live as long as the process). No event may be enqueued to a
+// stopped spooler.
+func StopSpoolersUnder(root string) {
+	spoolersMu.Lock()
+	var stop []*Spooler
+	for dir, s := range spoolers {
+		if dir == root || strings.HasPrefix(dir, root+string(filepath.Separator)) {
+			stop = append(stop, s)
+			delete(spoolers, dir)
+		}
+	}
+	spoolersMu.Unlock()
+	for _, s := range stop {
+		close(s.ch)
+		<-s.stopped
+	}
+}
+
 // Enqueue never blocks: when the buffer is full the event is dropped and counted (ADR-0005).
 func (s *Spooler) Enqueue(line []byte) {
 	select {

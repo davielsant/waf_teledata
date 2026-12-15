@@ -91,6 +91,7 @@ func readEvents(t *testing.T, dir string) []Event {
 
 func TestBlockedEventIsRedacted(t *testing.T) {
 	dir := t.TempDir()
+	t.Cleanup(func() { StopSpoolersUnder(dir) })
 	w := waf(t, dir, "shop", "On")
 	secret := "S3cr3tP4ss"
 	run(t, w, "/login?user=ana&password="+secret+"&q=1+UNION+SELECT+x&api_key=k123",
@@ -121,6 +122,7 @@ func TestBlockedEventIsRedacted(t *testing.T) {
 
 func TestDetectionOnlyEventAndBenignNotLogged(t *testing.T) {
 	dir := t.TempDir()
+	t.Cleanup(func() { StopSpoolersUnder(dir) })
 	w := waf(t, dir, "blog", "DetectionOnly")
 	run(t, w, "/?q=hello", map[string]string{"Host": "blog.lab.test"}, "")
 	run(t, w, "/?q=1+union+select+2", map[string]string{"Host": "blog.lab.test"}, "")
@@ -151,6 +153,7 @@ func TestEnqueueNeverBlocksAndCountsDrops(t *testing.T) {
 
 func TestSpoolCapDropsInsteadOfFillingDisk(t *testing.T) {
 	dir := t.TempDir()
+	t.Cleanup(func() { StopSpoolersUnder(dir) })
 	if err := os.WriteFile(filepath.Join(dir, "events-old.ndjson"), make([]byte, 2048), 0o640); err != nil {
 		t.Fatal(err)
 	}

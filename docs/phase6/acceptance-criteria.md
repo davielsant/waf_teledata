@@ -26,3 +26,4 @@ Evidence: `docs/evidence/phase-6/2026-12-15/`. Design: ADR-0013 (refines ADR-000
 |---|---|---|
 | Two publications in the same second produced the same bundle version; the second failed with "file exists" (present since Phase 3, made likely by approve-then-rollback) | `TestLearningApprovalWorkflow` | The API takes the next free sequence number within the second |
 | The agent image did not build: `publish` now imports `rulelint`, which its Dockerfile did not copy | Lab image build | `COPY rulelint` in `dataplane/Dockerfile.agent` |
+| CI: `wafbehavior` `TestBotScoring` failed with `TempDir RemoveAll cleanup: directory not empty`. This is the same root cause as TD-21: process-wide spooler goroutines were never stopped in tests and raced the removal of the temporary directory. Test harness only. | CI run 49616993675 | `wafevents.StopSpoolersUnder` called as a test cleanup in `wafevents`, `wafintel` and `wafbehavior`. TD-21 closed. |
