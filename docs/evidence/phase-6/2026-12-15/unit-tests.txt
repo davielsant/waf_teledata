@@ -1,0 +1,27 @@
+--- PASS: TestSiteRuleFiles (0.00s)
+ok  	github.com/davielsant/waf_teledata/dataplane/publish	1.086s
+--- PASS: TestParseAppliesDefaultsAndRenders (0.00s)
+--- PASS: TestRejectsInjectionAndBadValues (0.00s)
+--- PASS: TestExclusionsAndEventsRender (0.00s)
+--- PASS: TestRejectsUnsafeExclusions (0.00s)
+--- PASS: TestAllowedMethods (0.00s)
+--- PASS: TestIntelDirective (0.00s)
+--- PASS: TestBehaviorPolicyAndTrustedProxies (0.00s)
+--- PASS: TestCorazaDirectivesPerSiteRulesAndReplay (0.00s)
+ok  	github.com/davielsant/waf_teledata/dataplane/sitecfg	1.113s
+--- PASS: TestExclusionCandidate (0.00s)
+--- PASS: TestAnalyzeIsDeterministic (0.05s)
+--- PASS: TestFlaggedSourcesPreventExclusion (0.00s)
+--- PASS: TestReportLowersThreshold (0.00s)
+--- PASS: TestUnknownOrMaintenanceSiteIgnored (0.00s)
+--- PASS: TestVirtualPatchCandidate (0.01s)
+--- PASS: TestTemplateAndScope (0.00s)
+--- PASS: TestBodySamples (0.00s)
+--- PASS: TestRebuild (0.00s)
+--- PASS: TestLintRefuses (0.00s)
+ok  	github.com/davielsant/waf_teledata/learning/analyze	1.101s
+--- PASS: TestExclusionReplay (0.10s)
+--- PASS: TestExclusionThatDoesNotHelpFails (0.03s)
+--- PASS: TestVirtualPatchReplay (0.04s)
+--- PASS: TestRuleCorazaRefusesFailsGate (0.01s)
+ok  	github.com/davielsant/waf_teledata/learning/replay	1.292s

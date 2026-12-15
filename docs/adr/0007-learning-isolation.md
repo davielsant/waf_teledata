@@ -1,6 +1,6 @@
 # ADR-0007 — Learning engine isolation
 
-**Status:** Accepted · 2026-12-07
+**Status:** Accepted · 2026-12-07 · Refined by ADR-0013 (implementation in Go, Phase 6)
 
 **Decision.**
 - The `learning` service has a DB role with SELECT on events/aggregates and DML only on `learning_jobs`, `baselines`, `candidate_rules`, `candidate_rule_tests` and `analysis_*`. It has no API credentials that can approve or deploy.

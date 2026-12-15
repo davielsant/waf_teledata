@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/davielsant/waf_teledata/controlplane/audit"
 	"github.com/davielsant/waf_teledata/controlplane/authn"
+	"github.com/davielsant/waf_teledata/dataplane/bundle"
 	"github.com/davielsant/waf_teledata/dataplane/publish"
 	"github.com/davielsant/waf_teledata/dataplane/sitecfg"
 )
@@ -366,56 +368,113 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 	}
 	s.pubMu.Lock() // one publication at a time per API instance
 	defer s.pubMu.Unlock()
-	var version string
-	var count int
+	var res publication
 	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `SELECT config FROM node_site_configs()`)
-		if err != nil {
+		var err error
+		if res, err = s.publishBundle(r.Context(), tx, sess.OrgID, sess.UserID); err != nil {
 			return err
 		}
-		configs, err := pgx.CollectRows(rows, pgx.RowTo[json.RawMessage])
-		if err != nil {
-			return err
-		}
-		if len(configs) == 0 {
-			return errf(http.StatusConflict, "no sites to publish")
-		}
-		sites := make([]sitecfg.Site, 0, len(configs))
-		for _, c := range configs {
-			var st sitecfg.Site
-			if err := json.Unmarshal(c, &st); err != nil {
-				return err
-			}
-			sites = append(sites, st)
-		}
-		raw, err := publish.MarshalConfig(s.ACME, s.TrustedProxies, sites)
-		if err != nil {
-			return err
-		}
-		rules, err := s.readRules()
-		if err != nil {
-			return err
-		}
-		if err := os.MkdirAll(filepath.Join(s.BundlesDir, "inbox"), 0o755); err != nil {
-			return err
-		}
-		version, err = publish.Build(publish.Input{SitesJSON: raw, Rules: rules, ACMECARoot: s.ACMECARoot, Key: s.SigningKey,
-			OutDir: filepath.Join(s.BundlesDir, "inbox"), ReleasesDir: filepath.Join(s.BundlesDir, "releases"), Now: s.now()})
-		if err != nil {
-			return errf(http.StatusUnprocessableEntity, "bundle not built: %s", err.Error())
-		}
-		count = len(sites)
-		if _, err := tx.Exec(r.Context(), `INSERT INTO bundle_publications (org_id, version, created_by, site_count, sites) VALUES ($1,$2,$3,$4,$5)`,
-			sess.OrgID, version, sess.UserID, count, raw); err != nil {
-			return err
-		}
-		return s.record(r.Context(), tx, sess, "bundle.publish", "bundle", version, map[string]any{"sites": count})
+		return s.record(r.Context(), tx, sess, "bundle.publish", "bundle", res.Version, map[string]any{"sites": res.Sites, "generated_rules": res.Generated})
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"version": version, "sites": count})
+	writeJSON(w, http.StatusOK, map[string]any{"version": res.Version, "sites": res.Sites, "generated_rules": res.Generated})
+}
+
+type publication struct {
+	Version   string
+	Sites     int
+	Generated int
+}
+
+// publishBundle builds and signs a bundle with every site of the node and the effective version of
+// every approved generated rule (ADR-0013), inside tx (app.org_id = orgID, the publishing
+// organization). userID is empty for system publications (automatic rollback). The caller holds
+// pubMu and writes the audit record.
+func (s *Server) publishBundle(ctx context.Context, tx pgx.Tx, orgID, userID string) (publication, error) {
+	var res publication
+	if s.SigningKey == nil {
+		return res, errf(http.StatusServiceUnavailable, "publishing is not configured (no signing key)")
+	}
+	rows, err := tx.Query(ctx, `SELECT config FROM node_site_configs()`)
+	if err != nil {
+		return res, err
+	}
+	configs, err := pgx.CollectRows(rows, pgx.RowTo[json.RawMessage])
+	if err != nil {
+		return res, err
+	}
+	if len(configs) == 0 {
+		return res, errf(http.StatusConflict, "no sites to publish")
+	}
+	sites := make([]sitecfg.Site, 0, len(configs))
+	for _, c := range configs {
+		var st sitecfg.Site
+		if err := json.Unmarshal(c, &st); err != nil {
+			return res, err
+		}
+		sites = append(sites, st)
+	}
+	raw, err := publish.MarshalConfig(s.ACME, s.TrustedProxies, sites)
+	if err != nil {
+		return res, err
+	}
+	rules, err := s.readRules()
+	if err != nil {
+		return res, err
+	}
+	rows, err = tx.Query(ctx, `SELECT version_id, site_name, seclang_id, version, kind, seclang FROM node_generated_rules()`)
+	if err != nil {
+		return res, err
+	}
+	var generated []publish.GeneratedRule
+	var versionIDs []int64
+	for rows.Next() {
+		var g publish.GeneratedRule
+		var vid int64
+		if err := rows.Scan(&vid, &g.Site, &g.ID, &g.Version, &g.Kind, &g.SecLang); err != nil {
+			return res, err
+		}
+		generated = append(generated, g)
+		versionIDs = append(versionIDs, vid)
+	}
+	if err := rows.Err(); err != nil {
+		return res, err
+	}
+	if err := os.MkdirAll(filepath.Join(s.BundlesDir, "inbox"), 0o755); err != nil {
+		return res, err
+	}
+	// Versions have one-second resolution: a second publication in the same second (an approval
+	// followed by a rollback) takes the next free sequence number instead of colliding.
+	now, seq := s.now(), 0
+	for ; seq < 999; seq++ {
+		v := bundle.NewVersion(now, seq)
+		_, e1 := os.Stat(filepath.Join(s.BundlesDir, "inbox", v))
+		_, e2 := os.Stat(filepath.Join(s.BundlesDir, "releases", v))
+		if errors.Is(e1, os.ErrNotExist) && errors.Is(e2, os.ErrNotExist) {
+			break
+		}
+	}
+	res.Version, err = publish.Build(publish.Input{SitesJSON: raw, Rules: rules, Generated: generated, ACMECARoot: s.ACMECARoot, Key: s.SigningKey,
+		OutDir: filepath.Join(s.BundlesDir, "inbox"), ReleasesDir: filepath.Join(s.BundlesDir, "releases"), Now: now, Seq: seq})
+	if err != nil {
+		return res, errf(http.StatusUnprocessableEntity, "bundle not built: %s", err.Error())
+	}
+	res.Sites, res.Generated = len(sites), len(generated)
+	var createdBy *string
+	if userID != "" {
+		createdBy = &userID
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO bundle_publications (org_id, version, created_by, site_count, sites) VALUES ($1,$2,$3,$4,$5)`,
+		orgID, res.Version, createdBy, res.Sites, raw); err != nil {
+		return res, err
+	}
+	if _, err := tx.Exec(ctx, `SELECT note_rule_deployments($1, $2)`, res.Version, versionIDs); err != nil {
+		return res, err
+	}
+	return res, nil
 }
 
 func (s *Server) bundleState() map[string]any {

@@ -89,13 +89,19 @@ Tracked files: 129 at `8d326cc`. Code exists only in `poc/` (PoC + test harnesse
 | Login brute force and credential-stuffing detection | 1 (lock by response status; stuffing event) |
 | Bot scoring (`waf_bot`), scanners, fake crawlers, verified crawlers by published ranges | 1 (k6, crawler allowlist test) |
 | Traffic baseline (spike detection) | 1 (detection only) |
-| Campaign correlation across sites / clustering | 5 (Phase 6 learning) |
+| Campaign correlation across sites / clustering | Clustering in Phase 6; cross-site correlation 5 |
 
 ## Phase 6 — Continuous learning
 
 | Feature | Status |
 |---|---|
-| Local ML (clustering, anomaly detection), candidate rules, historical replay, human approval, rollback | 4 (ADR-0007; `learning/` empty) |
+| Clustering of recorded events into candidates (exclusions, virtual patches), deterministic | 1 (ADR-0013; `learning/analyze` unit tests, lab e2e) |
+| Candidate SecLang from fixed templates, policy linter shared by engine, API and bundle builder | 1 (`dataplane/rulelint`; negative tests) |
+| Replay with the data plane's engine (Coraza + RE2 + pinned CRS + site directives), FP evaluation, reproducible metrics | 1 (`learning/replay`; `waf-learn replay` in the lab) |
+| Human approval (two-person rule), versions, deployments, manual and automatic rollback | 1 (`TestLearningApprovalWorkflow`, lab e2e) |
+| Learning engine isolation (role `waf_learning`, no key, no bundles) | 1 (`TestLearningRolePrivileges`, lab container checks) |
+| Anomaly-detection models beyond the traffic baseline; local LLM assistance | 5 (not adopted; ADR-0013) |
+| Campaign correlation across sites | 5 |
 
 ## Phase 7 — Advanced protection
 

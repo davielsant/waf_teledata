@@ -95,6 +95,13 @@ Data sources enabled by default follow §3: Spamhaus DROP (C, attribution shown 
 
 No new dependencies: `wafbehavior` uses Caddy, zap and the standard library. k6 (AGPL-3.0, §4) runs only as a test tool from the load generator.
 
+## 3.6 Phase 6 (verified 2026-12-15)
+
+No new dependencies. The learning engine is written in Go (ADR-0013), so Python, scikit-learn and numpy/pandas (§1) are not adopted.
+- `waf-learn` links Coraza v3.8.1 (Apache-2.0), go-re2 v1.6.0 in cgo mode (MIT; system libre2, no WebAssembly, §3.1) and pgx v5.11.0 (MIT): all already listed.
+- The `learning` image reuses the proxy's pinned bases (`golang:1.27.5-bookworm` builder, `distroless/cc-debian12` runtime, Debian `libre2-9` with its copyright file) and the checksum-verified CRS 4.25.2 release (Apache-2.0).
+- The replay corpora (`learning/corpus/*.json`) are written by the project. The attack strings are generic public test payloads.
+
 ## 4. Test / dev tools (not shipped)
 
 | Name | License | Note |

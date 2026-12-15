@@ -1,6 +1,19 @@
 # PROJECT_STATUS — resume point
 
-Last updated: 2026-12-15. **Phases 0–5 complete** (tags `phase-0-complete` … `phase-5-complete`; CI green). **Current phase: Phase 6 — Continuous learning (not started).**
+Last updated: 2026-12-15. **Phases 0–6 complete** (tags `phase-0-complete` … `phase-6-complete`; CI green). **Current phase: Phase 7 — Advanced protection (not started).**
+
+## Phase 6 outcome (continuous learning)
+
+- ADR-0013 (refines ADR-0007). The learning engine is written in Go (`learning/`, binary `waf-learn`), so replay uses the data plane's own engine: Coraza with RE2, the pinned CRS and the site's directives (`sitecfg.CorazaDirectives`).
+- **Pipeline:** extract → cluster → generate → lint → replay → store. It runs every hour or on demand from the dashboard. It proposes:
+  - **exclusions** for single-rule false positives from unflagged sources;
+  - **virtual patches** for multi-source attack campaigns.
+- **Isolation:** role `waf_learning` can only propose (grants plus a trigger). The container has no key and no bundles volume, and is on `ctrl` only. `dataplane/rulelint` is checked by the engine, the API at approval and the bundle builder before signing.
+- **Review:** approval needs 1 or 2 people. Versions are kept per rule. Publication ships `rules/sites/<site>/{before,after}-crs.conf`. Manual rollback publishes at once. The monitor retires a deployed virtual patch after N false-positive reports.
+- Acceptance: `docs/phase6/acceptance-criteria.md` (13/13). Evidence: `docs/evidence/phase-6/2026-12-15/`:
+  - lab e2e 39/39 with the real CRS;
+  - integration 38;
+  - unit 23.
 
 ## Phase 5 outcome (behavioural detection)
 
@@ -39,6 +52,7 @@ Last updated: 2026-12-15. **Phases 0–5 complete** (tags `phase-0-complete` …
 | Intel is node-wide (any organization's operator affects every site on the node) | L-032 | 9 |
 | Behaviour state per node and lost on proxy restart; login protection by status only; crawlers unverified without range sources | L-035–L-037 | Stage 2 / 7 |
 | Intermittent `wafevents` unit test failure under load (once) | TD-21 | — |
+| Learning: FP evaluation on a corpus (no stored allowed traffic); replay from redacted events; single-rule exclusions only; exclusions not monitored after deploy; patches after CRS | L-038–L-042 | 7/8 |
 | Crawler allow ranges disabled until their terms are reviewed; Tor list without published terms | L-034 | Terms review |
 | Management over HTTP + SSH tunnel; TOTP only; per-instance login limiter; node-wide publication | L-027–L-030 | 8/9 |
 | 0.5 KB JSON p95 overhead +11 to +13 ms vs ≤ 10 ms; 904-field JSON far above | PERFORMANCE_AUDIT, R17 | 8 |
@@ -48,11 +62,11 @@ Last updated: 2026-12-15. **Phases 0–5 complete** (tags `phase-0-complete` …
 
 ## Lab state
 
-The Phase 5 stack runs on `DAVIEL-waf-bench` from `~/p5/deploy` (project `wafteledata`, lab overlay), upgraded in place from `~/p4` and `~/p3` on the same volumes; `~/p5/deploy/secrets` is the authoritative copy. The k6 scenarios run from `DAVIEL-waf-loadgen` (`~/p5k6`).
+The Phase 6 stack runs on `DAVIEL-waf-bench` from `~/p6/deploy` (project `wafteledata`, lab overlay), upgraded in place from `~/p5`, `~/p4` and `~/p3` on the same volumes. `~/p6/deploy/secrets` is the authoritative copy. The lab-only Pebble files (`lab/pebble-minica.pem`, `lab/pebble-config.json`) are not in the repository: copy them on each upgrade. The k6 scenarios run from `DAVIEL-waf-loadgen` (`~/p5k6`).
 - Lab feeds are served from `lab/feeds/` by `lab-feeds`. The real Spamhaus DROP and Tor feeds are fetched through `intel_egress`.
 - The dashboard listens on host `127.0.0.1:8443` only (SSH tunnel). Ports 80/443/8080 accept only the load generator through non-persistent `DOCKER-USER` rules.
 - Addresses come from DHCP: check them before use.
 
-## Next concrete task (Phase 6 — Continuous learning)
+## Next concrete task (Phase 7 — Advanced protection)
 
-Roadmap: pipelines, clustering, candidate SecLang, replay harness, FP evaluation, approval workflow, versioning, rollback. Evidence: a generated rule cannot reach production without approval (negative test); replay metrics are reproducible (ADR-0007: learning isolated, human approval).
+Roadmap doc 11: API security, adaptive challenges, dynamic rules, controlled automatic response. Read the Phase 7 row of `docs/phase0/11-roadmap.md` and its required evidence before starting.

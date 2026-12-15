@@ -24,8 +24,8 @@ Plataforma **Web Application Firewall** autoalojada, en desarrollo: proxy invers
 | 3 — Panel de gestión | Autenticación con MFA, roles, gestión de sitios y reglas, auditoría | ✅ **Completada (2026-12-14)**: 12/12 criterios con evidencia |
 | 4 — Inteligencia de amenazas | Feeds gratuitos, reputación de IP, caducidad | ✅ **Completada (2026-12-15)**: 12/12 criterios con evidencia |
 | 5 — Detección por comportamiento | Límites de tasa, bots, fuerza bruta | ✅ **Completada (2026-12-15)**: 12/12 criterios con evidencia |
-| 6 — Aprendizaje continuo | Agrupación de ataques, reglas candidatas, reproducción histórica, aprobación humana | **Siguiente fase** (no iniciada) |
-| 7 — Protección avanzada | Seguridad de APIs, desafíos, respuesta automática | No iniciada |
+| 6 — Aprendizaje continuo | Agrupación de ataques, reglas candidatas, reproducción histórica, aprobación humana | ✅ **Completada (2026-12-15)**: 13/13 criterios con evidencia |
+| 7 — Protección avanzada | Seguridad de APIs, desafíos, respuesta automática | **Siguiente fase** (no iniciada) |
 | 8 — Endurecimiento para producción | Auditoría, rendimiento, recuperación ante desastres | No iniciada |
 | 9 — Preparación multi-cliente | Aislamiento entre organizaciones, varios nodos | No iniciada |
 
@@ -203,8 +203,8 @@ Todo escucha solo en `127.0.0.1` o en redes Docker internas. Los resultados se g
 ## 6. Qué falta para terminar
 
 1. **Fase 0 cerrada** (tag `phase-0-complete`). Pendientes heredados: los JSON con cientos de campos (+307 ms con 904 campos), el límite de peticiones por cliente (Fase 5), la medición en hardware dedicado (Fase 8) y la licencia del código propio.
-2. **Fases 1 a 5 cerradas** (tags `phase-1-complete` a `phase-5-complete`).
-3. **Fases 6 a 9:** aprendizaje, protección avanzada, endurecimiento y multi-cliente (ver la tabla de la sección 1 y [docs/phase0/11-roadmap.md](docs/phase0/11-roadmap.md)).
+2. **Fases 1 a 6 cerradas** (tags `phase-1-complete` a `phase-6-complete`).
+3. **Fases 7 a 9:** protección avanzada, endurecimiento y multi-cliente (ver la tabla de la sección 1 y [docs/phase0/11-roadmap.md](docs/phase0/11-roadmap.md)).
 
 ---
 

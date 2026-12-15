@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 compose=(docker compose -f compose.yaml)
 [ "${1:-}" = "--lab" ] && compose+=(-f lab/compose.lab.yaml)
 export COMPOSE_PROJECT_NAME=${COMPOSE_PROJECT_NAME:-wafteledata}
-for r in api intel; do
+for r in api intel learning; do
   f="secrets/pg_${r}_password"
   [ -s "$f" ] || { openssl rand -hex 32 > "$f"; chmod 644 "$f"; echo "generated $f"; }
 done
@@ -16,7 +16,7 @@ for _ in $(seq 1 30); do
   "${compose[@]}" exec -T postgres pg_isready -U postgres -d waf >/dev/null 2>&1 && break
   sleep 2
 done
-for r in api intel; do
+for r in api intel learning; do
   pw=$(cat "secrets/pg_${r}_password")
   "${compose[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U postgres -d waf -v role="waf_${r}" -v pw="$pw" <<'SQL'
 SELECT NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'role') AS missing \gset

@@ -4,7 +4,7 @@ Permanent working instructions for this repository. The full product specificati
 
 ## Current phase
 
-**Phase 6 — Continuous learning.** Phases 0–5 closed (tags `phase-0-complete` … `phase-5-complete`; criteria in `docs/phaseN/acceptance-criteria.md`, Phase 0 in `docs/phase0/12-phase0-acceptance-criteria.md`). Threat intel: `intel-worker` + API snapshot + `waf_intel` (ADR-0011). Behaviour: `wafbehavior` (`waf_ratelimit`, `waf_bot`; ADR-0012). Dashboard: `controlplane/api` + `web/` (ADR-0010), served on `MGMT_IP` only. Product data plane: `dataplane/` (proxy image `dataplane/caddy/Dockerfile`, `waf-agent`, signed bundles) deployed with `deploy/compose.yaml`. Security events: `waf_events` writer → spool → `controlplane` ingestor → PostgreSQL (ADR-0009).
+**Phase 7 — Advanced protection.** Phases 0–6 closed (tags `phase-0-complete` … `phase-6-complete`; criteria in `docs/phaseN/acceptance-criteria.md`, Phase 0 in `docs/phase0/12-phase0-acceptance-criteria.md`). Threat intel: `intel-worker` + API snapshot + `waf_intel` (ADR-0011). Behaviour: `wafbehavior` (`waf_ratelimit`, `waf_bot`; ADR-0012). Learning: `learning/` (`waf-learn`, role `waf_learning`, candidates → human approval → `rule_versions` → bundle `rules/sites/<site>/`; ADR-0013). Dashboard: `controlplane/api` + `web/` (ADR-0010), served on `MGMT_IP` only. Product data plane: `dataplane/` (proxy image `dataplane/caddy/Dockerfile`, `waf-agent`, signed bundles) deployed with `deploy/compose.yaml`. Security events: `waf_events` writer → spool → `controlplane` ingestor → PostgreSQL (ADR-0009).
 
 ## Non-negotiable rules
 
@@ -25,7 +25,7 @@ Permanent working instructions for this repository. The full product specificati
 dataplane/      Caddy custom build + Go modules (waf_intel, waf_ratelimit, waf_bot, waf_events) + waf-agent
 controlplane/   Go: api, ingestor, intel-worker; shared packages
 web/            React + TypeScript dashboard
-learning/       Python learning engine
+learning/       Go learning engine (waf-learn: clustering, candidate rules, replay; ADR-0013)
 rules/          official/ custom/ generated/ testing/ approved/ production/
 deploy/         docker compose, env templates, nftables samples, install/upgrade/backup scripts
 db/migrations/  golang-migrate SQL migrations

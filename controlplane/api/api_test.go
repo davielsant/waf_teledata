@@ -339,6 +339,15 @@ func TestRBACMatrix(t *testing.T) {
 				"reliability": 0.4, "interval_seconds": 3600, "ttl_seconds": 7200, "terms": "test source, no real terms"}
 		}, PermIntelSources},
 		{"PUT", "/api/intel/sources/tor-exits", func(string) any { return map[string]any{"reliability": 0.3} }, PermIntelSources},
+		{"POST", "/api/events/no-such-event/false-positive", func(string) any { return map[string]any{} }, PermEventsReport},
+		{"GET", "/api/learning/status", nil, PermLearningRead},
+		{"GET", "/api/learning/candidates?state=all", nil, PermLearningRead},
+		{"GET", "/api/learning/candidates/999999999", nil, PermLearningRead},
+		{"GET", "/api/learning/rules", nil, PermLearningRead},
+		{"POST", "/api/learning/jobs", nil, PermLearningRun},
+		{"POST", "/api/learning/candidates/999999999/decision", func(string) any { return map[string]any{"decision": "reject", "reason": "rbac test"} }, PermRulesApprove},
+		{"POST", "/api/learning/rules/999999999/rollback", func(string) any { return map[string]any{"reason": "rbac test"} }, PermRulesApprove},
+		{"PUT", "/api/learning/settings", func(string) any { return map[string]any{"required_approvals": 1, "auto_rollback_reports": 3} }, PermLearningSettings},
 	}
 	// Every permission a route needs belongs to admin, and /me reports exactly the role's permissions
 	// (the UI shows pages from that list).

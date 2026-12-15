@@ -1,5 +1,5 @@
 import { FormEvent, Fragment, useEffect, useState } from 'react';
-import { api, fmtTime, SecurityEvent } from '../api';
+import { api, can, fmtTime, Me, SecurityEvent } from '../api';
 
 interface Filters {
   site: string;
@@ -14,11 +14,26 @@ interface Filters {
 const initial: Filters = { site: '', action: '', category: '', ip: '', rule: '', q: '', hours: '24' };
 
 // Every value from an event is rendered as text by React (escaped); nothing is injected as HTML.
-export default function EventsPage() {
+export default function EventsPage({ me }: { me: Me }) {
   const [filters, setFilters] = useState<Filters>(initial);
   const [events, setEvents] = useState<SecurityEvent[] | null>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [notes, setNotes] = useState('');
+
+  // An operator's judgement feeds the learning engine and the post-deploy monitor (ADR-0013).
+  const report = async (ev: SecurityEvent) => {
+    setError('');
+    setNotice('');
+    try {
+      await api('POST', `/api/events/${encodeURIComponent(ev.event_id)}/false-positive`, { notes });
+      setNotes('');
+      setNotice(`Event ${ev.event_id} reported as a false positive.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
 
   const load = async (f: Filters) => {
     const p = new URLSearchParams();
@@ -69,6 +84,7 @@ export default function EventsPage() {
         <button>Search</button>
       </form>
       {error && <div className="error">{error}</div>}
+      {notice && <div className="notice">{notice}</div>}
       {events === null ? (
         <p className="muted">Loading…</p>
       ) : events.length === 0 ? (
@@ -136,6 +152,12 @@ export default function EventsPage() {
                             ))}
                           </tbody>
                         </table>
+                        {can(me, 'events:report') && (
+                          <div className="filters">
+                            <input placeholder="Why is this legitimate? (optional)" value={notes} onChange={(e) => setNotes(e.target.value)} />
+                            <button onClick={() => report(ev)}>Report false positive</button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   )}

@@ -144,6 +144,33 @@ Each site may add a behavioural policy to its configuration (Dashboard → Prote
 - **Detection-mode sites** log every behavioural decision and never refuse.
 - **Behind a CDN or load balancer:** set `TRUSTED_PROXIES` in `.env` (comma-separated CIDRs) and publish again. Otherwise every client shares the proxy's address and limits apply to all of them together.
 
+## 3.6 Continuous learning (Phase 6)
+
+The `learning` service analyses the last 7 days of security events every hour (`LEARN_INTERVAL`), or at once from Dashboard → Learning → *Run analysis now*. See ADR-0013.
+
+It proposes two kinds of rules:
+- an **exclusion**, for a CRS rule that keeps blocking ordinary input in one argument;
+- a **virtual patch**, for an attack campaign that shares a word sequence.
+
+Every candidate is linted and replayed with the same Coraza, RE2 engine, CRS release and site directives as the proxy. The page shows the replayed requests, the false-positive count against the legitimate corpus and, for exclusions, the corpus attacks that would no longer be blocked at that target.
+
+**Nothing reaches the WAF until people approve it and the configuration is published.**
+- **Settings** (admin):
+  - `Approvals required` is 1 or 2 (the two-person rule).
+  - `Automatic rollback after N false-positive reports` applies to deployed virtual patches.
+- **Approve or reject** (admin, operator) with a reason. An approval creates a rule version; it ships with the next *Publish*.
+- **Roll back** (admin, operator) retires the effective version (the previous one, if any, takes effect) and publishes at once.
+- **Report false positive** (Dashboard → Security events → event) feeds the analysis and the automatic rollback.
+- **Reproduce a replay** from the database:
+
+  ```bash
+  docker compose exec learning /usr/local/bin/waf-learn replay -org <org-id> -candidate <id>
+  ```
+
+  Exit 0 and `"identical": true` mean the stored metrics were reproduced.
+
+Upgrading from Phase 5: `bash scripts/upgrade-roles.sh` (creates `waf_learning` and its secret), then `docker compose up -d --build`.
+
 ## 4. Backup and restore
 
 ```bash

@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/davielsant/waf_teledata/dataplane/bundle"
+	"github.com/davielsant/waf_teledata/dataplane/rulelint"
 	"github.com/davielsant/waf_teledata/dataplane/sitecfg"
 )
 
@@ -19,11 +21,57 @@ type Input struct {
 	SitesJSON   []byte            // sitecfg.Config as JSON (validated again here)
 	Rules       map[string][]byte // own rule files by name (*.conf)
 	ACMECARoot  []byte            // optional PEM trusted for the ACME server's TLS (lab CAs)
+	Generated   []GeneratedRule   // approved, effective learning-generated rules (ADR-0013)
 	Key         ed25519.PrivateKey
 	OutDir      string // e.g. /bundles/inbox
 	ReleasesDir string // where the agent stores releases on the node, e.g. /bundles/releases
 	Seq         int
 	Now         time.Time
+}
+
+// GeneratedRule is the effective (approved, not retired) version of a learning-generated rule.
+type GeneratedRule struct {
+	Site    string
+	ID      int    // SecLang rule id, 1,100,000-1,199,999
+	Kind    string // rulelint.KindExclusion (loaded before CRS) or rulelint.KindVirtualPatch (after CRS)
+	Version int
+	SecLang string
+}
+
+// SiteRuleFiles renders rules/sites/<site>/{before,after}-crs.conf for every site that inspects
+// traffic. Both files always exist (possibly only a comment), so the Coraza includes stay valid.
+func SiteRuleFiles(cfg *sitecfg.Config, gen []GeneratedRule) (map[string][]byte, error) {
+	bySite := map[string][]GeneratedRule{}
+	for _, g := range gen {
+		// Checked again here, before signing: a rule that does not satisfy the policy never ships,
+		// however it reached the database.
+		if errs := rulelint.Lint(g.Kind, g.SecLang, g.ID); len(errs) > 0 {
+			return nil, fmt.Errorf("generated rule %d refused: %s", g.ID, strings.Join(errs, "; "))
+		}
+		bySite[g.Site] = append(bySite[g.Site], g)
+	}
+	files := map[string][]byte{}
+	for _, s := range cfg.Sites {
+		if s.Mode == sitecfg.ModeMaintenance {
+			continue
+		}
+		rules := bySite[s.Name]
+		sort.Slice(rules, func(i, j int) bool { return rules[i].ID < rules[j].ID })
+		before, after := sitecfg.SiteRuleFiles(s.Name)
+		for _, f := range []struct {
+			name      string
+			beforeCRS bool
+		}{{before, true}, {after, false}} {
+			b := []byte(fmt.Sprintf("# Approved learning-generated rules for site %s (ADR-0013). Do not edit.\n", s.Name))
+			for _, g := range rules {
+				if (g.Kind == rulelint.KindExclusion) == f.beforeCRS {
+					b = append(b, fmt.Sprintf("\n# rule %d version %d\n%s\n", g.ID, g.Version, g.SecLang)...)
+				}
+			}
+			files[f.name] = b
+		}
+	}
+	return files, nil
 }
 
 // Build writes a signed bundle directory under OutDir and returns its version.
@@ -56,6 +104,13 @@ func Build(in Input) (string, error) {
 		return "", err
 	}
 	files["Caddyfile"] = caddyfile
+	siteRules, err := SiteRuleFiles(cfg, in.Generated)
+	if err != nil {
+		return "", err
+	}
+	for name, b := range siteRules {
+		files[name] = b
+	}
 	behaviorFiles, err := sitecfg.BehaviorFiles(cfg)
 	if err != nil {
 		return "", err

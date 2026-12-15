@@ -27,14 +27,22 @@ const (
 	PermIntelRead    = "intel:read"
 	PermIntelManage  = "intel:manage"  // manual block/allow entries, publication
 	PermIntelSources = "intel:sources" // feed sources (URLs, reliability)
+	// Continuous learning (ADR-0013).
+	PermEventsReport     = "events:report"     // report an event as a false positive
+	PermLearningRead     = "learning:read"     // candidates, tests, rules and versions
+	PermLearningRun      = "learning:run"      // queue an analysis now
+	PermRulesApprove     = "rules:approve"     // approve or reject candidates, roll rules back
+	PermLearningSettings = "learning:settings" // two-person rule, automatic rollback threshold
 )
 
 // RolePermissions is the RBAC matrix; tests enumerate it against every route.
 var RolePermissions = map[string][]string{
-	"admin":    {PermOverviewRead, PermEventsRead, PermSitesRead, PermSitesWrite, PermPublish, PermUsersManage, PermAuditRead, PermIntelRead, PermIntelManage, PermIntelSources},
-	"operator": {PermOverviewRead, PermEventsRead, PermSitesRead, PermSitesWrite, PermPublish, PermIntelRead, PermIntelManage},
-	"analyst":  {PermOverviewRead, PermEventsRead, PermSitesRead, PermIntelRead},
-	"viewer":   {PermOverviewRead, PermSitesRead},
+	"admin": {PermOverviewRead, PermEventsRead, PermSitesRead, PermSitesWrite, PermPublish, PermUsersManage, PermAuditRead, PermIntelRead, PermIntelManage, PermIntelSources,
+		PermEventsReport, PermLearningRead, PermLearningRun, PermRulesApprove, PermLearningSettings},
+	"operator": {PermOverviewRead, PermEventsRead, PermSitesRead, PermSitesWrite, PermPublish, PermIntelRead, PermIntelManage,
+		PermEventsReport, PermLearningRead, PermLearningRun, PermRulesApprove},
+	"analyst": {PermOverviewRead, PermEventsRead, PermSitesRead, PermIntelRead, PermEventsReport, PermLearningRead},
+	"viewer":  {PermOverviewRead, PermSitesRead},
 }
 
 // Roles lists the valid role names.

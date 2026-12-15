@@ -137,6 +137,7 @@ func serve(logger *slog.Logger) error {
 	}
 	if s.SigningKey != nil && s.BundlesDir != "" {
 		go s.RunIntelPublisher(ctx, time.Minute)
+		go s.RunRuleMonitor(ctx, time.Minute)
 	}
 	logger.Info("api listening", "addr", addr, "tls", os.Getenv("TLS_CERT_FILE") != "", "publishing", s.SigningKey != nil)
 	if cert := os.Getenv("TLS_CERT_FILE"); cert != "" {

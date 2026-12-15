@@ -16,6 +16,9 @@
 #               Also builds and signs the threat-intel snapshot (ADR-0011) whenever indicators change.
 #   intel-worker  Downloads threat-intel feeds (role waf_intel: feed indicators only). The only
 #               control-plane service with Internet egress (network intel_egress); no key, no tenant data.
+#   learning    Learning engine (ADR-0007, ADR-0013): reads redacted events, proposes candidate rules
+#               after lint and replay. Role waf_learning (cannot approve, version or deploy); no signing
+#               key, no bundles volume, network ctrl only. People approve in the dashboard.
 #
 # No admin API on TCP: the Caddy admin API exists only as a Unix socket in the admin_sock volume.
 
@@ -30,7 +33,7 @@ x-hardened: &hardened
 services:
   waf-proxy:
     <<: *hardened
-    image: ${WAF_PROXY_IMAGE:-waf-teledata/proxy:phase5}
+    image: ${WAF_PROXY_IMAGE:-waf-teledata/proxy:phase6}
     build: { context: ../dataplane, dockerfile: caddy/Dockerfile }
     # Lets the non-root user bind 80/443 without any capability (namespaced sysctl).
     sysctls: { net.ipv4.ip_unprivileged_port_start: "0" }
@@ -51,7 +54,7 @@ services:
 
   waf-agent:
     <<: *hardened
-    image: ${WAF_AGENT_IMAGE:-waf-teledata/agent:phase5}
+    image: ${WAF_AGENT_IMAGE:-waf-teledata/agent:phase6}
     build: { context: ../dataplane, dockerfile: Dockerfile.agent, target: agent }
     command: ["run", "-probe-addr", "waf-proxy:443", "-interval", "5s"]
     volumes:
@@ -72,7 +75,7 @@ services:
       POSTGRES_DB: waf
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD_FILE: /run/secrets/pg_superuser_password
-    secrets: [pg_superuser_password, pg_migrator_password, pg_ingestor_password, pg_api_password, pg_intel_password]
+    secrets: [pg_superuser_password, pg_migrator_password, pg_ingestor_password, pg_api_password, pg_intel_password, pg_learning_password]
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
@@ -93,7 +96,7 @@ services:
 
   ingestor:
     <<: *hardened
-    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase5}
+    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase6}
     build: { context: .., dockerfile: controlplane/Dockerfile }
     environment:
       DATABASE_URL: postgres://waf_ingestor@postgres:5432/waf?sslmode=disable
@@ -107,7 +110,7 @@ services:
 
   api:
     <<: *hardened
-    image: ${WAF_API_IMAGE:-waf-teledata/api:phase5}
+    image: ${WAF_API_IMAGE:-waf-teledata/api:phase6}
     build: { context: .., dockerfile: controlplane/Dockerfile.api }
     environment:
       DATABASE_URL: postgres://waf_api@postgres:5432/waf?sslmode=disable
@@ -129,7 +132,7 @@ services:
 
   intel-worker:
     <<: *hardened
-    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase5}
+    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase6}
     entrypoint: ["/usr/local/bin/intel-worker"]
     command: ["run"]
     environment:
@@ -142,7 +145,23 @@ services:
     mem_limit: 256m
     depends_on: { migrate: { condition: service_completed_successfully } }
 
+  learning:
+    <<: *hardened
+    image: ${WAF_LEARNING_IMAGE:-waf-teledata/learning:phase6}
+    build: { context: .., dockerfile: learning/Dockerfile }
+    environment:
+      DATABASE_URL: postgres://waf_learning@postgres:5432/waf?sslmode=disable
+      DB_PASSWORD_FILE: /run/secrets/pg_learning_password
+      LEARN_INTERVAL: ${LEARN_INTERVAL:-1h}
+    secrets: [pg_learning_password]
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    networks: [ctrl]
+    healthcheck: { test: ["CMD", "/usr/local/bin/waf-learn", "health"], interval: 30s, retries: 3 }
+    mem_limit: 768m
+    depends_on: { migrate: { condition: service_completed_successfully } }
+
 secrets:
+  pg_learning_password: { file: ./secrets/pg_learning_password }
   pg_intel_password: { file: ./secrets/pg_intel_password }
   pg_api_password: { file: ./secrets/pg_api_password }
   mfa_key: { file: ./secrets/mfa_key }

@@ -16,3 +16,4 @@ Format: Context → Decision → Consequences. Status values: Proposed, Accepted
 | [0010](0010-dashboard-security.md) | Dashboard security: MFA, sessions, CSRF/XSS, RBAC, RLS, audit chain | Accepted (2026-12-14) |
 | [0011](0011-threat-intelligence.md) | Threat intelligence: feeds, corroboration, expiry, signed snapshot channel | Accepted (2026-12-15) |
 | [0012](0012-behavioural-detection.md) | Behavioural detection: rate limits, login protection, baseline, bot score, verified crawlers | Accepted (2026-12-15) |
+| [0013](0013-continuous-learning.md) | Continuous learning: Go engine, candidates, replay with the data-plane engine, approval, versions, rollback | Accepted (2026-12-15) |

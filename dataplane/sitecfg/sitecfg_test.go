@@ -246,3 +246,42 @@ func TestBehaviorPolicyAndTrustedProxies(t *testing.T) {
 		}
 	}
 }
+
+// Generated rules are included per site, before and after CRS, and the replay harness renders the
+// same directives with the engine forced on and no audit log (ADR-0013).
+func TestCorazaDirectivesPerSiteRulesAndReplay(t *testing.T) {
+	c, err := Parse([]byte(valid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Render(RenderInput{Version: "20261214T153000Z-001", BundleDir: "/bundles/releases/20261214T153000Z-001", Config: c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	before := strings.Index(s, "Include /bundles/releases/20261214T153000Z-001/rules/sites/shop/before-crs.conf")
+	after := strings.Index(s, "Include /bundles/releases/20261214T153000Z-001/rules/sites/shop/after-crs.conf")
+	if before < 0 || after < 0 || !strings.Contains(s[before:after], "Include /etc/caddy/crs/rules/*.conf") {
+		t.Fatalf("per-site includes missing or not around CRS: %d %d", before, after)
+	}
+	if strings.Contains(s, "rules/sites/old/") {
+		t.Fatal("maintenance site has rule includes")
+	}
+	blog := c.Sites[1]
+	d, err := CorazaDirectives(blog, DirectiveOptions{BundleDir: "/replay", Recommended: "/r.conf", CRSDir: "/crs", Replay: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"SecRuleEngine On", "SecAuditEngine Off", "Include /crs/rules/*.conf", "Include /replay/rules/sites/blog/after-crs.conf",
+		"tx.blocking_paranoia_level=2"} {
+		if !strings.Contains(d, want) {
+			t.Errorf("replay directives lack %q", want)
+		}
+	}
+	if strings.Contains(d, "DetectionOnly") || strings.Contains(d, "SecAuditLog ") {
+		t.Errorf("replay directives keep the detection engine or the audit log:\n%s", d)
+	}
+	if _, err := CorazaDirectives(blog, DirectiveOptions{BundleDir: "relative", Recommended: "/r", CRSDir: "/c"}); err == nil {
+		t.Error("relative bundle dir accepted")
+	}
+}

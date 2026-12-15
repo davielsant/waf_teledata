@@ -315,7 +315,7 @@ type RenderInput struct {
 	IntelSnapshot string
 }
 
-var tmpl = template.Must(template.New("caddyfile").Funcs(template.FuncMap{
+var funcs = template.FuncMap{
 	"join": strings.Join,
 	"add":  func(a, b int) int { return a + b },
 	"engine": func(m Mode) string {
@@ -336,7 +336,54 @@ var tmpl = template.Must(template.New("caddyfile").Funcs(template.FuncMap{
 		}
 		return "block"
 	},
-}).Parse(caddyfileTemplate))
+}
+
+var (
+	tmpl       = template.Must(template.New("caddyfile").Funcs(funcs).Parse(caddyfileTemplate))
+	corazaTmpl = template.Must(template.New("coraza").Funcs(funcs).Parse(corazaTemplate))
+)
+
+// Default locations of the Coraza files inside the proxy image.
+const (
+	DefaultRecommended = "/etc/caddy/coraza.conf-recommended"
+	DefaultCRSDir      = "/etc/caddy/crs"
+)
+
+// DirectiveOptions selects where CorazaDirectives points its includes.
+type DirectiveOptions struct {
+	BundleDir   string // own rules: <BundleDir>/rules/*.conf and rules/sites/<site>/{before,after}-crs.conf
+	Recommended string // coraza.conf-recommended
+	CRSDir      string // CRS root (crs-setup.conf.example, rules/)
+	// Replay renders the directives for the learning replay harness (ADR-0013): engine On whatever
+	// the site mode (to measure what would be blocked) and no audit log.
+	Replay bool
+}
+
+// SiteRuleFiles are the per-site files of generated rules in a bundle, included before and after CRS.
+func SiteRuleFiles(site string) (before, after string) {
+	return "rules/sites/" + site + "/before-crs.conf", "rules/sites/" + site + "/after-crs.conf"
+}
+
+// CorazaDirectives returns a site's Coraza directives, one per line, indented for the Caddyfile. The
+// bundle and the replay harness both use it, so replay evaluates exactly what the proxy loads.
+func CorazaDirectives(s Site, o DirectiveOptions) (string, error) {
+	for _, p := range []string{o.BundleDir, o.Recommended, o.CRSDir} {
+		if !strings.HasPrefix(p, "/") || strings.ContainsAny(p, " \t\n{}`\"") {
+			return "", fmt.Errorf("invalid directive path %q", p)
+		}
+	}
+	if !nameRE.MatchString(s.Name) {
+		return "", fmt.Errorf("invalid site name %q", s.Name)
+	}
+	var b bytes.Buffer
+	if err := corazaTmpl.Execute(&b, struct {
+		DirectiveOptions
+		Site Site
+	}{o, s}); err != nil {
+		return "", fmt.Errorf("render coraza directives: %w", err)
+	}
+	return b.String(), nil
+}
 
 // Render returns the Caddyfile for the bundle.
 func Render(in RenderInput) ([]byte, error) {
@@ -351,11 +398,23 @@ func Render(in RenderInput) ([]byte, error) {
 	}
 	sites := append([]Site(nil), in.Config.Sites...)
 	sort.Slice(sites, func(i, j int) bool { return sites[i].Name < sites[j].Name })
+	directives := map[string]string{}
+	for _, st := range sites {
+		if st.Mode == ModeMaintenance {
+			continue
+		}
+		d, err := CorazaDirectives(st, DirectiveOptions{BundleDir: in.BundleDir, Recommended: DefaultRecommended, CRSDir: DefaultCRSDir})
+		if err != nil {
+			return nil, err
+		}
+		directives[st.Name] = d
+	}
 	var b bytes.Buffer
 	err := tmpl.Execute(&b, struct {
 		RenderInput
-		Sites []Site
-	}{in, sites})
+		Sites      []Site
+		Directives map[string]string
+	}{in, sites, directives})
 	if err != nil {
 		return nil, fmt.Errorf("render caddyfile: %w", err)
 	}
@@ -384,6 +443,35 @@ const DefaultIntelSnapshot = "/bundles/intel/snapshot.json"
 
 // HealthPort is the container-internal port of the health endpoint (never published).
 const HealthPort = 8081
+
+const corazaTemplate = `			Include {{.Recommended}}
+			SecRuleEngine {{if .Replay}}On{{else}}{{engine .Site.Mode}}{{end}}
+			SecResponseBodyAccess Off
+{{- if .Replay}}
+			SecAuditEngine Off
+{{- else}}
+			SecAuditEngine RelevantOnly
+			SecAuditLogRelevantStatus "^(?:(5|4)(0|1)[0-9])$"
+			SecAuditLogParts ABFHKZ
+			SecAuditLogType teledata_events
+			SecAuditLog /spool/{{.Site.Name}}
+{{- end}}
+{{- range $i, $e := .Site.Exclusions}}{{if $e.PathPrefix}}
+			SecRule REQUEST_FILENAME "@beginsWith {{$e.PathPrefix}}" "id:{{add 100500 $i}},phase:1,pass,nolog,t:none,ctl:{{if $e.Target}}ruleRemoveTargetById={{$e.RuleID}};{{$e.Target}}{{else}}ruleRemoveById={{$e.RuleID}}{{end}}"{{end}}{{end}}
+			Include {{.BundleDir}}/rules/sites/{{.Site.Name}}/before-crs.conf
+			SecRequestBodyLimit {{.Site.MaxBodyBytes}}
+			SecArgumentsLimit {{.Site.MaxArgs}}
+			SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level={{.Site.ParanoiaLevel}}"
+			SecAction "id:900510,phase:1,pass,t:none,nolog,setvar:tx.crs_xml_attr_inspect=1"
+{{- if .Site.AllowedMethods}}
+			SecAction "id:900200,phase:1,pass,t:none,nolog,setvar:'tx.allowed_methods={{join .Site.AllowedMethods " "}}'"
+{{- end}}
+			Include {{.CRSDir}}/crs-setup.conf.example
+			Include {{.CRSDir}}/rules/*.conf
+{{- range .Site.Exclusions}}{{if not .PathPrefix}}
+			SecRuleUpdateTargetById {{.RuleID}} "!{{.Target}}"{{end}}{{end}}
+			Include {{.BundleDir}}/rules/*.conf
+			Include {{.BundleDir}}/rules/sites/{{.Site.Name}}/after-crs.conf`
 
 const caddyfileTemplate = `# Generated by waf-bundle for bundle {{.Version}}. Do not edit: changes ship only as signed bundles (ADR-0003).
 {
@@ -460,28 +548,7 @@ http://:8081 {
 	}
 	coraza_waf {
 		directives ` + "`" + `
-			Include /etc/caddy/coraza.conf-recommended
-			SecRuleEngine {{engine .Mode}}
-			SecResponseBodyAccess Off
-			SecAuditEngine RelevantOnly
-			SecAuditLogRelevantStatus "^(?:(5|4)(0|1)[0-9])$"
-			SecAuditLogParts ABFHKZ
-			SecAuditLogType teledata_events
-			SecAuditLog /spool/{{.Name}}
-{{- range $i, $e := .Exclusions}}{{if $e.PathPrefix}}
-			SecRule REQUEST_FILENAME "@beginsWith {{$e.PathPrefix}}" "id:{{add 100500 $i}},phase:1,pass,nolog,t:none,ctl:{{if $e.Target}}ruleRemoveTargetById={{$e.RuleID}};{{$e.Target}}{{else}}ruleRemoveById={{$e.RuleID}}{{end}}"{{end}}{{end}}
-			SecRequestBodyLimit {{.MaxBodyBytes}}
-			SecArgumentsLimit {{.MaxArgs}}
-			SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level={{.ParanoiaLevel}}"
-			SecAction "id:900510,phase:1,pass,t:none,nolog,setvar:tx.crs_xml_attr_inspect=1"
-{{- if .AllowedMethods}}
-			SecAction "id:900200,phase:1,pass,t:none,nolog,setvar:'tx.allowed_methods={{join .AllowedMethods " "}}'"
-{{- end}}
-			Include /etc/caddy/crs/crs-setup.conf.example
-			Include /etc/caddy/crs/rules/*.conf
-{{- range .Exclusions}}{{if not .PathPrefix}}
-			SecRuleUpdateTargetById {{.RuleID}} "!{{.Target}}"{{end}}{{end}}
-			Include {{$.BundleDir}}/rules/*.conf
+{{index $.Directives .Name}}
 		` + "`" + `
 	}
 	reverse_proxy {{.Origin.URL}}{{if or .Origin.TLSServerName .Origin.TLSInsecureSkipVerify}} {
