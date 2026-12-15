@@ -18,7 +18,7 @@ Evidence: `docs/evidence/phase-7/2026-12-15/`. Design: ADR-0014.
 | P7-08 | **Enforcement through the existing signed intel channel:**<br>• blocks reach the data plane in the next snapshot and expire by themselves;<br>• nothing on the request path calls the control plane (ADR-0001) | `e2e.txt` (forwarded addresses refused by `waf_intel` after the engine ran; revocation served again) | ☑ |
 | P7-09 | **Dashboard:**<br>• Automatic response page (mode, limits, actions, approve, reject, revoke);<br>• `api_security` and the challenge settings in the site policy editor | Built and type-checked in CI; every action exercised through the API by `e2e.txt` | ☑ |
 | P7-10 | **Local LLM:** optional in the roadmap; not adopted, with the reason recorded | ADR-0014 §4; L-046 | ☑ |
-| P7-11 | CI covers the new packages | PENDING (CI run) | PENDING |
+| P7-11 | CI covers the new packages | CI run 49633167176 green (14/14 jobs; `apischema` and `response` in `go (dataplane)` and `go (controlplane)`, `waf_api` and challenges in `go (dataplane/caddy/wafbehavior)`, `db` with `TestResponseEngineLimits`, `web` and every image) on commit c3b846e | ☑ |
 
 ## Defects and issues found while building and testing Phase 7 (fixed unless stated)
 
