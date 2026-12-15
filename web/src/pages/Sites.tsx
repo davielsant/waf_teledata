@@ -1,5 +1,11 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { api, BundleState, can, Exclusion, fmtTime, Me, SiteConfig, SiteRow } from '../api';
+import { api, BEHAVIOUR_KEYS, BundleState, can, Exclusion, fmtTime, Me, SiteConfig, SiteRow } from '../api';
+
+const behaviourOf = (s: SiteConfig) => {
+  const out: Record<string, unknown> = {};
+  for (const k of BEHAVIOUR_KEYS) if (s[k] !== undefined) out[k] = s[k];
+  return JSON.stringify(out, null, 2);
+};
 
 const METHODS = ['GET', 'HEAD', 'POST', 'OPTIONS', 'PUT', 'PATCH', 'DELETE'];
 
@@ -23,15 +29,29 @@ function Editor({ initial, isNew, onSaved, onCancel }: { initial: SiteConfig; is
   const [hosts, setHosts] = useState(initial.hosts.join(', '));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [behaviour, setBehaviour] = useState(behaviourOf(initial));
   const upd = (patch: Partial<SiteConfig>) => setS({ ...s, ...patch });
   const exclusions = s.exclusions ?? [];
   const setExcl = (i: number, patch: Partial<Exclusion>) => upd({ exclusions: exclusions.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
 
   const save = async (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true);
     setError('');
+    let policy: Record<string, unknown> = {};
+    try {
+      policy = behaviour.trim() ? JSON.parse(behaviour) : {};
+      if (typeof policy !== 'object' || policy === null || Array.isArray(policy)) throw new Error('an object is expected');
+      for (const k of Object.keys(policy)) if (!(BEHAVIOUR_KEYS as readonly string[]).includes(k)) throw new Error(`unknown key ${k}`);
+    } catch (err) {
+      setError(`Behaviour policy: ${err instanceof Error ? err.message : String(err)}`);
+      return;
+    }
+    setBusy(true);
+    const base: SiteConfig = { ...s };
+    for (const k of BEHAVIOUR_KEYS) delete base[k];
     const body: SiteConfig = {
+      ...base,
+      ...policy,
       ...s,
       hosts: hosts.split(',').map((h) => h.trim()).filter(Boolean),
       allowed_methods: s.allowed_methods && s.allowed_methods.length ? s.allowed_methods : undefined,
@@ -141,6 +161,15 @@ function Editor({ initial, isNew, onSaved, onCancel }: { initial: SiteConfig; is
         <button type="button" className="ghost" onClick={() => upd({ exclusions: [...exclusions, { rule_id: 0, note: '' }] })}>
           Add exclusion
         </button>
+      </fieldset>
+      <fieldset className="stack">
+        <legend>Behaviour policy (rate_limits, login_protection, bot, traffic_baseline) — JSON, validated on save</legend>
+        <textarea className="mono" rows={10} value={behaviour} onChange={(e) => setBehaviour(e.target.value)} spellCheck={false}
+          placeholder='{"rate_limits": [{"name": "api", "path_prefix": "/api", "requests": 100, "window_seconds": 60, "block_seconds": 60}]}' />
+        <span className="muted small">
+          Example login protection: {'{"login_protection": [{"name": "login", "path": "/login", "max_failures": 5, "window_seconds": 300, "block_seconds": 900}]}'}.
+          Without a bot section, bot scoring only logs; detection-mode sites never refuse.
+        </span>
       </fieldset>
       {error && <div className="error">{error}</div>}
       <div className="actions">

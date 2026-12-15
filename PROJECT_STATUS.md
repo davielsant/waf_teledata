@@ -1,6 +1,17 @@
 # PROJECT_STATUS — resume point
 
-Last updated: 2026-12-15. **Phases 0–4 complete** (tags `phase-0-complete` … `phase-4-complete`; CI green). **Current phase: Phase 5 — Behavioural detection (not started).**
+Last updated: 2026-12-15. **Phases 0–5 complete** (tags `phase-0-complete` … `phase-5-complete`; CI green). **Current phase: Phase 6 — Continuous learning (not started).**
+
+## Phase 5 outcome (behavioural detection)
+
+- ADR-0012. New module `dataplane/caddy/wafbehavior` with two handlers:
+  - `waf_ratelimit`: token buckets by address, session (hashed) or site; login brute-force lock by response status; credential-stuffing and traffic-spike events.
+  - `waf_bot`: score from User-Agent, headers, velocity, fake crawler and reputation; logs by default, blocks ≥ 90 in block mode.
+- State is in memory, shared across reloads and bounded. Nothing on the request path calls other services.
+- Per-site policy in the site configuration (`dataplane/behavior`), shipped in the signed bundle as `behavior/<site>.json`; JSON editor on the Sites page.
+- Crawlers are verified by published ranges via `waf_intel`, with three states: verified, fake (only when the ranges are loaded) and unverified.
+- Node-wide `TRUSTED_PROXIES` for CDNs and load balancers.
+- Acceptance: `docs/phase5/acceptance-criteria.md` (12/12). Evidence: `docs/evidence/phase-5/2026-12-15/` (k6 11/11 thresholds, lab e2e 28/28, unit 29/29).
 
 ## Phase 4 outcome (threat intelligence)
 
@@ -26,7 +37,8 @@ Last updated: 2026-12-15. **Phases 0–4 complete** (tags `phase-0-complete` …
 | Item | Tracked | Phase |
 |---|---|---|
 | Intel is node-wide (any organization's operator affects every site on the node) | L-032 | 9 |
-| Reputation uses the connection address; trusted proxies and score use pending | L-033 | 5 |
+| Behaviour state per node and lost on proxy restart; login protection by status only; crawlers unverified without range sources | L-035–L-037 | Stage 2 / 7 |
+| Intermittent `wafevents` unit test failure under load (once) | TD-21 | — |
 | Crawler allow ranges disabled until their terms are reviewed; Tor list without published terms | L-034 | Terms review |
 | Management over HTTP + SSH tunnel; TOTP only; per-instance login limiter; node-wide publication | L-027–L-030 | 8/9 |
 | 0.5 KB JSON p95 overhead +11 to +13 ms vs ≤ 10 ms; 904-field JSON far above | PERFORMANCE_AUDIT, R17 | 8 |
@@ -36,11 +48,11 @@ Last updated: 2026-12-15. **Phases 0–4 complete** (tags `phase-0-complete` …
 
 ## Lab state
 
-The Phase 4 stack runs on `DAVIEL-waf-bench` from `~/p4/deploy` (project `wafteledata`, lab overlay). It was upgraded in place from `~/p3/deploy`, and `~/p4/deploy/secrets` is now the authoritative copy (it adds `pg_intel_password`).
+The Phase 5 stack runs on `DAVIEL-waf-bench` from `~/p5/deploy` (project `wafteledata`, lab overlay), upgraded in place from `~/p4` and `~/p3` on the same volumes; `~/p5/deploy/secrets` is the authoritative copy. The k6 scenarios run from `DAVIEL-waf-loadgen` (`~/p5k6`).
 - Lab feeds are served from `lab/feeds/` by `lab-feeds`. The real Spamhaus DROP and Tor feeds are fetched through `intel_egress`.
 - The dashboard listens on host `127.0.0.1:8443` only (SSH tunnel). Ports 80/443/8080 accept only the load generator through non-persistent `DOCKER-USER` rules.
 - Addresses come from DHCP: check them before use.
 
-## Next concrete task (Phase 5 — Behavioural detection)
+## Next concrete task (Phase 6 — Continuous learning)
 
-Roadmap: `waf_ratelimit`, `waf_bot`, brute-force detection, reputation scores combined with behaviour; evidence per doc 11. Start with per-site rate limits in the data plane (local state only, ADR-0001), including `trusted_proxies` (L-033).
+Roadmap: pipelines, clustering, candidate SecLang, replay harness, FP evaluation, approval workflow, versioning, rollback. Evidence: a generated rule cannot reach production without approval (negative test); replay metrics are reproducible (ADR-0007: learning isolated, human approval).

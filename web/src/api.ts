@@ -121,7 +121,14 @@ export interface SiteConfig {
   probe_path: string;
   allowed_methods?: string[];
   exclusions?: Exclusion[];
+  // Behavioural policy (Phase 5): validated by the server.
+  rate_limits?: unknown[];
+  login_protection?: unknown[];
+  bot?: unknown;
+  traffic_baseline?: unknown;
 }
+
+export const BEHAVIOUR_KEYS = ['rate_limits', 'login_protection', 'bot', 'traffic_baseline'] as const;
 
 export interface SiteRow {
   name: string;

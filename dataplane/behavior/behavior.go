@@ -1,0 +1,249 @@
+// Package behavior defines the per-site behavioural policy (Phase 5, ADR-0012): rate limits, login
+// brute-force and credential-stuffing protection, bot scoring and a traffic baseline. Sites declare
+// it in their configuration (validated here); every bundle carries the normalized policy of each
+// site as behavior/<site>.json, read by the waf_ratelimit and waf_bot handlers. All state lives in
+// the proxy's memory: nothing on the request path calls another service (ADR-0001).
+package behavior
+
+import (
+	"fmt"
+	"regexp"
+	"strings"
+)
+
+// Key types of a rate limit.
+const (
+	KeyIP      = "ip"      // client address (after trusted proxies)
+	KeySession = "session" // value of SessionCookie, hashed; falls back to the address without it
+	KeySite    = "site"    // one bucket for the whole rule
+)
+
+// Actions.
+const (
+	ActionBlock = "block" // refuse (429)
+	ActionLog   = "log"   // record an event and serve
+)
+
+// RateLimit is a token bucket: Requests per WindowSeconds with a burst of Requests. When it is
+// exhausted the key is refused, and stays refused for BlockSeconds if that is set.
+type RateLimit struct {
+	Name          string   `json:"name"`
+	PathPrefix    string   `json:"path_prefix,omitempty"`
+	Methods       []string `json:"methods,omitempty"`
+	Key           string   `json:"key,omitempty"`
+	SessionCookie string   `json:"session_cookie,omitempty"`
+	Requests      int      `json:"requests"`
+	WindowSeconds int      `json:"window_seconds"`
+	BlockSeconds  int      `json:"block_seconds,omitempty"`
+	Action        string   `json:"action,omitempty"`
+	// IncludeCrawlers also limits verified crawlers (by default they are exempt from per-address
+	// limits, never from site-wide ones).
+	IncludeCrawlers bool `json:"include_crawlers,omitempty"`
+}
+
+// LoginRule protects a login endpoint. A response with one of FailureStatus counts as a failed
+// login. After MaxFailures within WindowSeconds the address is refused for BlockSeconds. When the
+// whole site sees StuffingFailuresPerMinute failed logins in a minute (from any number of
+// addresses), a credential-stuffing event is raised.
+type LoginRule struct {
+	Name                      string   `json:"name"`
+	Path                      string   `json:"path"`
+	Methods                   []string `json:"methods,omitempty"`
+	FailureStatus             []int    `json:"failure_status,omitempty"`
+	MaxFailures               int      `json:"max_failures"`
+	WindowSeconds             int      `json:"window_seconds"`
+	BlockSeconds              int      `json:"block_seconds"`
+	StuffingFailuresPerMinute int      `json:"stuffing_failures_per_minute,omitempty"`
+	Action                    string   `json:"action,omitempty"`
+}
+
+// Bot configures bot scoring. Mode off disables it, log records scores at or above LogScore, block
+// also refuses scores at or above BlockScore (403).
+type Bot struct {
+	Mode       string `json:"mode"`
+	LogScore   int    `json:"log_score,omitempty"`
+	BlockScore int    `json:"block_score,omitempty"`
+	// VelocityPerTenSeconds adds to the score of an address sending more requests than this in 10 s.
+	VelocityPerTenSeconds int `json:"velocity_per_10s,omitempty"`
+}
+
+// Baseline raises a traffic-spike event when a minute has more than Factor times the learned
+// requests per minute (exponential average), and at least MinPerMinute. Detection only.
+type Baseline struct {
+	Factor       float64 `json:"factor"`
+	MinPerMinute int     `json:"min_per_minute"`
+}
+
+// Policy is the behavioural part of a site.
+type Policy struct {
+	RateLimits      []RateLimit `json:"rate_limits,omitempty"`
+	LoginProtection []LoginRule `json:"login_protection,omitempty"`
+	Bot             *Bot        `json:"bot,omitempty"`
+	Baseline        *Baseline   `json:"traffic_baseline,omitempty"`
+}
+
+// File is the content of behavior/<site>.json.
+type File struct {
+	Site   string `json:"site"`
+	Policy Policy `json:"policy"`
+}
+
+// Defaults.
+const (
+	DefaultLogScore        = 50
+	DefaultBlockScore      = 90
+	DefaultVelocity        = 100
+	DefaultBaselineFactor  = 5
+	DefaultBaselineMinimum = 600
+	MaxRules               = 32
+)
+
+var (
+	nameRE   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
+	pathRE   = regexp.MustCompile(`^/[A-Za-z0-9._~/-]*$`)
+	cookieRE = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,64}$`)
+	methodOK = map[string]bool{"GET": true, "HEAD": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true, "OPTIONS": true}
+)
+
+func methods(ms []string) ([]string, error) {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(ms))
+	for _, m := range ms {
+		m = strings.ToUpper(m)
+		if !methodOK[m] || seen[m] {
+			return nil, fmt.Errorf("invalid or duplicate method %q", m)
+		}
+		seen[m] = true
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+func action(a string) (string, error) {
+	switch a {
+	case "":
+		return ActionBlock, nil
+	case ActionBlock, ActionLog:
+		return a, nil
+	}
+	return "", fmt.Errorf("action must be block or log")
+}
+
+// Normalize validates the policy and applies defaults. A site without a bot or baseline section
+// gets bot scoring in log mode and the default baseline (both detection only).
+func (p *Policy) Normalize() error {
+	if len(p.RateLimits)+len(p.LoginProtection) > MaxRules {
+		return fmt.Errorf("more than %d behaviour rules", MaxRules)
+	}
+	names := map[string]bool{}
+	for i := range p.RateLimits {
+		r := &p.RateLimits[i]
+		if !nameRE.MatchString(r.Name) || names[r.Name] {
+			return fmt.Errorf("rate limit %d: invalid or duplicate name %q", i, r.Name)
+		}
+		names[r.Name] = true
+		if r.PathPrefix == "" {
+			r.PathPrefix = "/"
+		}
+		if !pathRE.MatchString(r.PathPrefix) {
+			return fmt.Errorf("rate limit %s: invalid path_prefix", r.Name)
+		}
+		var err error
+		if r.Methods, err = methods(r.Methods); err != nil {
+			return fmt.Errorf("rate limit %s: %w", r.Name, err)
+		}
+		switch r.Key {
+		case "":
+			r.Key = KeyIP
+		case KeyIP, KeySite:
+		case KeySession:
+			if !cookieRE.MatchString(r.SessionCookie) {
+				return fmt.Errorf("rate limit %s: key session needs session_cookie", r.Name)
+			}
+		default:
+			return fmt.Errorf("rate limit %s: key must be ip, session or site", r.Name)
+		}
+		if r.Key != KeySession && r.SessionCookie != "" {
+			return fmt.Errorf("rate limit %s: session_cookie only with key session", r.Name)
+		}
+		if r.Requests < 1 || r.Requests > 1000000 || r.WindowSeconds < 1 || r.WindowSeconds > 86400 || r.BlockSeconds < 0 || r.BlockSeconds > 86400 {
+			return fmt.Errorf("rate limit %s: requests 1-1000000, window_seconds 1-86400, block_seconds 0-86400", r.Name)
+		}
+		if r.Action, err = action(r.Action); err != nil {
+			return fmt.Errorf("rate limit %s: %w", r.Name, err)
+		}
+	}
+	for i := range p.LoginProtection {
+		l := &p.LoginProtection[i]
+		if !nameRE.MatchString(l.Name) || names[l.Name] {
+			return fmt.Errorf("login rule %d: invalid or duplicate name %q", i, l.Name)
+		}
+		names[l.Name] = true
+		if !pathRE.MatchString(l.Path) || l.Path == "/" {
+			return fmt.Errorf("login rule %s: path must be the login endpoint", l.Name)
+		}
+		var err error
+		if len(l.Methods) == 0 {
+			l.Methods = []string{"POST"}
+		}
+		if l.Methods, err = methods(l.Methods); err != nil {
+			return fmt.Errorf("login rule %s: %w", l.Name, err)
+		}
+		if len(l.FailureStatus) == 0 {
+			l.FailureStatus = []int{401}
+		}
+		for _, s := range l.FailureStatus {
+			if s < 300 || s > 599 {
+				return fmt.Errorf("login rule %s: failure_status must be 300-599", l.Name)
+			}
+		}
+		if l.MaxFailures < 1 || l.MaxFailures > 10000 || l.WindowSeconds < 1 || l.WindowSeconds > 86400 ||
+			l.BlockSeconds < 1 || l.BlockSeconds > 86400 || l.StuffingFailuresPerMinute < 0 || l.StuffingFailuresPerMinute > 1000000 {
+			return fmt.Errorf("login rule %s: max_failures 1-10000, window_seconds 1-86400, block_seconds 1-86400", l.Name)
+		}
+		if l.Action, err = action(l.Action); err != nil {
+			return fmt.Errorf("login rule %s: %w", l.Name, err)
+		}
+	}
+	if p.Bot == nil {
+		p.Bot = &Bot{Mode: ActionLog}
+	}
+	switch p.Bot.Mode {
+	case "off", ActionLog, ActionBlock:
+	default:
+		return fmt.Errorf("bot mode must be off, log or block")
+	}
+	if p.Bot.LogScore == 0 {
+		p.Bot.LogScore = DefaultLogScore
+	}
+	if p.Bot.BlockScore == 0 {
+		p.Bot.BlockScore = DefaultBlockScore
+	}
+	if p.Bot.VelocityPerTenSeconds == 0 {
+		p.Bot.VelocityPerTenSeconds = DefaultVelocity
+	}
+	if p.Bot.LogScore < 1 || p.Bot.LogScore > 100 || p.Bot.BlockScore < p.Bot.LogScore || p.Bot.BlockScore > 100 ||
+		p.Bot.VelocityPerTenSeconds < 1 || p.Bot.VelocityPerTenSeconds > 100000 {
+		return fmt.Errorf("bot: log_score 1-100, block_score log_score-100, velocity_per_10s 1-100000")
+	}
+	if p.Baseline == nil {
+		p.Baseline = &Baseline{Factor: DefaultBaselineFactor, MinPerMinute: DefaultBaselineMinimum}
+	}
+	if p.Baseline.Factor != 0 && (p.Baseline.Factor < 1.5 || p.Baseline.Factor > 100 || p.Baseline.MinPerMinute < 1) {
+		return fmt.Errorf("traffic_baseline: factor 1.5-100 (0 disables), min_per_minute >= 1")
+	}
+	return nil
+}
+
+// MatchMethod reports whether m is allowed by ms (empty = every method).
+func MatchMethod(ms []string, m string) bool {
+	if len(ms) == 0 {
+		return true
+	}
+	for _, x := range ms {
+		if x == m {
+			return true
+		}
+	}
+	return false
+}

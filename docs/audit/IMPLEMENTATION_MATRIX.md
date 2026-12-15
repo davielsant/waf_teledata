@@ -85,7 +85,11 @@ Tracked files: 129 at `8d326cc`. Code exists only in `poc/` (PoC + test harnesse
 
 | Feature | Status |
 |---|---|
-| Rate limiting (`waf_ratelimit`), bots (`waf_bot`), brute force, scanners, anomalies, campaigns | 5 (`dataplane/` empty). Only the per-site inspection concurrency limit exists (PoC) |
+| Rate limiting (`waf_ratelimit`): IP / session / site keys, path + method scope, block period | 1 (ADR-0012; unit tests, k6, lab e2e) |
+| Login brute force and credential-stuffing detection | 1 (lock by response status; stuffing event) |
+| Bot scoring (`waf_bot`), scanners, fake crawlers, verified crawlers by published ranges | 1 (k6, crawler allowlist test) |
+| Traffic baseline (spike detection) | 1 (detection only) |
+| Campaign correlation across sites / clustering | 5 (Phase 6 learning) |
 
 ## Phase 6 — Continuous learning
 

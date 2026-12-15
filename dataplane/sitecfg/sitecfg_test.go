@@ -195,3 +195,54 @@ func TestIntelDirective(t *testing.T) {
 		t.Error("invalid intel value accepted")
 	}
 }
+
+func TestBehaviorPolicyAndTrustedProxies(t *testing.T) {
+	raw := `{"trusted_proxies": ["203.0.113.0/24", "2001:db8::1"], "sites": [
+	  {"name": "shop", "hosts": ["shop.lab.test"], "origin": {"url": "http://origin-a:8080"}, "mode": "block", "tls": "internal",
+	   "rate_limits": [{"name": "api", "path_prefix": "/api", "requests": 100, "window_seconds": 60, "block_seconds": 30}],
+	   "login_protection": [{"name": "login", "path": "/rest/user/login", "max_failures": 5, "window_seconds": 300, "block_seconds": 900}],
+	   "bot": {"mode": "block"}},
+	  {"name": "blog", "hosts": ["blog.lab.test"], "origin": {"url": "http://origin-b:8080"}, "mode": "detect", "tls": "internal", "bot": {"mode": "off"}},
+	  {"name": "old", "hosts": ["old.lab.test"], "origin": {"url": "http://origin-b:8080"}, "mode": "maintenance", "tls": "internal"}]}`
+	c, err := Parse([]byte(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	shop := c.Sites[0]
+	if shop.LoginProtection[0].Methods[0] != "POST" || shop.LoginProtection[0].FailureStatus[0] != 401 || shop.RateLimits[0].Key != "ip" ||
+		shop.Bot.BlockScore != 90 || shop.Baseline.Factor != 5 {
+		t.Fatalf("defaults not applied: %+v", shop.Policy)
+	}
+	out, err := Render(RenderInput{Version: "20261215T100000Z-000", BundleDir: "/bundles/releases/x", Config: c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	for _, want := range []string{"trusted_proxies static 203.0.113.0/24 2001:db8::1/128", "client_ip_headers X-Forwarded-For",
+		"order waf_ratelimit after waf_intel", "order waf_bot after waf_ratelimit", "policy /bundles/releases/x/behavior/shop.json"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("rendered Caddyfile lacks %q", want)
+		}
+	}
+	blog := s[strings.Index(s, "# site blog "):]
+	blog = blog[:strings.Index(blog, "\n}\n")]
+	if !strings.Contains(blog, "waf_ratelimit {") || strings.Contains(blog, "waf_bot {") || !strings.Contains(blog, "mode monitor") {
+		t.Errorf("blog block:\n%s", blog)
+	}
+	files, err := BehaviorFiles(c)
+	if err != nil || len(files) != 2 || files["behavior/old.json"] != nil {
+		t.Fatalf("behaviour files: %v %v", len(files), err)
+	}
+	for name, bad := range map[string]string{
+		"wide proxy":        `"trusted_proxies": ["0.0.0.0/0"], "sites": [{"name": "a", "hosts": ["a.lab.test"], "origin": {"url": "http://o:80"}, "mode": "block", "tls": "internal"}]`,
+		"session no cookie": `"sites": [{"name": "a", "hosts": ["a.lab.test"], "origin": {"url": "http://o:80"}, "mode": "block", "tls": "internal", "rate_limits": [{"name": "s", "key": "session", "requests": 1, "window_seconds": 1}]}]`,
+		"zero requests":     `"sites": [{"name": "a", "hosts": ["a.lab.test"], "origin": {"url": "http://o:80"}, "mode": "block", "tls": "internal", "rate_limits": [{"name": "s", "requests": 0, "window_seconds": 1}]}]`,
+		"login on /":        `"sites": [{"name": "a", "hosts": ["a.lab.test"], "origin": {"url": "http://o:80"}, "mode": "block", "tls": "internal", "login_protection": [{"name": "l", "path": "/", "max_failures": 3, "window_seconds": 60, "block_seconds": 60}]}]`,
+		"bad bot mode":      `"sites": [{"name": "a", "hosts": ["a.lab.test"], "origin": {"url": "http://o:80"}, "mode": "block", "tls": "internal", "bot": {"mode": "challenge"}}]`,
+		"injection in path": `"sites": [{"name": "a", "hosts": ["a.lab.test"], "origin": {"url": "http://o:80"}, "mode": "block", "tls": "internal", "rate_limits": [{"name": "s", "path_prefix": "/x }\n respond 200", "requests": 1, "window_seconds": 1}]}]`,
+	} {
+		if _, err := Parse([]byte("{" + bad + "}")); err == nil {
+			t.Errorf("%s accepted", name)
+		}
+	}
+}

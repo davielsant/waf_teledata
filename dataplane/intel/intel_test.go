@@ -76,3 +76,27 @@ func TestParseRejectsInvalid(t *testing.T) {
 		t.Error("unknown field accepted")
 	}
 }
+
+func TestCrawlerVerification(t *testing.T) {
+	now := time.Now()
+	tb := snap(t,
+		Entry{CIDR: "66.249.64.0/27", Action: Allow, Expires: now.Add(time.Hour), Sources: []string{"googlebot"}},
+		Entry{CIDR: "10.231.250.210/32", Action: Allow, Expires: now.Add(time.Hour), Sources: []string{"googlebot-lab"}},
+		Entry{CIDR: "198.51.100.0/24", Action: Allow, Expires: now.Add(time.Hour), Sources: []string{"manual-allow"}},
+		Entry{CIDR: "203.0.113.0/24", Action: Allow, Expires: now.Add(-time.Second), Sources: []string{"googlebot"}},
+	)
+	for ip, want := range map[string]bool{"66.249.64.5": true, "10.231.250.210": true, "10.231.250.211": false, "198.51.100.1": false, "203.0.113.1": false} {
+		if got := tb.AllowedBy(netip.MustParseAddr(ip), now, "googlebot"); got != want {
+			t.Errorf("%s: verified=%v, want %v", ip, got, want)
+		}
+	}
+	if !tb.HasRanges("googlebot") || tb.HasRanges("bingbot") || (*Table)(nil).HasRanges("googlebot") {
+		t.Error("HasRanges")
+	}
+	if c, ok := ClaimedCrawler("Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"); !ok || c.Source != "googlebot" {
+		t.Error("Googlebot UA not recognised")
+	}
+	if _, ok := ClaimedCrawler("Mozilla/5.0 (Windows NT 10.0) Firefox/133.0"); ok {
+		t.Error("browser UA taken for a crawler")
+	}
+}

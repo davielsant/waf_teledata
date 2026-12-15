@@ -178,3 +178,32 @@ func TestReloadKeepsLastGoodAndExpiryIsLocal(t *testing.T) {
 	}
 	_ = spooled(t, spool)
 }
+
+func TestCrawlerStates(t *testing.T) {
+	dir := t.TempDir()
+	snapPath := filepath.Join(dir, "snapshot.json")
+	writeSnapshot(t, snapPath, "20261215T100000Z-000",
+		intel.Entry{CIDR: "10.231.250.210/32", Action: intel.Allow, Expires: time.Now().Add(time.Hour), Sources: []string{"googlebot-lab"}})
+	h := newHandler(t, snapPath, filepath.Join(dir, "spool"), "block")
+	state := func(ip, ua string) string {
+		r := httptest.NewRequest(http.MethodGet, "https://shop.lab.test/", nil)
+		r.Header.Set("User-Agent", ua)
+		vars := map[string]any{caddyhttp.ClientIPVarKey: ip}
+		r = r.WithContext(context.WithValue(r.Context(), caddyhttp.VarsCtxKey, vars))
+		if err := h.ServeHTTP(httptest.NewRecorder(), r, &okNext{}); err != nil {
+			t.Fatal(err)
+		}
+		s, _ := vars[VarCrawler].(string)
+		return s
+	}
+	for _, c := range []struct{ ip, ua, want string }{
+		{"10.231.250.210", "Mozilla/5.0 (compatible; Googlebot/2.1)", "verified:googlebot"},
+		{"10.231.250.211", "Mozilla/5.0 (compatible; Googlebot/2.1)", "fake:googlebot"},
+		{"10.231.250.211", "Mozilla/5.0 (compatible; bingbot/2.0)", "unverified:bingbot"}, // no bingbot ranges loaded
+		{"10.231.250.211", "Mozilla/5.0 Firefox/133.0", ""},
+	} {
+		if got := state(c.ip, c.ua); got != c.want {
+			t.Errorf("%s %q: %q, want %q", c.ip, c.ua, got, c.want)
+		}
+	}
+}

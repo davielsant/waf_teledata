@@ -1,4 +1,4 @@
-# Deploying WAF Teledata (Phases 1–4)
+# Deploying WAF Teledata (Phases 1–5)
 
 The data plane is `waf-proxy` (Caddy + Coraza + CRS 4.25.2 + own modules) and `waf-agent`. The proxy starts **fail-closed**: every host answers 503 and nothing is proxied until the agent applies a signed bundle. Configuration changes only arrive as Ed25519-signed bundles (ADR-0003). There is no admin API on TCP; it exists only as a Unix socket shared with the agent.
 
@@ -116,6 +116,33 @@ Upgrading an installation from before Phase 3: create the `waf_api` role first (
 - **Outbound access:** the worker is the only service on the `intel_egress` network. Allow HTTPS to `www.spamhaus.org` and `check.torproject.org` from the host.
 
 Upgrading from Phase 3: `bash scripts/upgrade-roles.sh` (creates `waf_intel` and its secret), then `docker compose up -d --build`.
+
+## 3.5 Behavioural protection (Phase 5)
+
+Each site may add a behavioural policy to its configuration (Dashboard → Protected sites → Behaviour policy, JSON). It ships in the signed bundle. See ADR-0012.
+
+```json
+{
+  "rate_limits": [{ "name": "api", "path_prefix": "/api", "requests": 100, "window_seconds": 60, "block_seconds": 60 }],
+  "login_protection": [{ "name": "login", "path": "/login", "max_failures": 5, "window_seconds": 300, "block_seconds": 900,
+                         "stuffing_failures_per_minute": 50 }],
+  "bot": { "mode": "block" },
+  "traffic_baseline": { "factor": 5, "min_per_minute": 600 }
+}
+```
+
+- **Rate limits:**
+  - `key` is `ip` (default), `session` (with `session_cookie`; the value is hashed, never stored) or `site`.
+  - Refused requests get 429 with `Retry-After`.
+- **Login protection:**
+  - It counts responses with `failure_status` (default 401); set the status your application uses for a failed login.
+  - Request bodies are never read.
+- **Bot scoring:**
+  - Logs by default; `"mode": "block"` refuses scores ≥ 90 (scanners, fake crawlers).
+  - Verified crawlers need their range sources (Dashboard → Threat intelligence; Google/Bing ship disabled, L-034).
+- **Traffic baseline:** reports spikes only.
+- **Detection-mode sites** log every behavioural decision and never refuse.
+- **Behind a CDN or load balancer:** set `TRUSTED_PROXIES` in `.env` (comma-separated CIDRs) and publish again. Otherwise every client shares the proxy's address and limits apply to all of them together.
 
 ## 4. Backup and restore
 

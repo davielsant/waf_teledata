@@ -91,6 +91,10 @@ No new code dependencies: `waf_intel` uses Caddy and zap (already listed), and `
 
 Data sources enabled by default follow §3: Spamhaus DROP (C, attribution shown in the dashboard), Tor bulk exit list (B, live score signal only, never redistributed). Googlebot and Bingbot ranges ship disabled (B, terms not re-read). abuse.ch stays excluded.
 
+## 3.5 Phase 5 (verified 2026-12-15)
+
+No new dependencies: `wafbehavior` uses Caddy, zap and the standard library. k6 (AGPL-3.0, §4) runs only as a test tool from the load generator.
+
 ## 4. Test / dev tools (not shipped)
 
 | Name | License | Note |

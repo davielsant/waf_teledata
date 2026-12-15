@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -76,6 +77,7 @@ type Table struct {
 	Entries int
 	v4, v6  []int // prefix lengths present, most specific first
 	m       map[netip.Prefix]entry
+	allowBy map[string]bool // sources that contribute allow entries
 }
 
 // Parse decodes and validates a snapshot. Every prefix must be canonical (host bits zero).
@@ -92,7 +94,7 @@ func Parse(raw []byte) (*Table, error) {
 	if len(s.Entries) > MaxEntries {
 		return nil, fmt.Errorf("intel snapshot: %d entries exceed the maximum %d", len(s.Entries), MaxEntries)
 	}
-	t := &Table{Version: s.Version, Entries: len(s.Entries), m: make(map[netip.Prefix]entry, len(s.Entries))}
+	t := &Table{Version: s.Version, Entries: len(s.Entries), m: make(map[netip.Prefix]entry, len(s.Entries)), allowBy: map[string]bool{}}
 	seen4, seen6 := map[int]bool{}, map[int]bool{}
 	for i, e := range s.Entries {
 		p, err := netip.ParsePrefix(e.CIDR)
@@ -123,6 +125,11 @@ func Parse(raw []byte) (*Table, error) {
 			return nil, fmt.Errorf("intel snapshot: duplicate prefix %s", p)
 		}
 		t.m[p] = entry{action: e.Action, score: e.Score, expires: e.Expires, cidr: p.String(), sources: e.Sources}
+		if e.Action == Allow {
+			for _, src := range e.Sources {
+				t.allowBy[src] = true
+			}
+		}
 		if p.Addr().Is4() {
 			seen4[p.Bits()] = true
 		} else {
@@ -176,4 +183,68 @@ func (t *Table) Lookup(addr netip.Addr, now time.Time) Verdict {
 		}
 	}
 	return best
+}
+
+// AllowedBy reports whether an unexpired allow entry from a source whose name starts with
+// sourcePrefix covers addr (verified crawler ranges: "googlebot", "bingbot", ...).
+func (t *Table) AllowedBy(addr netip.Addr, now time.Time, sourcePrefix string) bool {
+	if t == nil || !addr.IsValid() {
+		return false
+	}
+	addr = addr.Unmap()
+	lens := t.v6
+	if addr.Is4() {
+		lens = t.v4
+	}
+	for _, bits := range lens {
+		p, err := addr.Prefix(bits)
+		if err != nil {
+			continue
+		}
+		e, ok := t.m[p]
+		if !ok || e.action != Allow || !now.Before(e.expires) {
+			continue
+		}
+		for _, s := range e.sources {
+			if strings.HasPrefix(s, sourcePrefix) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// HasRanges reports whether the snapshot holds allow entries from a source whose name starts with
+// sourcePrefix, i.e. whether a claimed crawler can be verified at all.
+func (t *Table) HasRanges(sourcePrefix string) bool {
+	if t == nil {
+		return false
+	}
+	for s := range t.allowBy {
+		if strings.HasPrefix(s, sourcePrefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// Crawler is a search-engine crawler identified by its User-Agent token and verified by the
+// published address ranges loaded as allow sources named after it.
+type Crawler struct {
+	Token  string // case-insensitive User-Agent substring
+	Source string // allow-source name prefix holding its ranges
+}
+
+// Crawlers lists the crawlers that are verified by address range.
+var Crawlers = []Crawler{{Token: "googlebot", Source: "googlebot"}, {Token: "bingbot", Source: "bingbot"}}
+
+// ClaimedCrawler returns the crawler a User-Agent claims to be, if any.
+func ClaimedCrawler(ua string) (Crawler, bool) {
+	l := strings.ToLower(ua)
+	for _, c := range Crawlers {
+		if strings.Contains(l, c.Token) {
+			return c, true
+		}
+	}
+	return Crawler{}, false
 }

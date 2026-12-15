@@ -246,7 +246,7 @@ func (s *Server) validateNode(tx pgx.Tx, r *http.Request, site sitecfg.Site, rep
 	if acme.Email == "" {
 		acme.Email = "unset@invalid.example" // only to validate sites when ACME is not configured
 	}
-	raw, err := publish.MarshalConfig(acme, list)
+	raw, err := publish.MarshalConfig(acme, s.TrustedProxies, list)
 	if err != nil {
 		return site, err
 	}
@@ -388,7 +388,7 @@ func (s *Server) handlePublish(w http.ResponseWriter, r *http.Request) {
 			}
 			sites = append(sites, st)
 		}
-		raw, err := publish.MarshalConfig(s.ACME, sites)
+		raw, err := publish.MarshalConfig(s.ACME, s.TrustedProxies, sites)
 		if err != nil {
 			return err
 		}

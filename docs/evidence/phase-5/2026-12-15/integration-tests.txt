@@ -1,0 +1,58 @@
+1/u security_events (26.450281ms)
+2/u dashboard (53.551471ms)
+3/u intel (69.818004ms)
+3/d intel (12.149503ms)
+2/d dashboard (27.962017ms)
+1/d security_events (43.323916ms)
+1/u security_events (25.747492ms)
+2/u dashboard (54.818446ms)
+3/u intel (72.509133ms)
+MIGRATIONS up/down/up: OK
+=== RUN   TestAuthenticationLockoutMFAAndSessions
+--- PASS: TestAuthenticationLockoutMFAAndSessions (4.08s)
+=== RUN   TestPasswordChangeRequired
+--- PASS: TestPasswordChangeRequired (1.39s)
+=== RUN   TestCSRFProtection
+--- PASS: TestCSRFProtection (0.72s)
+=== RUN   TestRBACMatrix
+--- PASS: TestRBACMatrix (3.14s)
+=== RUN   TestTenantIsolation
+--- PASS: TestTenantIsolation (1.31s)
+=== RUN   TestAuditChainVerificationDetectsTampering
+--- PASS: TestAuditChainVerificationDetectsTampering (0.72s)
+=== RUN   TestXSSResistanceAndHeaders
+--- PASS: TestXSSResistanceAndHeaders (0.74s)
+=== RUN   TestPublishSignedBundle
+--- PASS: TestPublishSignedBundle (0.74s)
+=== RUN   TestIntelSnapshotCorroborationExpiryAndAudit
+--- PASS: TestIntelSnapshotCorroborationExpiryAndAudit (1.54s)
+PASS
+ok  	github.com/davielsant/waf_teledata/controlplane/api	16.092s
+=== RUN   TestPasswordHashAndVerify
+--- PASS: TestPasswordHashAndVerify (1.43s)
+=== RUN   TestPasswordPolicy
+--- PASS: TestPasswordPolicy (0.00s)
+=== RUN   TestTOTPVectorsAndReplay
+--- PASS: TestTOTPVectorsAndReplay (0.00s)
+=== RUN   TestSealerBindsUser
+--- PASS: TestSealerBindsUser (0.00s)
+PASS
+ok  	github.com/davielsant/waf_teledata/controlplane/authn	2.961s
+=== RUN   TestParseFileSkipsMalformed
+--- PASS: TestParseFileSkipsMalformed (0.00s)
+=== RUN   TestIngestIdempotentAndIsolated
+--- PASS: TestIngestIdempotentAndIsolated (0.19s)
+=== RUN   TestSanitizeRemovesNUL
+--- PASS: TestSanitizeRemovesNUL (0.00s)
+PASS
+ok  	github.com/davielsant/waf_teledata/controlplane/ingest	1.224s
+=== RUN   TestCorroborationRule
+--- PASS: TestCorroborationRule (0.00s)
+=== RUN   TestParseFeeds
+--- PASS: TestParseFeeds (0.00s)
+=== RUN   TestFetcherRefusesNonPublicDestinations
+--- PASS: TestFetcherRefusesNonPublicDestinations (0.01s)
+=== RUN   TestWorkerOutageRemovalAndPrivileges
+--- PASS: TestWorkerOutageRemovalAndPrivileges (0.18s)
+PASS
+ok  	github.com/davielsant/waf_teledata/controlplane/intel	1.217s

@@ -130,6 +130,11 @@ func serve(logger *slog.Logger) error {
 		defer cancel()
 		_ = srv.Shutdown(sctx)
 	}()
+	for _, p := range strings.Split(os.Getenv("TRUSTED_PROXIES"), ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			s.TrustedProxies = append(s.TrustedProxies, p)
+		}
+	}
 	if s.SigningKey != nil && s.BundlesDir != "" {
 		go s.RunIntelPublisher(ctx, time.Minute)
 	}

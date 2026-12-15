@@ -30,7 +30,7 @@ x-hardened: &hardened
 services:
   waf-proxy:
     <<: *hardened
-    image: ${WAF_PROXY_IMAGE:-waf-teledata/proxy:phase4}
+    image: ${WAF_PROXY_IMAGE:-waf-teledata/proxy:phase5}
     build: { context: ../dataplane, dockerfile: caddy/Dockerfile }
     # Lets the non-root user bind 80/443 without any capability (namespaced sysctl).
     sysctls: { net.ipv4.ip_unprivileged_port_start: "0" }
@@ -51,7 +51,7 @@ services:
 
   waf-agent:
     <<: *hardened
-    image: ${WAF_AGENT_IMAGE:-waf-teledata/agent:phase4}
+    image: ${WAF_AGENT_IMAGE:-waf-teledata/agent:phase5}
     build: { context: ../dataplane, dockerfile: Dockerfile.agent, target: agent }
     command: ["run", "-probe-addr", "waf-proxy:443", "-interval", "5s"]
     volumes:
@@ -93,7 +93,7 @@ services:
 
   ingestor:
     <<: *hardened
-    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase4}
+    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase5}
     build: { context: .., dockerfile: controlplane/Dockerfile }
     environment:
       DATABASE_URL: postgres://waf_ingestor@postgres:5432/waf?sslmode=disable
@@ -107,7 +107,7 @@ services:
 
   api:
     <<: *hardened
-    image: ${WAF_API_IMAGE:-waf-teledata/api:phase4}
+    image: ${WAF_API_IMAGE:-waf-teledata/api:phase5}
     build: { context: .., dockerfile: controlplane/Dockerfile.api }
     environment:
       DATABASE_URL: postgres://waf_api@postgres:5432/waf?sslmode=disable
@@ -117,6 +117,8 @@ services:
       ACME_EMAIL: ${ACME_EMAIL:-}
       ACME_CA: ${ACME_CA:-}
       SECURE_COOKIES: ${API_SECURE_COOKIES:-false}
+      # CDN / load-balancer ranges whose X-Forwarded-For is trusted (comma-separated CIDRs); empty: none.
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
     secrets: [pg_api_password, mfa_key, bundle_signing_key]
     ports: ["${MGMT_IP:-127.0.0.1}:8443:8443"]
     volumes: ["bundles:/bundles"]
@@ -127,7 +129,7 @@ services:
 
   intel-worker:
     <<: *hardened
-    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase4}
+    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase5}
     entrypoint: ["/usr/local/bin/intel-worker"]
     command: ["run"]
     environment:

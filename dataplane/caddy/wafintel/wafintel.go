@@ -44,6 +44,12 @@ const (
 	RuleSignal = 100901
 )
 
+// Request variables read by waf_ratelimit and waf_bot.
+const (
+	VarCrawler = "waf_crawler"     // "verified:", "fake:" or "unverified:" + source when the User-Agent claims a crawler
+	VarScore   = "waf_intel_score" // reputation score (int) of score entries
+)
+
 // Tunables (variables for tests).
 var (
 	ReloadInterval = 5 * time.Second
@@ -121,7 +127,25 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyht
 		return next.ServeHTTP(w, r)
 	}
 	now := h.now()
-	v := h.loader.table().Lookup(addr, now)
+	t := h.loader.table()
+	// Crawler verification for waf_ratelimit / waf_bot: a claimed crawler is verified only from its
+	// published ranges (no reverse DNS on the request path).
+	if c, ok := intel.ClaimedCrawler(r.UserAgent()); ok {
+		// Without the crawler's ranges in the snapshot it cannot be verified either way: never call
+		// it fake (a real crawler would be refused), only unverified.
+		state := "unverified:"
+		switch {
+		case t.AllowedBy(addr, now, c.Source):
+			state = "verified:"
+		case t.HasRanges(c.Source):
+			state = "fake:"
+		}
+		caddyhttp.SetVar(r.Context(), VarCrawler, state+c.Source)
+	}
+	v := t.Lookup(addr, now)
+	if v.Action == intel.Score {
+		caddyhttp.SetVar(r.Context(), VarScore, v.Score)
+	}
 	switch v.Action {
 	case intel.Block:
 		action := "detected"

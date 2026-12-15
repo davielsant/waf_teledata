@@ -1,0 +1,35 @@
+--- PASS: TestLookupPrecedenceAndExpiry (0.00s)
+--- PASS: TestParseRejectsInvalid (0.00s)
+--- PASS: TestCrawlerVerification (0.00s)
+ok  	github.com/davielsant/waf_teledata/dataplane/intel	1.033s
+--- PASS: TestApplyThenRollbackScenarios (2.26s)
+--- PASS: TestTamperedBundleIsNeverLoaded (0.01s)
+--- PASS: TestFirstBundleFailingFallsBackToBootstrap (2.06s)
+--- PASS: TestIntelChannel (0.02s)
+ok  	github.com/davielsant/waf_teledata/dataplane/agent	5.371s
+--- PASS: TestParseAppliesDefaultsAndRenders (0.00s)
+--- PASS: TestRejectsInjectionAndBadValues (0.00s)
+--- PASS: TestExclusionsAndEventsRender (0.00s)
+--- PASS: TestRejectsUnsafeExclusions (0.00s)
+--- PASS: TestAllowedMethods (0.00s)
+--- PASS: TestIntelDirective (0.00s)
+--- PASS: TestBehaviorPolicyAndTrustedProxies (0.00s)
+ok  	github.com/davielsant/waf_teledata/dataplane/sitecfg	1.108s
+--- PASS: TestRateLimitKeysBlockAndCrawlers (0.41s)
+--- PASS: TestMonitorModeOnlyLogs (0.40s)
+--- PASS: TestLoginBruteForceAndStuffing (0.49s)
+--- PASS: TestBaselineSpike (0.41s)
+--- PASS: TestBotScoring (0.41s)
+--- PASS: TestStoreIsBounded (0.00s)
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/wafbehavior	3.221s
+--- PASS: TestBlockMonitorSignalAndAllow (0.41s)
+--- PASS: TestReloadKeepsLastGoodAndExpiryIsLocal (1.90s)
+--- PASS: TestCrawlerStates (0.00s)
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/wafintel	3.403s
+--- PASS: TestBlockedEventIsRedacted (0.31s)
+--- PASS: TestDetectionOnlyEventAndBenignNotLogged (0.30s)
+--- PASS: TestEnqueueNeverBlocksAndCountsDrops (0.00s)
+--- PASS: TestSpoolCapDropsInsteadOfFillingDisk (0.00s)
+--- PASS: TestRedactHelpers (0.00s)
+--- PASS: TestCleanRemovesNULAndInvalidUTF8 (0.00s)
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/wafevents	1.650s

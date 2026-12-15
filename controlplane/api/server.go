@@ -38,18 +38,19 @@ const (
 
 // Server holds the API dependencies.
 type Server struct {
-	Pool          *pgxpool.Pool
-	Sealer        *authn.Sealer
-	Logger        *slog.Logger
-	BundlesDir    string // shared bundles volume: inbox/ is written, state.json is read
-	SigningKey    ed25519.PrivateKey
-	ACME          sitecfg.ACME
-	ACMECARoot    []byte
-	RulesDir      string         // own rule files shipped in every bundle
-	StaticDir     string         // built SPA (web/dist)
-	SecureCookies bool           // true behind TLS: __Host- prefix and Secure flag
-	IntelURLs     *intel.Fetcher // URL policy for feed sources added in the dashboard (lab: private/http allowed)
-	Now           func() time.Time
+	Pool           *pgxpool.Pool
+	Sealer         *authn.Sealer
+	Logger         *slog.Logger
+	BundlesDir     string // shared bundles volume: inbox/ is written, state.json is read
+	SigningKey     ed25519.PrivateKey
+	ACME           sitecfg.ACME
+	ACMECARoot     []byte
+	RulesDir       string         // own rule files shipped in every bundle
+	StaticDir      string         // built SPA (web/dist)
+	SecureCookies  bool           // true behind TLS: __Host- prefix and Secure flag
+	TrustedProxies []string       // node-wide CDN / load-balancer ranges rendered into every bundle
+	IntelURLs      *intel.Fetcher // URL policy for feed sources added in the dashboard (lab: private/http allowed)
+	Now            func() time.Time
 
 	limiter ipLimiter
 	pubMu   sync.Mutex

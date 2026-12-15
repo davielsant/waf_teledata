@@ -8,14 +8,22 @@
       "mode": "block",
       "tls": "acme",
       "max_args": 1000,
-      "inspect_max": 16
+      "inspect_max": 16,
+      "rate_limits": [
+        { "name": "api", "path_prefix": "/api", "requests": 20, "window_seconds": 10, "block_seconds": 30 }
+      ],
+      "bot": { "mode": "block" }
     },
     {
       "name": "blog",
       "hosts": ["blog.lab.test"],
       "origin": { "url": "http://origin-b:8080" },
       "mode": "detect",
-      "tls": "acme"
+      "tls": "acme",
+      "rate_limits": [
+        { "name": "api", "path_prefix": "/api", "requests": 20, "window_seconds": 10 }
+      ],
+      "traffic_baseline": { "factor": 3, "min_per_minute": 60 }
     },
     {
       "name": "juice",
@@ -24,7 +32,18 @@
       "mode": "block",
       "tls": "acme",
       "probe_path": "/rest/admin/application-version",
-      "allowed_methods": ["GET", "HEAD", "POST", "OPTIONS", "PUT", "PATCH", "DELETE"]
+      "allowed_methods": ["GET", "HEAD", "POST", "OPTIONS", "PUT", "PATCH", "DELETE"],
+      "login_protection": [
+        {
+          "name": "login",
+          "path": "/rest/user/login",
+          "max_failures": 5,
+          "window_seconds": 120,
+          "block_seconds": 60,
+          "stuffing_failures_per_minute": 20
+        }
+      ],
+      "bot": { "mode": "block" }
     }
   ]
 }

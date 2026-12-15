@@ -1,0 +1,30 @@
+PASS site shop behaviour policy accepted by the dashboard
+PASS site blog behaviour policy accepted by the dashboard
+PASS site juice behaviour policy accepted by the dashboard
+PASS invalid behaviour policy refused (422) -> site shop: rate limit x: requests 1-1000000, window_seconds 1-86400, block_seconds 0-86400
+PASS bundle with waf_ratelimit / waf_bot published and applied -> 20261215T143531Z-000
+PASS trusted proxy rendered from TRUSTED_PROXIES
+PASS behaviour handlers rendered
+PASS crawler range source created -> {'error': 'a source with this name exists'}
+PASS crawler range fetched
+PASS verified crawler: 40 requests on a 20/10 s limit all served -> 200
+PASS Googlebot User-Agent from outside the published range refused (403) -> ['403', '403', '403']
+PASS behind the trusted proxy, client 198.51.100.77 is limited -> 5
+PASS another client behind the same proxy is not affected
+PASS a forged X-Forwarded-For from an untrusted address is ignored
+PASS 5 failed logins reach the application, then the address is locked (429) -> ['401', '401', '401', '401', '401', '429', '429']
+PASS lock kept across a new configuration bundle
+PASS other addresses can still log in (not locked)
+PASS stuffing addresses stay below the per-address lock -> 401
+PASS credential stuffing event raised -> 20 failed logins from 5 addresses in the current minute
+learning the baseline for 6 minutes
+PASS detection-mode site served the whole spike -> 300
+PASS traffic spike above the learned baseline reported -> 61 requests this minute, threshold 60
+PASS rate-limit events recorded with the forwarded client address -> 1
+PASS rate-limit events are summarized (one per key and minute, not per request)
+PASS brute-force events recorded -> 3
+PASS fake crawler refusal recorded as a bot event -> 1
+PASS verified crawler never scored
+PASS overview shows the behavioural categories -> ['bot', 'brute-force', 'credential-stuffing', 'other', 'rate-limit', 'reputation-ip', 'sqli', 'traffic-spike', 'xss']
+PASS audit hash chain verifies -> {'records': 63, 'ok': True}
+TOTAL: PASS=28 FAIL=0

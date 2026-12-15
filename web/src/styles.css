@@ -350,7 +350,8 @@ tr.detail-row > td {
 
 /* forms */
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: var(--text);
   background: var(--panel);
@@ -360,7 +361,8 @@ select {
   min-width: 0;
 }
 input:focus,
-select:focus {
+select:focus,
+textarea:focus {
   outline: 2px solid var(--accent);
   outline-offset: -1px;
 }
@@ -539,4 +541,12 @@ code {
   .excl-row {
     grid-template-columns: 1fr;
   }
+}
+fieldset.stack {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+textarea {
+  width: 100%;
+  resize: vertical;
 }

@@ -1,0 +1,72 @@
+# k6 grafana/k6:2.4.0 (sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276) from waf-loadgen against the WAF, 2026-12-15T14:44:28Z
+
+
+  █ THRESHOLDS 
+
+    browser_served_200
+    ✓ 'count==5' count=5
+
+    burst_refused
+    ✓ 'count>=34' count=40
+
+    burst_served
+    ✓ 'count>=20' count=20
+    ✓ 'count<=26' count=20
+
+    detect_site_served
+    ✓ 'count==40' count=40
+
+    fake_crawler_refused_403
+    ✓ 'count==5' count=5
+
+    login_failed_401
+    ✓ 'count==5' count=5
+
+    login_locked_429
+    ✓ 'count==4' count=4
+
+    scanner_refused_403
+    ✓ 'count==5' count=5
+
+    steady_refused
+    ✓ 'count==0' count=0
+
+    steady_served
+    ✓ 'count>=18' count=21
+
+
+  █ TOTAL RESULTS 
+
+    CUSTOM
+    burst_refused..................: 40     0.399497/s
+    burst_served...................: 20     0.199748/s
+    detect_site_served.............: 40     0.399497/s
+    fake_crawler_refused_403.......: 5      0.049937/s
+    login_failed_401...............: 5      0.049937/s
+    login_locked_429...............: 4      0.03995/s
+    scanner_refused_403............: 5      0.049937/s
+    steady_refused.................: 0      0/s
+    steady_served..................: 21     0.209736/s
+
+    HTTP
+    http_req_duration..............: avg=3.23ms min=482.98µs med=2.83ms max=33.79ms p(90)=4.15ms p(95)=4.84ms
+      { expected_response:true }...: avg=3.44ms min=2.56ms   med=3.3ms  max=6.38ms  p(90)=4.17ms p(95)=4.74ms
+    http_req_failed................: 40.68% 59 out of 145
+    http_reqs......................: 145    1.448176/s
+
+    EXECUTION
+    iteration_duration.............: avg=3.79ms min=599.14µs med=3.07ms max=33.96ms p(90)=6.11ms p(95)=8.57ms
+    iterations.....................: 135    1.348302/s
+    vus............................: 0      min=0         max=0
+    vus_max........................: 3      min=3         max=3
+
+    NETWORK
+    data_received..................: 31 kB  314 B/s
+    data_sent......................: 16 kB  156 B/s
+
+    BROWSER
+    browser_served_200.............: 5      0.049937/s
+
+
+
+k6 exit=0

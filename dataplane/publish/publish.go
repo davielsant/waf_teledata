@@ -56,6 +56,13 @@ func Build(in Input) (string, error) {
 		return "", err
 	}
 	files["Caddyfile"] = caddyfile
+	behaviorFiles, err := sitecfg.BehaviorFiles(cfg)
+	if err != nil {
+		return "", err
+	}
+	for name, b := range behaviorFiles {
+		files[name] = b
+	}
 	m := bundle.Manifest{Version: version, Created: in.Now.UTC(), Entry: "Caddyfile", Probes: Probes(cfg)}
 	if err := bundle.Write(filepath.Join(in.OutDir, version), m, files, in.Key); err != nil {
 		return "", err
@@ -83,7 +90,8 @@ func Probes(cfg *sitecfg.Config) []bundle.Probe {
 	return ps
 }
 
-// MarshalConfig serialises a configuration for Build.
-func MarshalConfig(acme sitecfg.ACME, sites []sitecfg.Site) ([]byte, error) {
-	return json.Marshal(sitecfg.Config{ACME: acme, Sites: sites})
+// MarshalConfig serialises a configuration for Build. trustedProxies are the node's CDN / load
+// balancer ranges (may be empty).
+func MarshalConfig(acme sitecfg.ACME, trustedProxies []string, sites []sitecfg.Site) ([]byte, error) {
+	return json.Marshal(sitecfg.Config{ACME: acme, Sites: sites, TrustedProxies: trustedProxies})
 }
