@@ -15,7 +15,7 @@ Design: ADR-0015. Evidence: `docs/evidence/phase-9/2026-12-16/`: `db-test.log` (
 | P9-05 | **Two-node configuration sync:** a second node (own compose project, pull mode, own token) applies the same signed bundle as the first, serves the same traffic and blocks the same attacks; a new publication reaches both nodes; unknown or disabled tokens are refused; hostile archives (path traversal, symlinks, absolute paths) are refused | lab `e2e.txt`; `dataplane/agent` `TestPullModeFetchesOnlyWhatIsNew`, `TestExtractRefusesUnsafeEntries`; `TestCrossTenantNegativeSuite` §7; lab: node 2 applied the same version as node 1, served and blocked the same requests, and a new publication reached both nodes in 3 s | ☑ |
 | P9-06 | **Usage metering:** every inspected request counted per site and minute by the proxy, stored once by the ingestor (idempotent), visible to the organization per day and site and to the platform as per-organization totals | `wafbehavior` `TestUsageMetering`, `ingest` (idempotent records); lab `e2e.txt`: 20 test requests through both nodes, 31 counted for the site (the count also includes the agents' probes and the earlier requests of the run), the same total in the platform view | ☑ |
 | P9-07 | **No regression:** earlier phases' integration tests pass on the new schema; the Phase 7 lab test passes on the Phase 9 images | `db-test.log`; `unit-tests.txt`; `regression-phase7-e2e.txt` (51/51) | ☑ |
-| P9-08 | CI green on the phase's commit | CI run | PENDING |
+| P9-08 | CI green on the phase's commit | CI run 49807749646 green (15/15 jobs, including `db`, `vulncheck` and the Trivy gate in `images`) on commit 0a050eb | ☑ |
 
 ## Defects and issues found while building and testing Phase 9 (fixed unless stated)
 
