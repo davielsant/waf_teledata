@@ -45,6 +45,7 @@ type RateLimit struct {
 	logins   []loginRule
 	baseline *baseline
 	em       *emitter
+	usage    *usageEntry
 	logger   *zap.Logger
 	now      func() time.Time
 }
@@ -88,6 +89,7 @@ func (h *RateLimit) setup() error {
 	if h.em, err = newEmitter(h.Site, h.Spool); err != nil {
 		return fmt.Errorf("waf_ratelimit: %w", err)
 	}
+	h.usage = usageFor(h.Site, h.Spool, h.em.spool)
 	for _, r := range p.RateLimits {
 		id := fmt.Sprintf("rl|%s|%s|%s|%d|%d", h.Site, r.Name, r.Key, r.Requests, r.WindowSeconds)
 		h.limits = append(h.limits, rateRule{RateLimit: r, lim: limiterFor(id, float64(r.Requests), float64(r.Requests)/float64(r.WindowSeconds))})
@@ -109,6 +111,7 @@ func matchPrefix(path, prefix string) bool {
 
 // ServeHTTP applies the site's rules in order; nothing here waits on I/O.
 func (h *RateLimit) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyhttp.Handler) error {
+	h.usage.n.Add(1) // usage metering: every request the site receives
 	now := h.now()
 	ip := clientIP(r)
 	if h.baseline != nil {

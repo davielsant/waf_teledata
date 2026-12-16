@@ -20,8 +20,9 @@ import (
 // SnapshotFile is the entry file of an intel bundle and the file the proxy reads.
 const SnapshotFile = "snapshot.json"
 
-// Format is the snapshot format version.
-const Format = 1
+// Format is the snapshot format version written by the control plane. Format 2 adds the optional
+// per-organization scope of an entry (ADR-0015); format 1 snapshots (no scopes) are still read.
+const Format = 2
 
 // MaxEntries bounds a snapshot (memory on the proxy).
 const MaxEntries = 500000
@@ -43,6 +44,8 @@ type Entry struct {
 	Score   int       `json:"score,omitempty"` // 0-100, score entries only
 	Expires time.Time `json:"expires"`
 	Sources []string  `json:"sources,omitempty"`
+	// Org limits the entry to the sites of one organization ("" = every site: feeds, protected ranges).
+	Org string `json:"org,omitempty"`
 }
 
 // Snapshot is the content of snapshot.json.
@@ -53,7 +56,16 @@ type Snapshot struct {
 	Entries   []Entry   `json:"entries"`
 }
 
-var sourceRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}$`)
+var (
+	sourceRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}$`)
+	orgRE    = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+)
+
+// key scopes a prefix: org "" is global.
+type key struct {
+	org string
+	p   netip.Prefix
+}
 
 // Verdict is the result of a lookup.
 type Verdict struct {
@@ -76,7 +88,7 @@ type Table struct {
 	Version string
 	Entries int
 	v4, v6  []int // prefix lengths present, most specific first
-	m       map[netip.Prefix]entry
+	m       map[key]entry
 	allowBy map[string]bool // sources that contribute allow entries
 }
 
@@ -88,13 +100,13 @@ func Parse(raw []byte) (*Table, error) {
 	if err := dec.Decode(&s); err != nil {
 		return nil, fmt.Errorf("parse intel snapshot: %w", err)
 	}
-	if s.Format != Format {
+	if s.Format != 1 && s.Format != Format {
 		return nil, fmt.Errorf("intel snapshot: unsupported format %d", s.Format)
 	}
 	if len(s.Entries) > MaxEntries {
 		return nil, fmt.Errorf("intel snapshot: %d entries exceed the maximum %d", len(s.Entries), MaxEntries)
 	}
-	t := &Table{Version: s.Version, Entries: len(s.Entries), m: make(map[netip.Prefix]entry, len(s.Entries)), allowBy: map[string]bool{}}
+	t := &Table{Version: s.Version, Entries: len(s.Entries), m: make(map[key]entry, len(s.Entries)), allowBy: map[string]bool{}}
 	seen4, seen6 := map[int]bool{}, map[int]bool{}
 	for i, e := range s.Entries {
 		p, err := netip.ParsePrefix(e.CIDR)
@@ -121,11 +133,15 @@ func Parse(raw []byte) (*Table, error) {
 				return nil, fmt.Errorf("intel snapshot: entry %d: invalid source %q", i, src)
 			}
 		}
-		if _, dup := t.m[p]; dup {
+		if e.Org != "" && (s.Format < 2 || !orgRE.MatchString(e.Org)) {
+			return nil, fmt.Errorf("intel snapshot: entry %d: invalid organization scope", i)
+		}
+		k := key{e.Org, p}
+		if _, dup := t.m[k]; dup {
 			return nil, fmt.Errorf("intel snapshot: duplicate prefix %s", p)
 		}
-		t.m[p] = entry{action: e.Action, score: e.Score, expires: e.Expires, cidr: p.String(), sources: e.Sources}
-		if e.Action == Allow {
+		t.m[k] = entry{action: e.Action, score: e.Score, expires: e.Expires, cidr: p.String(), sources: e.Sources}
+		if e.Action == Allow && e.Org == "" {
 			for _, src := range e.Sources {
 				t.allowBy[src] = true
 			}
@@ -149,8 +165,14 @@ func Parse(raw []byte) (*Table, error) {
 	return t, nil
 }
 
-// Lookup returns the verdict for addr at time now. Expired entries are ignored. A nil table matches nothing.
-func (t *Table) Lookup(addr netip.Addr, now time.Time) Verdict {
+// Lookup returns the verdict of the global entries for addr at time now (LookupOrg with no
+// organization).
+func (t *Table) Lookup(addr netip.Addr, now time.Time) Verdict { return t.LookupOrg(addr, "", now) }
+
+// LookupOrg returns the verdict for addr on a site of organization org: global entries and that
+// organization's entries together; allow wins, then the most specific block, then the highest score.
+// Another organization's entries never apply. Expired entries are ignored. A nil table matches nothing.
+func (t *Table) LookupOrg(addr netip.Addr, org string, now time.Time) Verdict {
 	if t == nil || !addr.IsValid() {
 		return Verdict{}
 	}
@@ -165,20 +187,26 @@ func (t *Table) Lookup(addr netip.Addr, now time.Time) Verdict {
 		if err != nil {
 			continue
 		}
-		e, ok := t.m[p]
-		if !ok || !now.Before(e.expires) {
-			continue
+		scopes := []string{""}
+		if org != "" {
+			scopes = append(scopes, org)
 		}
-		switch e.action {
-		case Allow:
-			return Verdict{Action: Allow, CIDR: e.cidr, Sources: e.sources}
-		case Block:
-			if best.Action != Block { // most specific block wins
-				best = Verdict{Action: Block, CIDR: e.cidr, Sources: e.sources}
+		for _, sc := range scopes {
+			e, ok := t.m[key{sc, p}]
+			if !ok || !now.Before(e.expires) {
+				continue
 			}
-		case Score:
-			if best.Action == "" || (best.Action == Score && e.score > best.Score) {
-				best = Verdict{Action: Score, Score: e.score, CIDR: e.cidr, Sources: e.sources}
+			switch e.action {
+			case Allow:
+				return Verdict{Action: Allow, CIDR: e.cidr, Sources: e.sources}
+			case Block:
+				if best.Action != Block { // most specific block wins
+					best = Verdict{Action: Block, CIDR: e.cidr, Sources: e.sources}
+				}
+			case Score:
+				if best.Action == "" || (best.Action == Score && e.score > best.Score) {
+					best = Verdict{Action: Score, Score: e.score, CIDR: e.cidr, Sources: e.sources}
+				}
 			}
 		}
 	}
@@ -201,7 +229,7 @@ func (t *Table) AllowedBy(addr netip.Addr, now time.Time, sourcePrefix string) b
 		if err != nil {
 			continue
 		}
-		e, ok := t.m[p]
+		e, ok := t.m[key{"", p}] // crawler ranges are global
 		if !ok || e.action != Allow || !now.Before(e.expires) {
 			continue
 		}

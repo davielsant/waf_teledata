@@ -57,7 +57,7 @@ func TestLookupPrecedenceAndExpiry(t *testing.T) {
 func TestParseRejectsInvalid(t *testing.T) {
 	exp := time.Now().Add(time.Hour)
 	bad := []Snapshot{
-		{Format: 2},
+		{Format: 3}, // unknown format
 		{Format: Format, Entries: []Entry{{CIDR: "203.0.113.1/24", Action: Block, Expires: exp}}}, // non-canonical
 		{Format: Format, Entries: []Entry{{CIDR: "nonsense", Action: Block, Expires: exp}}},
 		{Format: Format, Entries: []Entry{{CIDR: "203.0.113.0/24", Action: "deny", Expires: exp}}},
@@ -98,5 +98,51 @@ func TestCrawlerVerification(t *testing.T) {
 	}
 	if _, ok := ClaimedCrawler("Mozilla/5.0 (Windows NT 10.0) Firefox/133.0"); ok {
 		t.Error("browser UA taken for a crawler")
+	}
+}
+
+// Phase 9 (ADR-0015): an organization's entries apply to its sites only; its allow entries can
+// override a global block for itself, never for others.
+func TestOrganizationScope(t *testing.T) {
+	a, b := "00000000-0000-0000-0000-0000000000a1", "00000000-0000-0000-0000-0000000000b2"
+	exp := time.Now().Add(time.Hour)
+	snap := Snapshot{Format: Format, Version: "v", Entries: []Entry{
+		{CIDR: "198.51.100.7/32", Action: Block, Expires: exp, Sources: []string{"manual"}, Org: a},
+		{CIDR: "203.0.113.0/24", Action: Block, Expires: exp, Sources: []string{"spamhaus-drop-v4"}},
+		{CIDR: "203.0.113.9/32", Action: Allow, Expires: exp, Sources: []string{"manual-allow"}, Org: b},
+	}}
+	raw, _ := json.Marshal(snap)
+	tb, err := Parse(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	cases := []struct {
+		ip, org string
+		want    Action
+	}{
+		{"198.51.100.7", a, Block}, {"198.51.100.7", b, ""}, {"198.51.100.7", "", ""},
+		{"203.0.113.9", a, Block}, {"203.0.113.9", b, Allow}, {"203.0.113.10", b, Block},
+	}
+	for _, c := range cases {
+		if v := tb.LookupOrg(netip.MustParseAddr(c.ip), c.org, now); v.Action != c.want {
+			t.Errorf("%s for org %q: %q, want %q", c.ip, c.org, v.Action, c.want)
+		}
+	}
+	// Format 1 snapshots still load; an organization scope needs format 2 and a valid id.
+	old := Snapshot{Format: 1, Version: "v", Entries: []Entry{{CIDR: "192.0.2.0/24", Action: Block, Expires: exp}}}
+	raw, _ = json.Marshal(old)
+	if _, err := Parse(raw); err != nil {
+		t.Fatalf("format 1: %v", err)
+	}
+	old.Entries[0].Org = a
+	raw, _ = json.Marshal(old)
+	if _, err := Parse(raw); err == nil {
+		t.Fatal("org scope accepted in format 1")
+	}
+	snap.Entries[0].Org = "not-an-org"
+	raw, _ = json.Marshal(snap)
+	if _, err := Parse(raw); err == nil {
+		t.Fatal("invalid org accepted")
 	}
 }

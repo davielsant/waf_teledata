@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -51,16 +52,51 @@ type Rule struct {
 	Tags     []string `json:"tags,omitempty"`
 }
 
-// ParseFile reads one spool file. Malformed lines are skipped and counted, never fatal.
+// Usage is a per-site, per-minute request count written by the proxy (ADR-0015 metering).
+type Usage struct {
+	Type     string    `json:"type"`
+	RecordID string    `json:"record_id"`
+	Site     string    `json:"site"`
+	TS       time.Time `json:"ts"`
+	Requests int64     `json:"requests"`
+}
+
+var recordIDRE = regexp.MustCompile(`^[0-9a-f]{24}$`)
+
+func (u Usage) valid() bool {
+	return recordIDRE.MatchString(u.RecordID) && u.Site != "" && len(u.Site) <= 64 && !u.TS.IsZero() && u.Requests >= 0 && u.Requests <= 1e10
+}
+
+// ParseFile reads one spool file's security events. Malformed lines are skipped and counted.
 func ParseFile(path string) (events []Event, malformed int, err error) {
+	events, _, malformed, err = ParseSpool(path)
+	return events, malformed, err
+}
+
+// ParseSpool reads one spool file: security events and usage records. Malformed lines are skipped
+// and counted, never fatal.
+func ParseSpool(path string) (events []Event, usage []Usage, malformed int, err error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return nil, 0, fmt.Errorf("open spool file: %w", err)
+		return nil, nil, 0, fmt.Errorf("open spool file: %w", err)
 	}
 	defer f.Close()
 	sc := bufio.NewScanner(f)
 	sc.Buffer(make([]byte, 64<<10), 1<<20)
 	for sc.Scan() {
+		var kind struct {
+			Type string `json:"type"`
+		}
+		if json.Unmarshal(sc.Bytes(), &kind) == nil && kind.Type == "usage" {
+			var u Usage
+			if json.Unmarshal(sc.Bytes(), &u) != nil || !u.valid() {
+				malformed++
+				continue
+			}
+			u.Site = sanitize(u.Site)
+			usage = append(usage, u)
+			continue
+		}
 		var e Event
 		if err := json.Unmarshal(sc.Bytes(), &e); err != nil || e.EventID == "" || e.Site == "" || e.TS.IsZero() ||
 			(e.Action != "blocked" && e.Action != "detected") {
@@ -70,9 +106,39 @@ func ParseFile(path string) (events []Event, malformed int, err error) {
 		events = append(events, e)
 	}
 	if err := sc.Err(); err != nil {
-		return nil, 0, fmt.Errorf("read spool file: %w", err)
+		return nil, nil, 0, fmt.Errorf("read spool file: %w", err)
 	}
-	return events, malformed, nil
+	return events, usage, malformed, nil
+}
+
+// storeUsage adds usage records, one transaction per organization; a record id is stored once, so
+// a spool file read twice never counts twice.
+func (in *Ingestor) storeUsage(ctx context.Context, usage []Usage) error {
+	byOrg := map[string][]Usage{}
+	for _, u := range usage {
+		r, err := in.resolve(ctx, u.Site)
+		if err != nil {
+			return err
+		}
+		byOrg[r.org] = append(byOrg[r.org], u)
+	}
+	for org, list := range byOrg {
+		err := pgx.BeginFunc(ctx, in.Pool, func(tx pgx.Tx) error {
+			if _, err := tx.Exec(ctx, "SELECT set_config('app.org_id', $1, true)", org); err != nil {
+				return err
+			}
+			b := &pgx.Batch{}
+			for _, u := range list {
+				b.Queue(`INSERT INTO usage_records (record_id, org_id, site_name, ts, requests) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
+					u.RecordID, org, u.Site, u.TS, u.Requests)
+			}
+			return tx.SendBatch(ctx, b).Close()
+		})
+		if err != nil {
+			return fmt.Errorf("insert usage for org %s: %w", org, err)
+		}
+	}
+	return nil
 }
 
 // Category is the first attack-* tag of the event's rules ("" if none).
@@ -107,7 +173,7 @@ type siteRef struct{ org, id string }
 // Stats of one pass. Quarantined counts events the database refused (data errors); they are written
 // to <spool>/quarantine/ for inspection instead of blocking the pipeline.
 type Stats struct {
-	Files, Events, Malformed, Quarantined int
+	Files, Events, Usage, Malformed, Quarantined int
 }
 
 // sanitize repeats the data plane's cleaning (defence in depth): PostgreSQL rejects NUL in text and
@@ -153,10 +219,17 @@ func (in *Ingestor) Step(ctx context.Context) (Stats, error) {
 	}
 	sort.Strings(files)
 	for _, f := range files {
-		evs, bad, err := ParseFile(f)
+		evs, usage, bad, err := ParseSpool(f)
 		if err != nil {
 			return st, err
 		}
+		if err := in.storeUsage(ctx, usage); err != nil {
+			if !isDataError(err) {
+				return st, fmt.Errorf("store usage %s: %w", filepath.Base(f), err)
+			}
+			in.Logger.Warn("usage records refused by the database, skipped", "file", filepath.Base(f), "err", err)
+		}
+		st.Usage += len(usage)
 		for i := range evs {
 			evs[i].sanitize()
 		}

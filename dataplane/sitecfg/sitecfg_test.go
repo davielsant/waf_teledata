@@ -314,3 +314,23 @@ func TestAPISecurityRendering(t *testing.T) {
 		t.Fatalf("invalid OpenAPI document accepted: %v", err)
 	}
 }
+
+// Phase 9: the site's organization reaches waf_intel, and only a well-formed one is accepted.
+func TestOrgScope(t *testing.T) {
+	org := "00000000-0000-0000-0000-0000000000b2"
+	cfg := `{"acme":{"email":"ops@example.org"},"sites":[{"name":"a","hosts":["a.lab.test"],"origin":{"url":"http://o:80"},"mode":"block","tls":"internal","org":"` + org + `"}]}`
+	c, err := Parse([]byte(cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Render(RenderInput{Version: "v", BundleDir: "/bundles/releases/v", Config: c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "org "+org) {
+		t.Fatal("org not rendered into waf_intel")
+	}
+	if _, err := Parse([]byte(strings.Replace(cfg, org, "x; respond 200", 1))); err == nil {
+		t.Fatal("invalid org accepted")
+	}
+}

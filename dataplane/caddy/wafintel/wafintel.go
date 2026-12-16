@@ -23,6 +23,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -62,12 +63,17 @@ func init() {
 	httpcaddyfile.RegisterHandlerDirective("waf_intel", parseCaddyfile)
 }
 
+var orgRE = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
+
 // Handler is one site's waf_intel instance.
 type Handler struct {
 	Site     string `json:"site"`
 	Snapshot string `json:"snapshot"`
 	Mode     string `json:"mode"`
 	Spool    string `json:"spool"`
+	// Org is the site's organization: its own intel entries apply, other organizations' never do
+	// (ADR-0015). Empty: global entries only.
+	Org string `json:"org,omitempty"`
 
 	loader *loader
 	spool  *wafevents.Spooler
@@ -111,6 +117,8 @@ func (h *Handler) Validate() error {
 		return fmt.Errorf("waf_intel: invalid site %q", h.Site)
 	case !strings.HasPrefix(h.Snapshot, "/"):
 		return fmt.Errorf("waf_intel: snapshot must be an absolute path")
+	case h.Org != "" && !orgRE.MatchString(h.Org):
+		return fmt.Errorf("waf_intel: invalid org %q", h.Org)
 	case h.Mode != "block" && h.Mode != "monitor":
 		return fmt.Errorf("waf_intel: mode must be block or monitor, got %q", h.Mode)
 	case !strings.HasPrefix(h.Spool, "/"):
@@ -142,7 +150,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyht
 		}
 		caddyhttp.SetVar(r.Context(), VarCrawler, state+c.Source)
 	}
-	v := t.Lookup(addr, now)
+	v := t.LookupOrg(addr, h.Org, now)
 	if v.Action == intel.Score {
 		caddyhttp.SetVar(r.Context(), VarScore, v.Score)
 	}
@@ -282,6 +290,8 @@ func (h *Handler) UnmarshalCaddyfile(d *caddyfile.Dispenser) error {
 				h.Mode = d.Val()
 			case "spool":
 				h.Spool = d.Val()
+			case "org":
+				h.Org = d.Val()
 			default:
 				return d.Errf("waf_intel: unknown option %q", key)
 			}

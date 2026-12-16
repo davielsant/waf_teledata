@@ -66,6 +66,10 @@ type Site struct {
 	// Intel selects threat-intelligence enforcement (ADR-0011): "" follows the site mode (block sites
 	// refuse listed sources, detect sites log them), "monitor" only logs, "off" disables it.
 	Intel string `json:"intel,omitempty"`
+	// Org is the owning organization, filled in by the control plane at publication from its
+	// database (never from the site's configuration as entered): waf_intel applies that
+	// organization's entries to the site (ADR-0015).
+	Org string `json:"org,omitempty"`
 	// Behavioural policy (Phase 5): rate_limits, login_protection, bot, traffic_baseline.
 	behavior.Policy
 }
@@ -131,6 +135,7 @@ var (
 	emailRE = regexp.MustCompile(`^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,63}$`)
 	pathRE  = regexp.MustCompile(`^/[A-Za-z0-9._~/-]*$`)
 	fileRE  = regexp.MustCompile(`^[a-z0-9._-]+\.pem$`)
+	orgRE   = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`)
 )
 
 // Limits applied when a site leaves them at zero, and the hard maximums accepted.
@@ -185,6 +190,9 @@ func (c *Config) normalize() error {
 		}
 		if err := s.Origin.validate(); err != nil {
 			return fmt.Errorf("site %s: %w", s.Name, err)
+		}
+		if s.Org != "" && !orgRE.MatchString(s.Org) {
+			return fmt.Errorf("site %s: invalid org", s.Name)
 		}
 		switch s.Mode {
 		case ModeBlock, ModeDetect, ModeMaintenance:
@@ -527,6 +535,9 @@ http://:8081 {
 		snapshot {{$.IntelSnapshot}}
 		mode {{intelMode .}}
 		spool /spool
+{{- if .Org}}
+		org {{.Org}}
+{{- end}}
 	}
 {{- end}}
 	waf_ratelimit {

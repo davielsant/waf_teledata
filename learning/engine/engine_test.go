@@ -85,7 +85,7 @@ func TestLearningRolePrivileges(t *testing.T) {
 		"write an approval":    `INSERT INTO approvals (org_id, object_type, object_id, decided_by, decision, reason) VALUES ('` + orgA + `', 'candidate_rule', 1, gen_random_uuid(), 'approve', 'x')`,
 		"write a rule":         `INSERT INTO rules (org_id, site_name, fingerprint, seclang_id, kind, title) VALUES ('` + orgA + `', 's', 'f', 1100000, 'exclusion', 't')`,
 		"record a deployment":  `SELECT note_rule_deployments('v', '{}')`,
-		"read effective rules": `SELECT * FROM node_generated_rules()`,
+		"read effective rules": `SELECT * FROM node_generated_rules('` + orgA + `')`,
 		"read rule versions":   `SELECT * FROM rule_versions`,
 		"read users":           `SELECT * FROM users`,
 		"read the audit log":   `SELECT * FROM audit_log`,

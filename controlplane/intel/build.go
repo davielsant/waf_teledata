@@ -28,6 +28,14 @@ type Indicator struct {
 	Kind        string
 	Reliability float64
 	Expires     time.Time
+	// Org is the owning organization of manual entries and automatic blocks ("" for feeds, which
+	// apply to every site). The data plane applies an organization's entries to its sites only.
+	Org string
+}
+
+type scoped struct {
+	org string
+	p   netip.Prefix
 }
 
 // protectedExpiry is a fixed far date so built-in entries never change the snapshot hash.
@@ -53,13 +61,13 @@ type sourceSeen struct {
 //
 // Entries are sorted, so equal input gives a byte-identical snapshot.
 func Build(inds []Indicator, now time.Time) []dp.Entry {
-	allow := map[netip.Prefix]map[string]time.Time{}
-	other := map[netip.Prefix]map[string]sourceSeen{}
+	allow := map[scoped]map[string]time.Time{}
+	other := map[scoped]map[string]sourceSeen{}
 	for _, in := range inds {
 		if !in.Expires.After(now) {
 			continue
 		}
-		p := in.Prefix.Masked()
+		p := scoped{in.Org, in.Prefix.Masked()}
 		if in.Kind == KindAllow {
 			if allow[p] == nil {
 				allow[p] = map[string]time.Time{}
@@ -76,7 +84,8 @@ func Build(inds []Indicator, now time.Time) []dp.Entry {
 			other[p][in.Source] = sourceSeen{rel: in.Reliability, expires: in.Expires}
 		}
 	}
-	for _, p := range Protected {
+	for _, pp := range Protected {
+		p := scoped{"", pp}
 		if allow[p] == nil {
 			allow[p] = map[string]time.Time{}
 		}
@@ -85,7 +94,7 @@ func Build(inds []Indicator, now time.Time) []dp.Entry {
 
 	var out []dp.Entry
 	for p, srcs := range allow {
-		e := dp.Entry{CIDR: p.String(), Action: dp.Allow}
+		e := dp.Entry{CIDR: p.p.String(), Action: dp.Allow, Org: p.org}
 		for name, exp := range srcs {
 			e.Sources = append(e.Sources, name)
 			if exp.After(e.Expires) {
@@ -123,13 +132,16 @@ func Build(inds []Indicator, now time.Time) []dp.Entry {
 			}
 		}
 		if blockUntil.After(now) {
-			out = append(out, dp.Entry{CIDR: p.String(), Action: dp.Block, Expires: blockUntil, Sources: names})
+			out = append(out, dp.Entry{CIDR: p.p.String(), Action: dp.Block, Expires: blockUntil, Sources: names, Org: p.org})
 			continue
 		}
 		score := int(math.Round(100 * (1 - miss)))
-		out = append(out, dp.Entry{CIDR: p.String(), Action: dp.Score, Score: max(1, min(100, score)), Expires: last, Sources: names})
+		out = append(out, dp.Entry{CIDR: p.p.String(), Action: dp.Score, Score: max(1, min(100, score)), Expires: last, Sources: names, Org: p.org})
 	}
 	slices.SortFunc(out, func(a, b dp.Entry) int {
+		if c := cmp.Compare(a.Org, b.Org); c != 0 {
+			return c
+		}
 		pa, pb := netip.MustParsePrefix(a.CIDR), netip.MustParsePrefix(b.CIDR)
 		if c := pa.Addr().Compare(pb.Addr()); c != 0 {
 			return c

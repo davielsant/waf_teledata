@@ -105,13 +105,22 @@ func (s *Server) PublishIntel(ctx context.Context, force bool) (IntelResult, err
 			VALUES ($1,$2,$3,$4,$5,$6,$7)`, version, now, sha, len(entries), res.Blocks, scores, allows); err != nil {
 			return err
 		}
-		inbox := filepath.Join(s.BundlesDir, "intel", "inbox")
-		if err := os.MkdirAll(inbox, 0o755); err != nil {
-			return err
+		inbox, staging := filepath.Join(s.BundlesDir, "intel", "inbox"), filepath.Join(s.BundlesDir, "intel", "staging")
+		for _, d := range []string{inbox, staging} {
+			if err := os.MkdirAll(d, 0o755); err != nil {
+				return err
+			}
 		}
 		m := bundle.Manifest{Version: version, Created: now, Entry: dp.SnapshotFile}
-		if err := bundle.Write(filepath.Join(inbox, version), m, map[string][]byte{dp.SnapshotFile: raw}, s.SigningKey); err != nil {
+		if err := bundle.Write(filepath.Join(staging, version), m, map[string][]byte{dp.SnapshotFile: raw}, s.SigningKey); err != nil {
 			return fmt.Errorf("write intel bundle: %w", err)
+		}
+		// Archived for nodes that pull (ADR-0015), then handed to the local agent atomically.
+		if err := archiveBundle(filepath.Join(staging, version), s.archiveDir("intel"), version); err != nil {
+			return err
+		}
+		if err := os.Rename(filepath.Join(staging, version), filepath.Join(inbox, version)); err != nil {
+			return err
 		}
 		res.Version, res.Changed = version, true
 		return nil
@@ -185,15 +194,19 @@ func (s *Server) intelAgentState() map[string]any {
 
 func (s *Server) handleIntelStatus(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	rows, err := s.Pool.Query(ctx, `SELECT s.name, s.kind, s.format, s.url, s.reliability::float8, s.enabled, s.interval_seconds,
-		s.ttl_seconds, s.terms, s.builtin, s.last_attempt_at, s.last_success_at, s.last_error, s.last_count,
-		(SELECT count(*) FROM threat_indicators i WHERE i.source_id = s.id AND i.expires_at > $1)::int
-		FROM intel_sources s ORDER BY s.builtin DESC, s.name`, s.now())
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	sources, err := pgx.CollectRows(rows, pgx.RowToStructByPos[intelSource])
+	var sources []intelSource
+	// Counts cover the global feeds and this organization's own entries (RLS, ADR-0015).
+	err := s.withOrg(ctx, sessionFrom(r).OrgID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(ctx, `SELECT s.name, s.kind, s.format, s.url, s.reliability::float8, s.enabled, s.interval_seconds,
+			s.ttl_seconds, s.terms, s.builtin, s.last_attempt_at, s.last_success_at, s.last_error, s.last_count,
+			(SELECT count(*) FROM threat_indicators i WHERE i.source_id = s.id AND i.expires_at > $1)::int
+			FROM intel_sources s ORDER BY s.builtin DESC, s.name`, s.now())
+		if err != nil {
+			return err
+		}
+		sources, err = pgx.CollectRows(rows, pgx.RowToStructByPos[intelSource])
+		return err
+	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -226,7 +239,20 @@ func (s *Server) handleIntelLookup(w http.ResponseWriter, r *http.Request) {
 	}
 	addr = addr.Unmap()
 	now := s.now()
-	rows, err := s.Pool.Query(r.Context(), `SELECT i.cidr::text, s.name, s.kind, s.reliability::float8, s.enabled, i.first_seen, i.last_seen, i.expires_at
+	sess := sessionFrom(r)
+	tx, err := s.Pool.Begin(r.Context())
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+	if _, err := tx.Exec(r.Context(), "SELECT set_config('app.org_id', $1, true)", sess.OrgID); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	// Global feeds and this organization's entries only (RLS): another organization's never show.
+	rows, err := tx.Query(r.Context(), `SELECT i.cidr::text, s.name, s.kind, s.reliability::float8, s.enabled, i.first_seen, i.last_seen, i.expires_at,
+		coalesce(i.org_id::text, '')
 		FROM threat_indicators i JOIN intel_sources s ON s.id = i.source_id
 		WHERE i.cidr >>= $1::inet AND i.expires_at > $2::timestamptz - interval '7 days'
 		ORDER BY masklen(i.cidr) DESC, s.name LIMIT 200`, addr.String(), now)
@@ -249,7 +275,8 @@ func (s *Server) handleIntelLookup(w http.ResponseWriter, r *http.Request) {
 	var inds []intel.Indicator
 	for rows.Next() {
 		var m match
-		if err := rows.Scan(&m.CIDR, &m.Source, &m.Kind, &m.Reliability, &m.Enabled, &m.FirstSeen, &m.LastSeen, &m.Expires); err != nil {
+		var org string
+		if err := rows.Scan(&m.CIDR, &m.Source, &m.Kind, &m.Reliability, &m.Enabled, &m.FirstSeen, &m.LastSeen, &m.Expires, &org); err != nil {
 			rows.Close()
 			s.fail(w, r, err)
 			return
@@ -257,7 +284,7 @@ func (s *Server) handleIntelLookup(w http.ResponseWriter, r *http.Request) {
 		m.Active = m.Enabled && m.Expires.After(now)
 		matches = append(matches, m)
 		if m.Active {
-			inds = append(inds, intel.Indicator{Prefix: netip.MustParsePrefix(m.CIDR), Source: m.Source, Kind: m.Kind, Reliability: m.Reliability, Expires: m.Expires})
+			inds = append(inds, intel.Indicator{Prefix: netip.MustParsePrefix(m.CIDR), Source: m.Source, Kind: m.Kind, Reliability: m.Reliability, Expires: m.Expires, Org: org})
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -270,7 +297,7 @@ func (s *Server) handleIntelLookup(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	v := t.Lookup(addr, now)
+	v := t.LookupOrg(addr, sess.OrgID, now)
 	writeJSON(w, http.StatusOK, map[string]any{"ip": addr.String(), "matches": matches,
 		"verdict": map[string]any{"action": v.Action, "score": v.Score, "cidr": v.CIDR, "sources": v.Sources}})
 }
@@ -301,16 +328,20 @@ type intelEntry struct {
 
 func (s *Server) handleIntelEntries(w http.ResponseWriter, r *http.Request) {
 	now := s.now()
-	rows, err := s.Pool.Query(r.Context(), `SELECT i.id, i.cidr::text, CASE s.name WHEN 'manual' THEN 'block' ELSE 'allow' END,
-		i.note, i.created_by::text, i.first_seen, i.expires_at, i.expires_at > $1, NULL::timestamptz
-		FROM threat_indicators i JOIN intel_sources s ON s.id = i.source_id
-		WHERE s.name IN ('manual','manual-allow') AND i.expires_at > $1::timestamptz - interval '7 days'
-		ORDER BY i.expires_at > $1 DESC, i.first_seen DESC LIMIT 500`, now)
-	if err != nil {
-		s.fail(w, r, err)
-		return
-	}
-	entries, err := pgx.CollectRows(rows, pgx.RowToStructByPos[intelEntry])
+	var entries []intelEntry
+	// This organization's manual entries only (RLS, ADR-0015).
+	err := s.withOrg(r.Context(), sessionFrom(r).OrgID, func(tx pgx.Tx) error {
+		rows, err := tx.Query(r.Context(), `SELECT i.id, i.cidr::text, CASE s.name WHEN 'manual' THEN 'block' ELSE 'allow' END,
+			i.note, i.created_by::text, i.first_seen, i.expires_at, i.expires_at > $1, NULL::timestamptz
+			FROM threat_indicators i JOIN intel_sources s ON s.id = i.source_id
+			WHERE s.name IN ('manual','manual-allow') AND i.expires_at > $1::timestamptz - interval '7 days'
+			ORDER BY i.expires_at > $1 DESC, i.first_seen DESC LIMIT 500`, now)
+		if err != nil {
+			return err
+		}
+		entries, err = pgx.CollectRows(rows, pgx.RowToStructByPos[intelEntry])
+		return err
+	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -370,10 +401,11 @@ func (s *Server) handleIntelEntryAdd(w http.ResponseWriter, r *http.Request) {
 	expires := now.Add(time.Duration(req.TTLMinutes) * time.Minute)
 	var id int64
 	err = s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
-		if err := tx.QueryRow(r.Context(), `INSERT INTO threat_indicators (source_id, cidr, first_seen, last_seen, expires_at, note, created_by)
-			SELECT id, $2::cidr, $3, $3, $4, $5, $6 FROM intel_sources WHERE name = $1
-			ON CONFLICT (source_id, cidr) DO UPDATE SET last_seen = $3, expires_at = $4, note = $5, created_by = $6
-			RETURNING id`, source, p.String(), now, expires, req.Note, sess.UserID).Scan(&id); err != nil {
+		if err := tx.QueryRow(r.Context(), `INSERT INTO threat_indicators (source_id, cidr, first_seen, last_seen, expires_at, note, created_by, org_id)
+			SELECT id, $2::cidr, $3, $3, $4, $5, $6, $7 FROM intel_sources WHERE name = $1
+			ON CONFLICT (source_id, cidr, (coalesce(org_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+			DO UPDATE SET last_seen = $3, expires_at = $4, note = $5, created_by = $6
+			RETURNING id`, source, p.String(), now, expires, req.Note, sess.UserID, sess.OrgID).Scan(&id); err != nil {
 			return err
 		}
 		return s.record(r.Context(), tx, sess, "intel.entry.add", "intel_entry", strconv.FormatInt(id, 10),

@@ -27,7 +27,7 @@ Plataforma **Web Application Firewall** autoalojada, en desarrollo: proxy invers
 | 6 — Aprendizaje continuo | Agrupación de ataques, reglas candidatas, reproducción histórica, aprobación humana | ✅ **Completada (2026-12-15)**: 13/13 criterios con evidencia |
 | 7 — Protección avanzada | Seguridad de APIs, desafíos, respuesta automática | ✅ **Completada (2026-12-15)**: 11/11 criterios con evidencia |
 | 8 — Endurecimiento para producción | Auditoría, rendimiento, recuperación ante desastres | ✅ **Completada (2026-12-15)**: 10/10 criterios con evidencia |
-| 9 — Preparación multi-cliente | Aislamiento entre organizaciones, varios nodos | **Siguiente fase** (no iniciada) |
+| 9 — Preparación comercial | Aislamiento entre organizaciones, administración delegada, varios nodos, medición de uso | ✅ **Completada (2026-12-16)**: criterios en `docs/phase9/acceptance-criteria.md` |
 
 ### Criterios de aceptación de la Fase 0
 
@@ -203,8 +203,8 @@ Todo escucha solo en `127.0.0.1` o en redes Docker internas. Los resultados se g
 ## 6. Qué falta para terminar
 
 1. **Fase 0 cerrada** (tag `phase-0-complete`). Pendientes heredados: los JSON con cientos de campos (+307 ms con 904 campos), el límite de peticiones por cliente (Fase 5), la medición en hardware dedicado (Fase 8) y la licencia del código propio.
-2. **Fases 1 a 8 cerradas** (tags `phase-1-complete` a `phase-8-complete`).
-3. **Fase 9:** endurecimiento y multi-cliente (ver la tabla de la sección 1 y [docs/phase0/11-roadmap.md](docs/phase0/11-roadmap.md)).
+2. **Fases 1 a 9 cerradas** (tags `phase-1-complete` a `phase-9-complete`).
+3. **Siguiente (Etapa 2):** balanceador delante de los nodos, sincronización de certificados y eventos entre nodos, cuotas por organización y la licencia del código propio (ver `docs/KNOWN_LIMITATIONS.md`).
 
 ---
 

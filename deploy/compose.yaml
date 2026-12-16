@@ -33,7 +33,7 @@ x-hardened: &hardened
 services:
   waf-proxy:
     <<: *hardened
-    image: ${WAF_PROXY_IMAGE:-waf-teledata/proxy:phase8}
+    image: ${WAF_PROXY_IMAGE:-waf-teledata/proxy:phase9}
     build: { context: ../dataplane, dockerfile: caddy/Dockerfile }
     # Lets the non-root user bind 80/443 without any capability (namespaced sysctl).
     sysctls: { net.ipv4.ip_unprivileged_port_start: "0" }
@@ -54,7 +54,7 @@ services:
 
   waf-agent:
     <<: *hardened
-    image: ${WAF_AGENT_IMAGE:-waf-teledata/agent:phase8}
+    image: ${WAF_AGENT_IMAGE:-waf-teledata/agent:phase9}
     build: { context: ../dataplane, dockerfile: Dockerfile.agent, target: agent }
     command: ["run", "-probe-addr", "waf-proxy:443", "-interval", "5s"]
     volumes:
@@ -96,7 +96,7 @@ services:
 
   ingestor:
     <<: *hardened
-    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase8}
+    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase9}
     build: { context: .., dockerfile: controlplane/Dockerfile }
     environment:
       DATABASE_URL: postgres://waf_ingestor@postgres:5432/waf?sslmode=disable
@@ -112,7 +112,7 @@ services:
 
   api:
     <<: *hardened
-    image: ${WAF_API_IMAGE:-waf-teledata/api:phase8}
+    image: ${WAF_API_IMAGE:-waf-teledata/api:phase9}
     build: { context: .., dockerfile: controlplane/Dockerfile.api }
     environment:
       DATABASE_URL: postgres://waf_api@postgres:5432/waf?sslmode=disable
@@ -134,7 +134,7 @@ services:
 
   intel-worker:
     <<: *hardened
-    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase8}
+    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase9}
     entrypoint: ["/usr/local/bin/intel-worker"]
     command: ["run"]
     environment:
@@ -149,7 +149,7 @@ services:
 
   learning:
     <<: *hardened
-    image: ${WAF_LEARNING_IMAGE:-waf-teledata/learning:phase8}
+    image: ${WAF_LEARNING_IMAGE:-waf-teledata/learning:phase9}
     build: { context: .., dockerfile: learning/Dockerfile }
     environment:
       DATABASE_URL: postgres://waf_learning@postgres:5432/waf?sslmode=disable

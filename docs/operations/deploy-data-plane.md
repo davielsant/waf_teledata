@@ -200,6 +200,30 @@ See ADR-0014.
 - **Never blocked:** protected ranges, `TRUSTED_PROXIES`, allowlists and built-in ranges. Add your offices, monitoring and partners to the protected ranges.
 - **People:** approve or reject pending actions, revoke active ones, all with a reason. Everything is audited.
 
+## 3.8 Organizations, nodes and usage (Phase 9)
+
+See ADR-0015. The organization created at installation is the **provider**; the others are customers.
+
+**Platform role.** A provider administrator grants `platform` to a provider user (Dashboard → Users). The role exists only in the provider organization (the database refuses it elsewhere). It manages organizations, nodes and global feed sources, and sees per-organization counts and usage totals — never sites, events or audit records of a customer.
+
+**Customer onboarding** (Dashboard → Platform):
+1. Create the organization (name, slug). Its users sign in with the slug as organization.
+2. Add its first administrator: the temporary password is shown once; send it out of band. The administrator enrols MFA and changes the password at first sign-in, then manages users, sites, rules and intel of that organization alone.
+3. **Suspension** (with a reason) ends the organization's sessions and blocks sign-in; its sites leave the nodes at the next publication. Reactivation brings them back at the next publication. The provider cannot be suspended.
+
+**Publication per organization.** "Publish" ships the caller's saved sites and generated rules. Other organizations' sites go out as they last published them: a draft never reaches the nodes through someone else. Sites show *unpublished* until their organization publishes. Hostnames are unique across organizations.
+
+**Intel per organization.** Manual entries and automatic blocks apply to the organization's own sites only (`waf_intel` option `org`, rendered from the bundle). Feed indicators stay global.
+
+**Additional nodes** (`deploy/node/compose.yaml`, on another host):
+1. Dashboard → Platform → Nodes → Enrol node. Copy the token (shown once) to `secrets/node_token` on the new host; copy `secrets/bundle.pub` from the first node.
+2. `.env`: `PUBLIC_IP` (the node's public address), `CONTROL_URL` (the dashboard API, `https://...` outside a private network; `CONTROL_CA_FILE` for a private CA).
+3. `docker compose -f compose.yaml up -d`. The node starts fail-closed, pulls the latest signed bundle and intel snapshot, verifies and applies them like the first node, and reports its versions (Nodes shows *in sync* or *behind*).
+4. Certificates and events: share the Caddy certificate storage between nodes, or let each node answer ACME challenges; ship the node's `spool` volume to the control plane's ingestor (L-051).
+5. Put a load balancer or DNS in front of the nodes (not part of the product). Disable a node's token to stop it receiving configuration; it keeps serving its last bundle.
+
+**Usage.** Every inspected request is counted per site and minute by the proxy and stored by the ingestor (`usage_records`, no request data). Dashboard → Usage shows requests, blocked and detected per day and site; Platform shows totals per organization (billing input, L-050).
+
 ## 4. Backup and restore
 
 ```bash

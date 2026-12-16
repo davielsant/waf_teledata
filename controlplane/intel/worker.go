@@ -53,7 +53,8 @@ func (w *Worker) Step(ctx context.Context) error {
 	for _, s := range due {
 		w.refresh(ctx, s)
 	}
-	if _, err := w.Pool.Exec(ctx, `DELETE FROM threat_indicators WHERE expires_at < $1::timestamptz - interval '30 days'`, now); err != nil {
+	// Every organization's expired entries too, through the definer function (the worker sees feeds only).
+	if _, err := w.Pool.Exec(ctx, `SELECT purge_expired_indicators($1::timestamptz - interval '30 days')`, now); err != nil {
 		return fmt.Errorf("prune indicators: %w", err)
 	}
 	return nil
@@ -101,7 +102,8 @@ func (w *Worker) store(ctx context.Context, s dueSource, prefixes []netip.Prefix
 	return pgx.BeginFunc(ctx, w.Pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `INSERT INTO threat_indicators (source_id, cidr, first_seen, last_seen, expires_at)
 			SELECT $1, c::cidr, $2, $2, $3 FROM unnest($4::text[]) AS c
-			ON CONFLICT (source_id, cidr) DO UPDATE SET last_seen = $2, expires_at = $3`, s.ID, now, expires, cidrs); err != nil {
+			ON CONFLICT (source_id, cidr, (coalesce(org_id, '00000000-0000-0000-0000-000000000000'::uuid))) DO UPDATE SET last_seen = $2, expires_at = $3`,
+			s.ID, now, expires, cidrs); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, `UPDATE threat_indicators SET expires_at = $2
@@ -114,13 +116,12 @@ func (w *Worker) store(ctx context.Context, s dueSource, prefixes []netip.Prefix
 	})
 }
 
-// Active loads the indicators the snapshot is built from: unexpired, from enabled sources.
+// Active loads the indicators the snapshot is built from: unexpired, from enabled sources, global
+// and every active organization's (node_intel_indicators; each entry keeps its organization).
 func Active(ctx context.Context, q interface {
 	Query(context.Context, string, ...any) (pgx.Rows, error)
 }, now time.Time) ([]Indicator, error) {
-	rows, err := q.Query(ctx, `SELECT i.cidr::text, s.name, s.kind, s.reliability::float8, i.expires_at
-		FROM threat_indicators i JOIN intel_sources s ON s.id = i.source_id
-		WHERE s.enabled AND i.expires_at > $1`, now)
+	rows, err := q.Query(ctx, `SELECT cidr, source, kind, reliability, expires_at, coalesce(org_id::text, '') FROM node_intel_indicators($1)`, now)
 	if err != nil {
 		return nil, err
 	}
@@ -129,7 +130,7 @@ func Active(ctx context.Context, q interface {
 	for rows.Next() {
 		var cidr string
 		var in Indicator
-		if err := rows.Scan(&cidr, &in.Source, &in.Kind, &in.Reliability, &in.Expires); err != nil {
+		if err := rows.Scan(&cidr, &in.Source, &in.Kind, &in.Reliability, &in.Expires, &in.Org); err != nil {
 			return nil, err
 		}
 		p, err := netip.ParsePrefix(cidr)

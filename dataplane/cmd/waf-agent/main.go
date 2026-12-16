@@ -7,11 +7,15 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"flag"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -65,17 +69,41 @@ func main() {
 		os.Exit(1)
 	}
 	a := &agent.Agent{Dir: *dir, PublicKey: pub, Admin: agent.NewAdminClient(*socket), ProbeAddr: *probeAddr, Logger: logger}
+	// Pull mode (ADR-0015): CONTROL_URL and NODE_TOKEN_FILE make this node fetch its bundles and
+	// report its state; without them it uses the shared bundles volume (single host).
+	if u := os.Getenv("CONTROL_URL"); u != "" {
+		tok, err := os.ReadFile(os.Getenv("NODE_TOKEN_FILE"))
+		if err != nil || len(strings.TrimSpace(string(tok))) < 32 {
+			logger.Error("pull mode needs NODE_TOKEN_FILE with the node token", "err", err)
+			os.Exit(1)
+		}
+		a.Puller = &agent.Puller{URL: u, Token: strings.TrimSpace(string(tok))}
+		// CONTROL_CA_FILE: the control plane's private CA (PEM) for an https CONTROL_URL.
+		if caFile := os.Getenv("CONTROL_CA_FILE"); caFile != "" {
+			pem, err := os.ReadFile(caFile)
+			pool := x509.NewCertPool()
+			if err != nil || !pool.AppendCertsFromPEM(pem) {
+				logger.Error("CONTROL_CA_FILE has no usable certificate", "err", err)
+				os.Exit(1)
+			}
+			a.Puller.Client = &http.Client{Timeout: 60 * time.Second,
+				Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}}
+		}
+		logger.Info("pull mode", "control", u)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	logger.Info("waf-agent started", "bundles", *dir, "interval", interval.String())
 	t := time.NewTicker(*interval)
 	defer t.Stop()
 	for {
+		a.Pull(ctx)
 		if err := a.Step(ctx); err != nil {
 			logger.Error("reconcile", "err", err)
 		} else if err := os.WriteFile(aliveFile, []byte(time.Now().UTC().Format(time.RFC3339)), 0o644); err != nil {
 			logger.Error("alive file", "err", err)
 		}
+		a.Report(ctx)
 		select {
 		case <-ctx.Done():
 			logger.Info("waf-agent stopping")

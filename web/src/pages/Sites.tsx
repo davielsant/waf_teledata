@@ -293,7 +293,9 @@ export default function SitesPage({ me }: { me: Me }) {
                     <span className={`badge ${x.config.mode}`}>{x.config.mode}</span>
                   </td>
                   <td>{x.config.paranoia_level}</td>
-                  <td className="nowrap">{fmtTime(x.updated_at)}</td>
+                  <td className="nowrap">
+                    {fmtTime(x.updated_at)} {!x.published && <span className="badge detected" title="Saved but not yet published">unpublished</span>}
+                  </td>
                   <td className="nowrap">
                     {write && (
                       <>

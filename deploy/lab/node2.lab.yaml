@@ -1,0 +1,28 @@
+# Lab overlay (never in production): a second data-plane node on the same lab VM, as its own compose
+# project, standing in for a second host (tests/phase9/e2e.py).
+#   docker compose -p wafnode2 -f deploy/node/compose.yaml -f deploy/lab/node2.lab.yaml up -d
+# with PUBLIC_IP=127.0.0.2 (loopback only) and CONTROL_URL=http://api:8443 in its .env.
+# It reaches the first node's API on the "mgmt" bridge (plain HTTP inside the VM; production uses
+# https), the lab origins on the "origin" network, and shares the first node's certificate storage
+# (KNOWN_LIMITATIONS L-050). Its spool is the first node's spool volume, so the ingestor stores its
+# events and usage records.
+
+services:
+  waf-proxy:
+    volumes:
+      - first_caddy_data:/data
+      - admin_sock:/run/caddy
+      - bundles:/bundles:ro
+      - first_spool:/spool
+    networks: [edge, origin]
+
+  waf-agent:
+    networks: [edge, mgmt]
+
+networks:
+  origin: { external: true, name: wafteledata_origin }
+  mgmt: { external: true, name: wafteledata_mgmt }
+
+volumes:
+  first_caddy_data: { external: true, name: wafteledata_caddy_data }
+  first_spool: { external: true, name: wafteledata_spool }

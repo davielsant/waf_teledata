@@ -77,6 +77,7 @@ The restore verifies the checksums first. The proxy starts fail-closed and serve
   - **Rotation:** generate a new pair, place `bundle.pub`, restart `waf-agent`, then restart `api` with the new `bundle.key` and publish.
   - **During rotation the agent refuses bundles signed with the other key:** it keeps the bundle in force (fail closed), so rotate in a maintenance window.
 - **Database passwords** (`secrets/pg_*_password`). Change them in PostgreSQL (`ALTER ROLE ... PASSWORD`), update the file, restart the service using it.
+- **Node tokens** (Phase 9): no expiry. Rotate by enrolling a new node entry, replacing `secrets/node_token` on the node, restarting its `waf-agent`, and disabling the old entry.
 - **Dashboard users.** An administrator disables a user, or re-creates the account (L-028). Sessions expire after 30 minutes idle or 12 hours.
 
 ## 6. Incidents
@@ -90,6 +91,8 @@ The restore verifies the checksums first. The proxy starts fail-closed and serve
 | A generated rule misbehaves | Learning → Generated rules → Roll back (publishes at once). |
 | Bundle refused or rolled back | `docker compose logs waf-agent` shows the failing probe. The node keeps the last good bundle. Fix the configuration and publish again. |
 | Database or dashboard down | Traffic keeps being inspected (§1). Restore the service, or restore from backup (§3). |
+| A customer must be stopped (abuse, unpaid) | Platform → Suspend (with a reason), then Publish: sessions end at once, its sites leave the nodes with the publication. Reactivate and publish to restore. |
+| A node is lost or its token leaked | Platform → Nodes → Disable (the token stops working at once), then enrol a replacement. A disabled node keeps serving its last bundle until stopped. |
 | Disk filling | `docker system df`. Event retention (`EVENT_RETENTION_DAYS`, default 90) drops old partitions daily. Check the `spool` volume if the ingestor is down. |
 
 ## 7. Vulnerability management

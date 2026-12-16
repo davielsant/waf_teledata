@@ -1,10 +1,12 @@
 package wafbehavior
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strconv"
@@ -284,5 +286,42 @@ func TestAdaptiveChallengeAndMonitorSites(t *testing.T) {
 	}
 	if err := (&behavior.Policy{Bot: &behavior.Bot{Mode: "challenge", Challenge: &behavior.Challenge{Score: 95}}}).Normalize(); err == nil {
 		t.Error("challenge score above the block score accepted")
+	}
+}
+
+// Phase 9 metering: every request a site receives is counted, and one record per site and minute
+// reaches the spool (refused requests included; the counter survives a configuration reload).
+func TestUsageMetering(t *testing.T) {
+	c := &clock{t: time.Now()}
+	p := behavior.Policy{RateLimits: []behavior.RateLimit{{Name: "all", Requests: 2, WindowSeconds: 60}}}
+	h, spool := newRL(t, "usage-site", "block", p, c)
+	o := &origin{status: 200}
+	codes := map[int]int{}
+	for i := 0; i < 5; i++ {
+		codes[serve(t, h, request("GET", "/", "198.51.100.90", nil, nil), o).Code]++
+	}
+	h2 := &RateLimit{common: common{Site: "usage-site", Policy: policyFile(t, "usage-site", p), Mode: "block", Spool: spool}, now: c.now}
+	if err := h2.setup(); err != nil { // a reload: same site and spool, same counter
+		t.Fatal(err)
+	}
+	if h2.usage != h.usage {
+		t.Fatal("usage counter not shared across reloads")
+	}
+	minute := time.Now().UTC().Truncate(time.Minute)
+	flushUsage(minute)
+	time.Sleep(300 * time.Millisecond)
+	var got []UsageRecord
+	files, _ := filepath.Glob(filepath.Join(spool, "*.ndjson*"))
+	for _, f := range files {
+		b, _ := os.ReadFile(f)
+		for _, line := range strings.Split(string(b), "\n") {
+			var u UsageRecord
+			if json.Unmarshal([]byte(line), &u) == nil && u.Type == "usage" && u.Site == "usage-site" {
+				got = append(got, u)
+			}
+		}
+	}
+	if len(got) != 1 || got[0].Requests != 5 || !got[0].TS.Equal(minute) || len(got[0].RecordID) != 24 || codes[200] != 2 || codes[429] != 3 {
+		t.Fatalf("usage records %+v (codes %v)", got, codes)
 	}
 }

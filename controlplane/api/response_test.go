@@ -49,10 +49,10 @@ func (e *env) actions() map[string]actionRow {
 
 func (e *env) indicatorActive(cidr string) bool {
 	var n int
-	if err := e.admin.QueryRow(context.Background(), `SELECT count(*) FROM threat_indicators ti JOIN intel_sources s ON s.id = ti.source_id
-		WHERE s.name = 'auto-response' AND ti.cidr = $1::cidr AND ti.expires_at > $2`, cidr, e.s.now()).Scan(&n); err != nil { // the server clock (MFA logins move it ahead)
-		e.t.Fatal(err)
-	}
+	e.asOrg(orgA, func(tx pgx.Tx) error { // organization entries are visible to their organization only
+		return tx.QueryRow(context.Background(), `SELECT count(*) FROM threat_indicators ti JOIN intel_sources s ON s.id = ti.source_id
+		WHERE s.name = 'auto-response' AND ti.cidr = $1::cidr AND ti.expires_at > $2`, cidr, e.s.now()).Scan(&n) // the server clock (MFA logins move it ahead)
+	})
 	return n == 1
 }
 

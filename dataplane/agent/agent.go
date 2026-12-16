@@ -70,6 +70,10 @@ type Agent struct {
 
 	srcMu       sync.Mutex
 	probeSource string
+
+	// Puller, when set, fetches bundles and intel snapshots from the control plane (pull mode,
+	// ADR-0015) instead of relying on a shared bundles volume.
+	Puller *Puller
 }
 
 // NewAdminClient returns an HTTP client bound to Caddy's admin Unix socket.

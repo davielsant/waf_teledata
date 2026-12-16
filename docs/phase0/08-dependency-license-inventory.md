@@ -123,6 +123,14 @@ No new dependencies:
   The licences are unchanged.
 - **Web build tool** `vite` 6.4.6 (MIT, build only).
 
+## 3.9 Phase 9 (verified 2026-12-16)
+
+No new dependencies:
+- **Pull mode, node tokens, archives:** `waf-agent` and the API use the Go standard library (`net/http`, `archive/tar`, `compress/gzip`, `crypto/sha256`, `crypto/x509`).
+- **Usage metering:** `wafbehavior` (standard library) and the ingestor (pgx, already listed).
+- **Dashboard pages** (Platform, Usage): React 18.3.1, already listed. No charting library.
+- **No billing, licensing or metering service** (rule 5): usage records stay in the operator's PostgreSQL.
+
 ## 4. Test / dev tools (not shipped)
 
 | Name | License | Note |

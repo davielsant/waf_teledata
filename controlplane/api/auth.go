@@ -37,20 +37,29 @@ const (
 	PermResponseRead     = "response:read"     // actions and limits
 	PermResponseManage   = "response:manage"   // run now, approve, reject, revoke
 	PermResponseSettings = "response:settings" // mode and limits
+	// Usage and platform administration (ADR-0015). Platform permissions exist only in the provider
+	// organization's "platform" role.
+	PermUsageRead     = "usage:read"     // the organization's own metered usage
+	PermPlatformOrgs  = "platform:orgs"  // create, suspend organizations; create their first admin
+	PermPlatformNodes = "platform:nodes" // enrol and disable data-plane nodes
+	PermPlatformUsage = "platform:usage" // usage totals of every organization
 )
 
 // RolePermissions is the RBAC matrix; tests enumerate it against every route.
 var RolePermissions = map[string][]string{
-	"admin": {PermOverviewRead, PermEventsRead, PermSitesRead, PermSitesWrite, PermPublish, PermUsersManage, PermAuditRead, PermIntelRead, PermIntelManage, PermIntelSources,
-		PermEventsReport, PermLearningRead, PermLearningRun, PermRulesApprove, PermLearningSettings, PermResponseRead, PermResponseManage, PermResponseSettings},
+	"admin": {PermOverviewRead, PermEventsRead, PermSitesRead, PermSitesWrite, PermPublish, PermUsersManage, PermAuditRead, PermIntelRead, PermIntelManage,
+		PermEventsReport, PermLearningRead, PermLearningRun, PermRulesApprove, PermLearningSettings, PermResponseRead, PermResponseManage, PermResponseSettings,
+		PermUsageRead},
 	"operator": {PermOverviewRead, PermEventsRead, PermSitesRead, PermSitesWrite, PermPublish, PermIntelRead, PermIntelManage,
-		PermEventsReport, PermLearningRead, PermLearningRun, PermRulesApprove, PermResponseRead, PermResponseManage},
-	"analyst": {PermOverviewRead, PermEventsRead, PermSitesRead, PermIntelRead, PermEventsReport, PermLearningRead, PermResponseRead},
+		PermEventsReport, PermLearningRead, PermLearningRun, PermRulesApprove, PermResponseRead, PermResponseManage, PermUsageRead},
+	"analyst": {PermOverviewRead, PermEventsRead, PermSitesRead, PermIntelRead, PermEventsReport, PermLearningRead, PermResponseRead, PermUsageRead},
 	"viewer":  {PermOverviewRead, PermSitesRead},
+	// The provider's operators: feeds apply to everyone, so their sources are managed here.
+	"platform": {PermIntelRead, PermPlatformOrgs, PermPlatformNodes, PermPlatformUsage, PermIntelSources},
 }
 
 // Roles lists the valid role names.
-var Roles = []string{"admin", "operator", "analyst", "viewer"}
+var Roles = []string{"admin", "operator", "analyst", "viewer", "platform"}
 
 func allowed(roles []string, perm string) bool {
 	for _, r := range roles {
@@ -313,9 +322,13 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 
 func permissionsOf(roles []string) []string {
 	var out []string
-	for _, p := range RolePermissions["admin"] { // admin holds every permission (checked by TestRBACMatrix)
-		if allowed(roles, p) {
-			out = append(out, p)
+	seen := map[string]bool{}
+	for _, role := range Roles { // every permission once, in the order of the role table
+		for _, p := range RolePermissions[role] {
+			if !seen[p] && allowed(roles, p) {
+				seen[p] = true
+				out = append(out, p)
+			}
 		}
 	}
 	return out

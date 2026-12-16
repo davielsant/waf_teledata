@@ -86,7 +86,7 @@ func main() {
 		default:
 			backoff = *interval
 			if st.Files > 0 {
-				logger.Info("ingested", "files", st.Files, "events", st.Events, "malformed", st.Malformed, "quarantined", st.Quarantined)
+				logger.Info("ingested", "files", st.Files, "events", st.Events, "usage", st.Usage, "malformed", st.Malformed, "quarantined", st.Quarantined)
 			}
 			if err := os.WriteFile(aliveFile, []byte(time.Now().UTC().Format(time.RFC3339)), 0o644); err != nil {
 				logger.Error("alive file", "err", err)

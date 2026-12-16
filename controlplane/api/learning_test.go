@@ -36,17 +36,22 @@ func (e *env) nextRuleID() int {
 // seedCandidate writes a proposed candidate that passed lint and replay, as waf-learn does.
 func (e *env) seedCandidate(site, kind, fpKey, text string, id int) int64 {
 	e.t.Helper()
+	return e.seedCandidateFor(orgA, site, kind, fpKey, text, id)
+}
+
+func (e *env) seedCandidateFor(org, site, kind, fpKey, text string, id int) int64 {
+	e.t.Helper()
 	fp := sha256.Sum256([]byte(e.prefix + fpKey))
 	tx := sha256.Sum256([]byte(text))
 	var cid int64
-	e.asOrg(orgA, func(tx2 pgx.Tx) error {
+	e.asOrg(org, func(tx2 pgx.Tx) error {
 		var job int64
-		if err := tx2.QueryRow(context.Background(), `INSERT INTO learning_jobs (org_id, kind, state) VALUES ($1, 'manual', 'done') RETURNING id`, orgA).Scan(&job); err != nil {
+		if err := tx2.QueryRow(context.Background(), `INSERT INTO learning_jobs (org_id, kind, state) VALUES ($1, 'manual', 'done') RETURNING id`, org).Scan(&job); err != nil {
 			return err
 		}
 		return tx2.QueryRow(context.Background(), `INSERT INTO candidate_rules (org_id, job_id, site_name, kind, fingerprint, seclang_sha256, seclang_id, seclang,
 			title, rationale, evidence, metrics, confidence, fp_risk) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'test candidate','seeded by the test','{}',
-			'{"gate_passed": true}', 0.9, 'test') RETURNING id`, orgA, job, site, kind, hex.EncodeToString(fp[:]), hex.EncodeToString(tx[:]), id, text).Scan(&cid)
+			'{"gate_passed": true}', 0.9, 'test') RETURNING id`, org, job, site, kind, hex.EncodeToString(fp[:]), hex.EncodeToString(tx[:]), id, text).Scan(&cid)
 	})
 	return cid
 }

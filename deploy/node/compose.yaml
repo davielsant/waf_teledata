@@ -1,0 +1,78 @@
+# WAF Teledata — additional data-plane node (ADR-0015, multi-node). Runs on its own host; the control
+# plane (deploy/compose.yaml) stays where it is. Only the data plane runs here:
+#   waf-proxy   Caddy + Coraza + CRS, the only service with published ports (${PUBLIC_IP}:80/443).
+#               Starts fail-closed (503 for every host) until waf-agent applies a signed bundle.
+#   waf-agent   Pull mode: asks ${CONTROL_URL} for the latest signed bundle and intel snapshot with its
+#               node token, verifies them (Ed25519, file hashes) and applies them exactly like the
+#               single-host agent; reports the applied versions. If the control plane is unreachable the
+#               node keeps serving its current configuration (ADR-0001); nothing on the request path
+#               calls the control plane.
+#
+# Before the first start (docs/operations/deploy.md, "Additional nodes"):
+#   secrets/bundle.pub   the control plane's bundle public key (same file as on the first node)
+#   secrets/node_token   the token shown once when the node was enrolled (Platform → Nodes)
+#   secrets/control-ca.pem  only for an https CONTROL_URL signed by a private CA (CONTROL_CA_FILE)
+# Certificates: every node must answer ACME challenges for the hosts it serves, or share the
+# certificate storage (caddy_data) with the other nodes (KNOWN_LIMITATIONS L-050).
+#
+# Security events and usage records are written to the local spool volume; ship them to the control
+# plane's ingestor (shared storage or a file transfer) — see the deployment guide.
+
+x-hardened: &hardened
+  read_only: true
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  restart: unless-stopped
+  logging: { driver: json-file, options: { max-size: "50m", max-file: "5" } }
+  pids_limit: 512
+
+services:
+  waf-proxy:
+    <<: *hardened
+    image: ${WAF_PROXY_IMAGE:-waf-teledata/proxy:phase9}
+    sysctls: { net.ipv4.ip_unprivileged_port_start: "0" }
+    environment: { WAF_RX_ENGINE: re2 }
+    ports:
+      - "${PUBLIC_IP:?set PUBLIC_IP in .env}:80:80/tcp"
+      - "${PUBLIC_IP}:443:443/tcp"
+      - "${PUBLIC_IP}:443:443/udp"
+    volumes:
+      - caddy_data:/data
+      - admin_sock:/run/caddy
+      - bundles:/bundles:ro
+      - spool:/spool
+    tmpfs: ["/tmp:size=64m,mode=1777", "/config:size=8m,uid=65532,gid=65532"]
+    networks: [edge]
+    mem_limit: ${WAF_PROXY_MEM:-2g}
+    cpus: ${WAF_PROXY_CPUS:-4}
+
+  waf-agent:
+    <<: *hardened
+    image: ${WAF_AGENT_IMAGE:-waf-teledata/agent:phase9}
+    command: ["run", "-probe-addr", "waf-proxy:443", "-interval", "5s"]
+    environment:
+      CONTROL_URL: ${CONTROL_URL:?set CONTROL_URL in .env}
+      NODE_TOKEN_FILE: /run/secrets/node_token
+      CONTROL_CA_FILE: ${CONTROL_CA_FILE:-}
+    secrets: [node_token]
+    volumes:
+      - bundles:/bundles
+      - admin_sock:/run/caddy
+      - ./secrets/bundle.pub:/keys/bundle.pub:ro
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    networks: [edge]
+    mem_limit: 128m
+    cpus: 0.5
+    depends_on: [waf-proxy]
+
+secrets:
+  node_token: { file: ./secrets/node_token }
+
+networks:
+  edge: {}
+
+volumes:
+  caddy_data: {}
+  admin_sock: {}
+  bundles: {}
+  spool: {}

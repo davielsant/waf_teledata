@@ -1,6 +1,18 @@
 # PROJECT_STATUS — resume point
 
-Last updated: 2026-12-15. **Phases 0–8 complete** (tags `phase-0-complete` … `phase-8-complete`; CI green). **Current phase: Phase 9 — Multi-tenant readiness (not started).**
+Last updated: 2026-12-16. **Phases 0–9 complete** (tags `phase-0-complete` … `phase-9-complete`; CI green). The roadmap's phases are done; next work is Stage 2 (see Residual items).
+
+## Phase 9 outcome (commercial readiness)
+
+- ADR-0015. Migration 000007.
+- **Provider and platform role.** The installation's organization is the provider; `platform` exists only there (database trigger). It manages organizations, nodes and global feed sources and sees counts and usage totals, never tenant content.
+- **Organizations and delegated administration.** Create, first administrator (temporary password, MFA at first sign-in), suspend/reactivate with a reason (sessions end, sites leave the nodes at the next publication).
+- **Publication per organization** (`sites.published_config`): a publication ships the caller's drafts and rules only; others go out as they last published (L-030 fixed).
+- **Intel per organization** (`threat_indicators.org_id`, forced RLS; snapshot format 2 with `org`; `waf_intel` option `org`): manual entries and automatic blocks apply to the organization's sites only (L-032 fixed, L-045 mitigated). Two cross-tenant leaks of intel entries found and fixed.
+- **Multi-node:** `waf-agent` pull mode (`CONTROL_URL`, node token, signed archives verified as before), `deploy/node/compose.yaml`, Platform → Nodes shows applied versions.
+- **Usage metering:** per site and minute from the proxy, stored idempotently, Dashboard → Usage and Platform totals (L-023 partly fixed).
+- **Evidence:** cross-tenant negative suite (`TestCrossTenantNegativeSuite`) and full integration run, 45 tests; lab e2e 46/46 with two nodes; Phase 7 regression on the new images.
+- Acceptance: `docs/phase9/acceptance-criteria.md`. Evidence: `docs/evidence/phase-9/2026-12-16/`.
 
 ## Phase 8 outcome (production hardening)
 
@@ -83,25 +95,24 @@ Last updated: 2026-12-15. **Phases 0–8 complete** (tags `phase-0-complete` …
 
 | Item | Tracked | Phase |
 |---|---|---|
-| Intel is node-wide (any organization's operator affects every site on the node) | L-032 | 9 |
+| Shared node resources between organizations (no quotas); additional nodes need shared certificates and spool shipping; node tokens without expiry | L-050, L-051 | Stage 2 |
 | Behaviour state per node and lost on proxy restart; login protection by status only; crawlers unverified without range sources | L-035–L-037 | Stage 2 / 7 |
-| API schema subset, challenges need a browser, node-wide automatic blocks, no LLM | L-043–L-046 | 8/9 |
+| API schema subset, challenges need a browser, no LLM | L-043, L-044, L-046 | — |
 | Learning: FP evaluation on a corpus (no stored allowed traffic); replay from redacted events; single-rule exclusions only; exclusions not monitored after deploy; patches after CRS | L-038–L-042 | 7/8 |
 | Crawler allow ranges disabled until their terms are reviewed; Tor list without published terms | L-034 | Terms review |
-| Management over HTTP + SSH tunnel; TOTP only; per-instance login limiter; node-wide publication | L-027–L-030 | 8/9 |
+| Management over HTTP + SSH tunnel; TOTP only; per-instance login limiter | L-027–L-029 | Stage 2 |
 | 0.5 KB JSON p95 overhead +11 to +13 ms vs ≤ 10 ms; 904-field JSON far above | PERFORMANCE_AUDIT, R17 | 8 |
-| Request totals | L-023 | 9 |
-| Single node (proxy restart ~5 s outage); origin response headers; go-jose v3 accepted | L-047–L-049 | Stage 2 |
+| No load balancer in front of the nodes (proxy restart ~5 s outage on one node); origin response headers; go-jose v3 accepted | L-047–L-049 | Stage 2 |
 | ACME only tested with Pebble; external origin firewall untested | L-021, L-022 | First production site |
 | Licence of own code | LICENSE_AUDIT | Before distribution |
 
 ## Lab state
 
-The Phase 8 stack runs on `DAVIEL-waf-bench` from `~/p8/deploy` (project `wafteledata`, lab overlay), restored from backup in the drill. `~/p8/deploy/secrets` is the authoritative copy. Drill backups (they contain the signing key) are in `~/drill-safety` (mode 0700). The lab-only Pebble files (`lab/pebble-minica.pem`, `lab/pebble-config.json`) are not in the repository: copy them on each upgrade. The k6 scenarios run from `DAVIEL-waf-loadgen` (`~/p5k6`).
+The Phase 9 stack runs on `DAVIEL-waf-bench` from `~/p9/deploy` (project `wafteledata`, lab overlay; run lab tests with `COMPOSE_PROJECT_NAME=wafteledata`). `~/p9/deploy/secrets` is the authoritative copy (pre-upgrade backup in `~/p9/deploy/backups`). A second data-plane node runs as project `wafnode2` (`~/p9/deploy/node`, `lab/node2.lab.yaml`, loopback 127.0.0.2, pull mode). Drill backups (they contain the signing key) are in `~/drill-safety` (mode 0700). The lab-only Pebble files (`lab/pebble-minica.pem`, `lab/pebble-config.json`) are not in the repository: copy them on each upgrade. The k6 scenarios run from `DAVIEL-waf-loadgen` (`~/p5k6`).
 - Lab feeds are served from `lab/feeds/` by `lab-feeds`. The real Spamhaus DROP and Tor feeds are fetched through `intel_egress`.
 - The dashboard listens on host `127.0.0.1:8443` only (SSH tunnel). Ports 80/443/8080 accept only the load generator through non-persistent `DOCKER-USER` rules.
 - Addresses come from DHCP: check them before use.
 
-## Next concrete task (Phase 9 — Multi-tenant readiness)
+## Next concrete task
 
-Read the Phase 9 row of `docs/phase0/11-roadmap.md` and its required evidence before starting (per-organization intel and publication, L-030/L-032).
+The roadmap's nine phases are complete. Before a first production customer: decide the licence of the project's own code, verify ACME against a real CA (L-021), and choose the Stage 2 items (load balancer and node certificate/event sync, L-051; per-organization quotas, L-050) with the project owner.

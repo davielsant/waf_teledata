@@ -351,6 +351,15 @@ func TestRBACMatrix(t *testing.T) {
 		{"GET", "/api/response/status", nil, PermResponseRead},
 		{"POST", "/api/response/run", nil, PermResponseManage},
 		{"POST", "/api/response/actions/999999999/revoke", func(string) any { return map[string]any{"reason": "rbac test"} }, PermResponseManage},
+		{"GET", "/api/usage?days=7", nil, PermUsageRead},
+		{"GET", "/api/platform/orgs", nil, PermPlatformOrgs},
+		{"POST", "/api/platform/orgs", func(r string) any { return map[string]any{"name": "RBAC " + r, "slug": e.prefix + "-rbac-" + r} }, PermPlatformOrgs},
+		{"PUT", "/api/platform/orgs/00000000-0000-0000-0000-0000000000ff", func(string) any { return map[string]any{"status": "suspended", "reason": "rbac test"} }, PermPlatformOrgs},
+		{"POST", "/api/platform/orgs/00000000-0000-0000-0000-0000000000ff/admins", func(r string) any { return map[string]any{"email": "rbac-" + r + "@example.org"} }, PermPlatformOrgs},
+		{"GET", "/api/platform/usage", nil, PermPlatformUsage},
+		{"GET", "/api/platform/nodes", nil, PermPlatformNodes},
+		{"POST", "/api/platform/nodes", func(r string) any { return map[string]any{"name": e.prefix + "-rbac-" + r} }, PermPlatformNodes},
+		{"POST", "/api/platform/nodes/00000000-0000-0000-0000-0000000000ff/disable", nil, PermPlatformNodes},
 		{"PUT", "/api/response/settings", func(string) any {
 			return map[string]any{"mode": "monitor", "block_minutes": 60, "max_blocks_per_hour": 20, "attack_events": 10, "escalate_after": 5, "protected_ranges": []string{}}
 		}, PermResponseSettings},
@@ -358,8 +367,16 @@ func TestRBACMatrix(t *testing.T) {
 	// Every permission a route needs belongs to admin, and /me reports exactly the role's permissions
 	// (the UI shows pages from that list).
 	for _, rt := range routes {
-		if !allowed([]string{"admin"}, rt.perm) {
-			t.Errorf("admin lacks %s", rt.perm)
+		if !allowed(Roles, rt.perm) {
+			t.Errorf("no role holds %s", rt.perm)
+		}
+	}
+	// Platform permissions belong to the platform role only (provider organization, ADR-0015).
+	for _, role := range []string{"admin", "operator", "analyst", "viewer"} {
+		for _, p := range []string{PermPlatformOrgs, PermPlatformNodes, PermPlatformUsage, PermIntelSources} {
+			if allowed([]string{role}, p) {
+				t.Errorf("%s holds %s", role, p)
+			}
 		}
 	}
 	for _, role := range Roles {
@@ -563,8 +580,14 @@ func TestIntelSnapshotCorroborationExpiryAndAudit(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	// Feed rows are global: only the feed worker's role writes them (ADR-0015).
+	feeds, err := pgxpool.New(ctx, os.Getenv("TEST_INTEL_DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer feeds.Close()
 	seed := func(src, cidr string) {
-		if _, err := e.admin.Exec(ctx, `INSERT INTO threat_indicators (source_id, cidr, first_seen, last_seen, expires_at)
+		if _, err := feeds.Exec(ctx, `INSERT INTO threat_indicators (source_id, cidr, first_seen, last_seen, expires_at)
 			SELECT id, $2::cidr, $3, $3, $4 FROM intel_sources WHERE name = $1`, src, cidr, now, now.Add(6*time.Hour)); err != nil {
 			t.Fatal(err)
 		}
@@ -641,8 +664,13 @@ func TestIntelSnapshotCorroborationExpiryAndAudit(t *testing.T) {
 		t.Error("expired manual block still in the snapshot")
 	}
 
+	// Feed sources are global: managed by the platform role only (ADR-0015), never an organization admin.
+	orgAdmin, _ := e.user(orgA, "admin")
+	if st, _, _ := orgAdmin.do("PUT", "/api/intel/sources/manual-allow", map[string]any{"enabled": true}, nil); st != 403 {
+		t.Errorf("organization admin changed a global source: %d", st)
+	}
 	// Feed sources: non-public or non-https URLs are refused (SSRF), built-in URLs are fixed.
-	admin, _ := e.user(orgA, "admin")
+	admin, _ := e.user(orgA, "platform")
 	for _, u := range []string{"http://feeds.example.org/x", "https://169.254.169.254/latest", "https://10.0.0.1/list", "https://[::1]/x"} {
 		body := map[string]any{"name": e.prefix + "-ssrf", "kind": "feed", "format": "ip-list", "url": u, "reliability": 0.5,
 			"interval_seconds": 3600, "ttl_seconds": 7200, "terms": "test source terms"}
@@ -658,7 +686,7 @@ func TestIntelSnapshotCorroborationExpiryAndAudit(t *testing.T) {
 	}
 
 	// Every change is in the audit chain.
-	st, b, _ = admin.do("GET", "/api/audit", nil, nil)
+	st, b, _ = orgAdmin.do("GET", "/api/audit", nil, nil)
 	got := map[string]bool{}
 	for _, r := range b["records"].([]any) {
 		got[r.(map[string]any)["action"].(string)] = true

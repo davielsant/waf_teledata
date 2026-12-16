@@ -1,0 +1,10 @@
+ok  	github.com/davielsant/waf_teledata/dataplane/agent	5.565s
+ok  	github.com/davielsant/waf_teledata/dataplane/apischema	1.062s
+ok  	github.com/davielsant/waf_teledata/dataplane/bundle	1.103s
+ok  	github.com/davielsant/waf_teledata/dataplane/intel	1.048s
+ok  	github.com/davielsant/waf_teledata/dataplane/publish	1.092s
+ok  	github.com/davielsant/waf_teledata/dataplane/sitecfg	1.140s
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/inspectlimit	1.233s
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/wafevents	1.696s
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/wafintel	3.421s
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/wafbehavior	5.148s

@@ -43,6 +43,7 @@ type Spooler struct {
 	name    string
 	size    int64
 	opened  time.Time
+	quit    chan struct{} // closed by StopSpoolersUnder; the queue itself is never closed
 	stopped chan struct{}
 }
 
@@ -61,7 +62,7 @@ func SpoolerFor(dir string) (*Spooler, error) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, fmt.Errorf("spool dir: %w", err)
 	}
-	s := &Spooler{dir: dir, ch: make(chan []byte, BufferSize), stopped: make(chan struct{}),
+	s := &Spooler{dir: dir, ch: make(chan []byte, BufferSize), quit: make(chan struct{}), stopped: make(chan struct{}),
 		logger: slog.New(slog.NewJSONHandler(os.Stderr, nil)).With("component", "waf_events")}
 	go s.run()
 	spoolers[dir] = s
@@ -70,8 +71,8 @@ func SpoolerFor(dir string) (*Spooler, error) {
 
 // StopSpoolersUnder completes the current file of every spooler whose directory is root or below it,
 // stops them and forgets them. Tests call it before their temporary directory is removed; a running
-// proxy never does (its spoolers live as long as the process). No event may be enqueued to a
-// stopped spooler.
+// proxy never does (its spoolers live as long as the process). Events queued before the stop are
+// written; later ones are dropped once the queue is full.
 func StopSpoolersUnder(root string) {
 	spoolersMu.Lock()
 	var stop []*Spooler
@@ -83,7 +84,7 @@ func StopSpoolersUnder(root string) {
 	}
 	spoolersMu.Unlock()
 	for _, s := range stop {
-		close(s.ch)
+		close(s.quit) // later Enqueue calls are dropped once the queue is full, never a panic
 		<-s.stopped
 	}
 }
@@ -108,12 +109,19 @@ func (s *Spooler) run() {
 	var lastDropped int64
 	for {
 		select {
-		case line, ok := <-s.ch:
-			if !ok {
-				s.complete()
-				close(s.stopped)
-				return
+		case <-s.quit:
+			for drained := false; !drained; { // what is already queued is still written
+				select {
+				case line := <-s.ch:
+					s.write(line)
+				default:
+					drained = true
+				}
 			}
+			s.complete()
+			close(s.stopped)
+			return
+		case line := <-s.ch:
 			s.write(line)
 		case <-tick.C:
 			if s.f != nil && time.Since(s.opened) >= RotateAge {

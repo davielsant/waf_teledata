@@ -50,9 +50,11 @@ func (s *Server) allowedRanges(ctx context.Context, tx pgx.Tx, now time.Time) ([
 			out = append(out, netip.PrefixFrom(a, a.BitLen()))
 		}
 	}
-	// The node's own agent sends a canary attack after every apply (its probes): never block it.
-	if a, err := netip.ParseAddr(s.probeSource()); err == nil {
-		out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
+	// The nodes' own agents send a canary attack after every apply (their probes): never block them.
+	for _, src := range append(s.nodeProbeSources(ctx), s.probeSource()) {
+		if a, err := netip.ParseAddr(src); err == nil {
+			out = append(out, netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()))
+		}
 	}
 	rows, err := tx.Query(ctx, `SELECT ti.cidr FROM threat_indicators ti JOIN intel_sources src ON src.id = ti.source_id
 		WHERE src.kind = 'allow' AND src.enabled AND ti.expires_at > $1`, now)
@@ -107,11 +109,13 @@ func (s *Server) probeSource() string {
 }
 
 // enforceBlock writes the indicator of an active action.
-func enforceBlock(ctx context.Context, tx pgx.Tx, id int64, p netip.Prefix, now, expires time.Time, trigger string) error {
-	_, err := tx.Exec(ctx, `INSERT INTO threat_indicators (source_id, cidr, first_seen, last_seen, expires_at, note)
-		SELECT id, $2::cidr, $3, $3, $4, $5 FROM intel_sources WHERE name = $1
-		ON CONFLICT (source_id, cidr) DO UPDATE SET last_seen = $3, expires_at = greatest(threat_indicators.expires_at, $4), note = $5`,
-		responseSource, p.String(), now, expires, fmt.Sprintf("response action %d (%s)", id, trigger))
+func enforceBlock(ctx context.Context, tx pgx.Tx, org string, id int64, p netip.Prefix, now, expires time.Time, trigger string) error {
+	// The block belongs to the organization whose events triggered it: it applies to its sites only.
+	_, err := tx.Exec(ctx, `INSERT INTO threat_indicators (source_id, cidr, first_seen, last_seen, expires_at, note, org_id)
+		SELECT id, $2::cidr, $3, $3, $4, $5, $6 FROM intel_sources WHERE name = $1
+		ON CONFLICT (source_id, cidr, (coalesce(org_id, '00000000-0000-0000-0000-000000000000'::uuid)))
+		DO UPDATE SET last_seen = $3, expires_at = greatest(threat_indicators.expires_at, $4), note = $5`,
+		responseSource, p.String(), now, expires, fmt.Sprintf("response action %d (%s)", id, trigger), org)
 	return err
 }
 
@@ -182,7 +186,7 @@ func (s *Server) respondOrg(ctx context.Context, org string) (int, error) {
 			}
 			action := "response.propose"
 			if d.State == response.StateActive {
-				if err := enforceBlock(ctx, tx, id, d.Prefix, now, d.Expires, d.Trigger); err != nil {
+				if err := enforceBlock(ctx, tx, org, id, d.Prefix, now, d.Expires, d.Trigger); err != nil {
 					return err
 				}
 				action = "response.block"
@@ -450,7 +454,7 @@ func (s *Server) handleResponseDecision(w http.ResponseWriter, r *http.Request) 
 				id, sess.UserID, now, exp); err != nil {
 				return err
 			}
-			err = enforceBlock(r.Context(), tx, id, p, now, exp, trigger)
+			err = enforceBlock(r.Context(), tx, sess.OrgID, id, p, now, exp, trigger)
 			publish = true
 		}
 		if err != nil {

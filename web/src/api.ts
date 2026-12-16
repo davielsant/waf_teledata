@@ -137,6 +137,9 @@ export interface SiteRow {
   status: string;
   config: SiteConfig;
   updated_at: string | null;
+  // false: saved changes not yet published (nodes run the last published configuration).
+  published: boolean;
+  published_at: string | null;
 }
 
 export interface UserRow {

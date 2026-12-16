@@ -193,13 +193,17 @@ type siteRow struct {
 	Status    string          `json:"status"`
 	Config    json.RawMessage `json:"config"`
 	UpdatedAt *time.Time      `json:"updated_at"`
+	// Published: the saved configuration is what the node runs; false means unpublished changes.
+	Published   bool       `json:"published"`
+	PublishedAt *time.Time `json:"published_at"`
 }
 
 func (s *Server) handleSitesList(w http.ResponseWriter, r *http.Request) {
 	sess := sessionFrom(r)
 	var sites []siteRow
 	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `SELECT name, status, coalesce(config, '{}'::jsonb), updated_at FROM sites ORDER BY name`)
+		rows, err := tx.Query(r.Context(), `SELECT name, status, coalesce(config, '{}'::jsonb), updated_at,
+			config IS NOT DISTINCT FROM published_config, published_at FROM sites ORDER BY name`)
 		if err != nil {
 			return err
 		}
@@ -219,7 +223,7 @@ func (s *Server) handleSitesList(w http.ResponseWriter, r *http.Request) {
 // validateNode checks the site in the context of every other active site of the node (hostnames
 // must be unique node-wide) using the same validation the bundle builder applies.
 func (s *Server) validateNode(tx pgx.Tx, r *http.Request, site sitecfg.Site, replacing string) (sitecfg.Site, error) {
-	rows, err := tx.Query(r.Context(), `SELECT org_id::text, name, config FROM node_site_configs()`)
+	rows, err := tx.Query(r.Context(), `SELECT org_id::text, name, config FROM node_site_drafts()`)
 	if err != nil {
 		return site, err
 	}
@@ -234,7 +238,7 @@ func (s *Server) validateNode(tx pgx.Tx, r *http.Request, site sitecfg.Site, rep
 	}
 	var list []sitecfg.Site
 	for _, n := range all {
-		if n.Name == replacing {
+		if n.Name == replacing && n.Org == sessionFrom(r).OrgID { // only the caller's own site is replaced
 			continue
 		}
 		var other sitecfg.Site
@@ -276,7 +280,17 @@ func (s *Server) upsertSite(w http.ResponseWriter, r *http.Request, name string)
 		writeErr(w, http.StatusBadRequest, "renaming a site is not supported; create a new one")
 		return
 	}
+	site.Org = "" // the organization comes from the session at publication, never from the request
 	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
+		if name != "" { // another organization's site is not found, whatever its configuration
+			var exists bool
+			if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM sites WHERE name = $1)`, name).Scan(&exists); err != nil {
+				return err
+			}
+			if !exists {
+				return errf(http.StatusNotFound, "site not found")
+			}
+		}
 		norm, err := s.validateNode(tx, r, site, name)
 		if err != nil {
 			return err
@@ -398,11 +412,21 @@ func (s *Server) publishBundle(ctx context.Context, tx pgx.Tx, orgID, userID str
 	if s.SigningKey == nil {
 		return res, errf(http.StatusServiceUnavailable, "publishing is not configured (no signing key)")
 	}
-	rows, err := tx.Query(ctx, `SELECT config FROM node_site_configs()`)
+	// This organization's saved configurations become its published ones (deleted sites drop out);
+	// every other organization keeps what it last published, never its unpublished drafts (ADR-0015).
+	if _, err := tx.Exec(ctx, `UPDATE sites SET published_config = config, published_at = now()
+		WHERE config IS DISTINCT FROM published_config OR published_at IS NULL`); err != nil {
+		return res, err
+	}
+	type pubSite struct {
+		Org    string
+		Config json.RawMessage
+	}
+	rows, err := tx.Query(ctx, `SELECT org_id::text, config FROM node_site_configs()`)
 	if err != nil {
 		return res, err
 	}
-	configs, err := pgx.CollectRows(rows, pgx.RowTo[json.RawMessage])
+	configs, err := pgx.CollectRows(rows, pgx.RowToStructByPos[pubSite])
 	if err != nil {
 		return res, err
 	}
@@ -412,9 +436,10 @@ func (s *Server) publishBundle(ctx context.Context, tx pgx.Tx, orgID, userID str
 	sites := make([]sitecfg.Site, 0, len(configs))
 	for _, c := range configs {
 		var st sitecfg.Site
-		if err := json.Unmarshal(c, &st); err != nil {
+		if err := json.Unmarshal(c.Config, &st); err != nil {
 			return res, err
 		}
+		st.Org = c.Org // from the database: scopes the organization's intel entries to its sites
 		sites = append(sites, st)
 	}
 	raw, err := publish.MarshalConfig(s.ACME, s.TrustedProxies, sites)
@@ -425,7 +450,7 @@ func (s *Server) publishBundle(ctx context.Context, tx pgx.Tx, orgID, userID str
 	if err != nil {
 		return res, err
 	}
-	rows, err = tx.Query(ctx, `SELECT version_id, site_name, seclang_id, version, kind, seclang FROM node_generated_rules()`)
+	rows, err = tx.Query(ctx, `SELECT version_id, site_name, seclang_id, version, kind, seclang FROM node_generated_rules($1)`, orgID)
 	if err != nil {
 		return res, err
 	}
@@ -443,8 +468,10 @@ func (s *Server) publishBundle(ctx context.Context, tx pgx.Tx, orgID, userID str
 	if err := rows.Err(); err != nil {
 		return res, err
 	}
-	if err := os.MkdirAll(filepath.Join(s.BundlesDir, "inbox"), 0o755); err != nil {
-		return res, err
+	for _, d := range []string{"inbox", "staging"} {
+		if err := os.MkdirAll(filepath.Join(s.BundlesDir, d), 0o755); err != nil {
+			return res, err
+		}
 	}
 	// Versions have one-second resolution: a second publication in the same second (an approval
 	// followed by a rollback) takes the next free sequence number instead of colliding.
@@ -453,14 +480,24 @@ func (s *Server) publishBundle(ctx context.Context, tx pgx.Tx, orgID, userID str
 		v := bundle.NewVersion(now, seq)
 		_, e1 := os.Stat(filepath.Join(s.BundlesDir, "inbox", v))
 		_, e2 := os.Stat(filepath.Join(s.BundlesDir, "releases", v))
-		if errors.Is(e1, os.ErrNotExist) && errors.Is(e2, os.ErrNotExist) {
+		_, e3 := os.Stat(filepath.Join(s.BundlesDir, "staging", v))
+		if errors.Is(e1, os.ErrNotExist) && errors.Is(e2, os.ErrNotExist) && errors.Is(e3, os.ErrNotExist) {
 			break
 		}
 	}
 	res.Version, err = publish.Build(publish.Input{SitesJSON: raw, Rules: rules, Generated: generated, ACMECARoot: s.ACMECARoot, Key: s.SigningKey,
-		OutDir: filepath.Join(s.BundlesDir, "inbox"), ReleasesDir: filepath.Join(s.BundlesDir, "releases"), Now: now, Seq: seq})
+		OutDir: filepath.Join(s.BundlesDir, "staging"), ReleasesDir: filepath.Join(s.BundlesDir, "releases"), Now: now, Seq: seq})
 	if err != nil {
 		return res, errf(http.StatusUnprocessableEntity, "bundle not built: %s", err.Error())
+	}
+	// Nodes that pull (ADR-0015) download this signed archive; the agent verifies it again.
+	staged := filepath.Join(s.BundlesDir, "staging", res.Version)
+	if err := archiveBundle(staged, s.archiveDir("bundles"), res.Version); err != nil {
+		return res, err
+	}
+	// Only now does the local agent see it (an atomic rename on the same volume).
+	if err := os.Rename(staged, filepath.Join(s.BundlesDir, "inbox", res.Version)); err != nil {
+		return res, err
 	}
 	res.Sites, res.Generated = len(sites), len(generated)
 	var createdBy *string
@@ -553,6 +590,16 @@ func validRoles(roles []string) bool {
 	return true
 }
 
+// platformRoleAllowed: the platform role exists only in the provider organization (the database
+// refuses it elsewhere too).
+func (s *Server) platformRoleAllowed(ctx context.Context, org string, roles []string) bool {
+	if !slices.Contains(roles, "platform") {
+		return true
+	}
+	var provider bool
+	return s.Pool.QueryRow(ctx, `SELECT provider FROM organizations WHERE id = $1`, org).Scan(&provider) == nil && provider
+}
+
 func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 	sess := sessionFrom(r)
 	var req struct {
@@ -565,7 +612,8 @@ func (s *Server) handleUserCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := strings.ToLower(strings.TrimSpace(req.Email))
-	if !emailRE.MatchString(email) || len(email) > 254 || !validRoles(req.Roles) || len(req.DisplayName) > 120 {
+	if !emailRE.MatchString(email) || len(email) > 254 || !validRoles(req.Roles) || len(req.DisplayName) > 120 ||
+		!s.platformRoleAllowed(r.Context(), sess.OrgID, req.Roles) {
 		writeErr(w, http.StatusBadRequest, "invalid email, display name or roles")
 		return
 	}
@@ -615,7 +663,7 @@ func (s *Server) handleUserUpdate(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	if !validRoles(req.Roles) || (req.Status != "active" && req.Status != "disabled") {
+	if !validRoles(req.Roles) || (req.Status != "active" && req.Status != "disabled") || !s.platformRoleAllowed(r.Context(), sess.OrgID, req.Roles) {
 		writeErr(w, http.StatusBadRequest, "invalid roles or status")
 		return
 	}
