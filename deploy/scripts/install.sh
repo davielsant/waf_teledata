@@ -17,6 +17,8 @@ command -v openssl >/dev/null || die "openssl not found"
 # shellcheck disable=SC1091
 set -a; . ./.env; set +a
 [ -n "${PUBLIC_IP:-}" ] || die "PUBLIC_IP not set in .env"
+# Manual "docker compose" commands in deploy/ read the project name from .env: keep it with the scripts'.
+grep -q '^COMPOSE_PROJECT_NAME=' .env || echo 'COMPOSE_PROJECT_NAME=wafteledata' >> .env
 ip -o addr show | grep -qw "inet ${PUBLIC_IP}" || die "PUBLIC_IP ${PUBLIC_IP} is not configured on this host"
 if ss -ltnH "( sport = :80 or sport = :443 )" | grep -qE "(${PUBLIC_IP}|0\.0\.0\.0|\*):(80|443)\b"; then
   die "port 80 or 443 already in use on ${PUBLIC_IP}"

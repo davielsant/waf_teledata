@@ -1,4 +1,4 @@
-# Deploying WAF Teledata (Phases 1–5)
+# Deploying WAF Teledata (Phases 1–9)
 
 The data plane is `waf-proxy` (Caddy + Coraza + CRS 4.25.2 + own modules) and `waf-agent`. The proxy starts **fail-closed**: every host answers 503 and nothing is proxied until the agent applies a signed bundle. Configuration changes only arrive as Ed25519-signed bundles (ADR-0003). There is no admin API on TCP; it exists only as a Unix socket shared with the agent.
 
