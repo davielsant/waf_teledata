@@ -23,6 +23,11 @@ func init() {
 	caddy.RegisterModule(RateLimit{})
 	caddy.RegisterModule(Bot{})
 	caddy.RegisterModule(API{})
+	caddy.RegisterModule(WebSocket{})
+	httpcaddyfile.RegisterHandlerDirective("waf_websocket", func(h httpcaddyfile.Helper) (caddyhttp.MiddlewareHandler, error) {
+		m := new(WebSocket)
+		return m, m.UnmarshalCaddyfile(h.Dispenser)
+	})
 	httpcaddyfile.RegisterHandlerDirective("waf_ratelimit", func(h httpcaddyfile.Helper) (caddyhttp.MiddlewareHandler, error) {
 		m := new(RateLimit)
 		return m, m.UnmarshalCaddyfile(h.Dispenser)

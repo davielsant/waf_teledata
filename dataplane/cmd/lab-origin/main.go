@@ -32,6 +32,9 @@ func main() {
 		Addr:              addr,
 		ReadHeaderTimeout: 5 * time.Second,
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if labResponse(w, r) {
+				return
+			}
 			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 			// Cookie names only (never values): lets the lab verify what reaches an origin.
 			var cookies []string

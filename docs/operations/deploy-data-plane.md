@@ -248,6 +248,33 @@ Start with `log`, watch the events, then switch to `block`.
 
 **Memory of the proxy.** `WAF_PROXY_GOGC` (400) and `WAF_PROXY_GOMEMLIMIT` (1600MiB) tune the Go garbage collector for inspection. If you change `WAF_PROXY_MEM`, keep `GOMEMLIMIT` at about 80 % of it.
 
+## 3.10 WebSockets, responses and OpenAPI (Phase 10 stage 2, ADR-0017)
+
+**WebSocket message inspection.** Add to the site's behaviour policy:
+
+```json
+{ "websocket": { "max_message_bytes": 65536, "messages_per_second": 50, "idle_seconds": 300 } }
+```
+
+- **What the WAF does:** it proxies the site's WebSocket connections itself and inspects every client message with the site's CRS rules.
+  - Block mode: an attack closes the connection with 1008.
+  - Detection mode: the attack is recorded.
+- **Optional:**
+  - `inspect_binary`: binary messages that are UTF-8;
+  - `inspect_server`: origin messages, log only.
+- **Compression:** it is not negotiated, so WebSocket traffic uses more bandwidth.
+- **Before enabling:** test the application. Close codes: 1009 too large, 1008 policy or rate, 1007 invalid UTF-8, 1002 protocol.
+
+**Response inspection** (site editor → *Inspect responses*). CRS 950–956 detect SQL, Java, PHP and IIS errors and web shells in responses.
+- **What is inspected:** HTML, text, JSON and XML responses, up to the limit (512 KiB by default).
+- **What is not:** streams and binary content. A leak after the limit passes.
+- **Cost:** latency and memory per response; enable it where leaks matter.
+
+**OpenAPI documents** (site editor → *Import an OpenAPI document*).
+- **Formats accepted:** YAML or JSON. The server converts YAML (anchors and aliases refused) and lists what the proxy will not enforce.
+- **New documents** are added in log mode. Watch the `api-schema` events before switching `api_security.mode` to `block`.
+- **What is validated:** path, query, header and cookie parameters; JSON, form and multipart bodies; common formats.
+
 ## 4. Backup and restore
 
 ```bash

@@ -15,7 +15,7 @@ Funciona como proxy inverso delante de tus aplicaciones e incluye:
 - varios nodos.
 
 > [!IMPORTANT]
-> **Estado (2026-12-17): las 9 fases del roadmap están completadas; Fase 10 (limitaciones de categoría A) en curso, etapa 1 de 7 cerrada** (`docs/phase10/`).
+> **Estado (2026-12-17): las 9 fases del roadmap están completadas; Fase 10 (limitaciones de categoría A) en curso, etapas 1 y 2 de 7 cerradas** (`docs/phase10/`).
 >
 > **Fases 0–9** (tags `phase-0-complete` … `phase-9-complete`, CI en verde).
 >
@@ -334,10 +334,10 @@ Hay **46 limitaciones vigentes**, revisadas una por una contra el código el 202
 | L-003 | CRS tiene falsos negativos | El WAF es una capa más; corregir la aplicación |
 | L-017 | Ataques repartidos entre campos JSON. **PARCIALMENTE RESUELTA (Fase 10):** SQLi y XSS en campos adyacentes (reglas 100110/100111, `json_cross_field`); otros tipos y campos no adyacentes siguen sin cubrirse | Activar `block` tras observar en `log`; validación en la aplicación |
 | L-005 | BOLA/IDOR no detectables | Autorización en la aplicación |
-| L-004 | WebSockets: solo se inspecciona el upgrade | — |
-| L-014 | Las respuestas no se inspeccionan (sin opción por sitio) | — |
+| L-004 | WebSockets. **PARCIALMENTE RESUELTA (Fase 10):** con la política `websocket` se inspecciona cada mensaje con CRS (cierre 1008); sin compresión; binarios no UTF-8 y mensajes del origen solo se registran | Activar `websocket` en sitios con WebSockets |
+| L-014 | Inspección de respuestas. **RESUELTA (Fase 10):** opción por sitio (CRS 950–956), gzip decodificado; más allá del límite configurado no se inspecciona | Activarla donde importen las fugas de datos |
 | L-009 | PL ≥ 2 da falsos positivos | Empezar en PL1 + `detect` |
-| L-043 | OpenAPI: subconjunto (sin cabeceras, cookies, form, `format`…) | Empezar en `"mode": "log"` |
+| L-043 | OpenAPI. **PARCIALMENTE RESUELTA (Fase 10):** cabeceras, cookies, form, multipart, formatos, `oneOf` real, importación YAML; lo no cubierto se avisa | Importar en modo `log` y revisar los avisos |
 
 **Proxy, eventos y orígenes**
 | ID | Limitación | Qué hacer |

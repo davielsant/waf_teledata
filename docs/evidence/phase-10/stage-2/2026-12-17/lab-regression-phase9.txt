@@ -1,0 +1,48 @@
+PASS provider administrator signed in with MFA
+PASS provider admin creates a platform user -> 200
+PASS platform user signed in with MFA
+PASS the platform role reads no tenant content (sites 403) -> 403
+PASS platform creates a customer organization -> 4249037e-5553-4023-836c-9fc867e7f0bf
+PASS platform creates its first administrator (temporary password)
+PASS customer administrator signs in with MFA
+PASS customer administrator manages its own users -> 200
+PASS customer administrator cannot grant the platform role (400) -> 400
+PASS customer creates its site
+PASS customer cannot claim the provider's hostname -> 422
+PASS provider does not see the customer's site
+PASS customer sees only its own site -> ['acme-522741']
+PASS provider publication applied -> 20261217T155331Z-000
+PASS provider publication does not ship the customer's unpublished site
+PASS customer publication applied -> 20261217T155337Z-000
+PASS customer site rendered with its organization scope -> 4249037e-5553-4023-836c-9fc867e7f0bf
+PASS customer site served by node 1 (origin-b)
+PASS attack on the customer site blocked by node 1
+PASS customer sees the attack on its site -> 3
+PASS provider does not see the customer's events -> 0
+PASS customer adds a manual block
+PASS blocked address refused on the customer's site
+PASS same address still served on the provider's site (blog)
+PASS provider does not see the customer's entry
+PASS platform enrols node 2 (token shown once)
+PASS node 2 started (separate compose project)
+PASS node 2 applied the latest signed bundle (reported) -> ('20261217T155337Z-000', '20261217T155337Z-000')
+PASS node 1 runs the same version
+PASS customer site served by node 2
+PASS attack blocked by node 2
+PASS provider site served by node 2
+PASS a publication reaches both nodes -> 20261217T155402Z-000 in 3s
+PASS node 2 now only detects on the customer site
+PASS customer usage counts the requests of both nodes -> 31
+PASS platform sees the customer's totals -> {'org_id': '4249037e-5553-4023-836c-9fc867e7f0bf', 'requests': 31, 'blocked': 6, 'detected': 1, 'refused': 0}
+PASS platform suspends the customer -> 200
+PASS customer session ended (401) -> 401
+PASS suspended customer's site no longer served by node 1
+PASS suspended customer's site no longer served by node 2
+PASS reactivated customer's site served again on both nodes
+PASS node API without a token refused
+PASS node API with an unknown token refused
+PASS enrolled token syncs
+PASS disabled token refused
+PASS platform actions are in the provider's audit chain -> []
+
+46/46 checks passed

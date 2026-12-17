@@ -132,6 +132,8 @@ export interface SiteConfig {
   exclusions?: Exclusion[];
   // Injections split across adjacent JSON fields (L-017): log (default), block or off.
   json_cross_field?: 'log' | 'block' | 'off';
+  // Response body inspection (CRS 950-956, L-014): off unless enabled.
+  response_inspection?: { enabled: boolean; max_bytes?: number; mime_types?: string[] };
   // Behavioural policy (Phase 5): validated by the server.
   rate_limits?: unknown[];
   login_protection?: unknown[];
@@ -139,9 +141,11 @@ export interface SiteConfig {
   traffic_baseline?: unknown;
   // API schema validation (Phase 7): OpenAPI documents per path prefix.
   api_security?: unknown;
+  // WebSocket message inspection (Phase 10, L-004).
+  websocket?: unknown;
 }
 
-export const BEHAVIOUR_KEYS = ['rate_limits', 'login_protection', 'bot', 'traffic_baseline', 'api_security'] as const;
+export const BEHAVIOUR_KEYS = ['rate_limits', 'login_protection', 'bot', 'traffic_baseline', 'api_security', 'websocket'] as const;
 
 export interface SiteRow {
   name: string;

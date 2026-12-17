@@ -18,7 +18,16 @@ Owner request of 2026-12-16: implement, test and document the category A limitat
 - **Statuses:** L-006, L-015, L-017 and L-050 PARCIALMENTE RESUELTA; L-018 MITIGADA.
 - **Tests:** DB 48; lab e2e 22/22; Phase 9 regression 46/46; Phase 7 regression 51/51.
 
-**Next: stage 2** (L-004 WebSockets, L-014 response inspection, L-043 OpenAPI coverage).
+CI of the stage 1 commit: green (run 50086457505).
+
+**Stage 2, inspection coverage: done 2026-12-17** (`docs/phase10/stage-2.md`, ADR-0017).
+- **WebSocket messages** inspected with the site's CRS through `waf_websocket`: frame parsing, limits, 1008 on attacks.
+- **Per-site response inspection:** CRS 950–956; gzip decoded; bounded.
+- **OpenAPI:** headers, cookies, form, multipart, formats, uniqueItems, multipleOf, not and true oneOf; YAML import in the dashboard.
+- **Statuses:** L-014 RESUELTA; L-004 and L-043 PARCIALMENTE RESUELTA.
+- **Tests:** lab e2e 34/34; stage 1 e2e 22/22; Phase 9 46/46; Phase 7 51/51; go-ftw 4,987/4,987; DB 49.
+
+**Next: stage 3** (L-023 status code in block events, L-024 event drops and alerts).
 
 ## Phase 9 outcome (commercial readiness)
 
@@ -129,7 +138,7 @@ Owner request of 2026-12-16: implement, test and document the category A limitat
 The Phase 10 stack (images `phase10`) runs on `DAVIEL-waf-bench` from `~/p10/deploy`; the Phase 9 one was at `~/p9/deploy` (project `wafteledata`, lab overlay; run lab tests with `COMPOSE_PROJECT_NAME=wafteledata`). `~/p10/deploy/secrets` is the authoritative copy (pre-upgrade backups in `~/p10/deploy/backups` and `~/p9/deploy/backups`). A second data-plane node runs as project `wafnode2` (`~/p10/deploy/node`, `lab/node2.lab.yaml`, loopback 127.0.0.2, pull mode). Drill backups (they contain the signing key) are in `~/drill-safety` (mode 0700). The lab-only Pebble files (`lab/pebble-minica.pem`, `lab/pebble-config.json`) are not in the repository: copy them on each upgrade. The k6 scenarios run from `DAVIEL-waf-loadgen` (`~/p5k6`).
 - Lab feeds are served from `lab/feeds/` by `lab-feeds`. The real Spamhaus DROP and Tor feeds are fetched through `intel_egress`.
 - The dashboard listens on host `127.0.0.1:8443` only (SSH tunnel). Ports 80/443/8080 accept only the load generator through non-persistent `DOCKER-USER` rules.
-- Addresses come from DHCP: check them before use. Since 2026-12-16 the bench VM may stop answering inbound ARP (cause outside the VM, not changed by us); a `ping -i 20` from the VM to the workstation keeps it reachable, and lab jobs run detached (`setsid nohup`) with a done-file.
+- Addresses come from DHCP: check them before use. On 2026-12-16/17 the bench VM was frozen in the hypervisor for ~16 h, and its clock was behind when it resumed. After any outage, compare `date -u` with the workstation and run `sudo chronyc makestep` if needed. Lab jobs run detached (`setsid nohup`) with a done-file.
 
 ## Next concrete task
 

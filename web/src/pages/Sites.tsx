@@ -125,6 +125,30 @@ function Editor({ initial, isNew, onSaved, onCancel }: { initial: SiteConfig; is
             <option value="off">Off</option>
           </select>
         </label>
+        <label title="CRS response rules 950-956: SQL, Java, PHP and IIS errors, web shells, data leakage. Bodies are buffered up to the limit; the origin is asked for uncompressed responses.">
+          Inspect responses
+          <select
+            value={s.response_inspection?.enabled ? 'on' : 'off'}
+            onChange={(e) =>
+              upd({ response_inspection: { ...(s.response_inspection ?? {}), enabled: e.target.value === 'on' } })
+            }
+          >
+            <option value="off">Off</option>
+            <option value="on">On (text/HTML, JSON, XML)</option>
+          </select>
+        </label>
+        {s.response_inspection?.enabled && (
+          <label>
+            Response inspection limit (bytes)
+            <input
+              type="number"
+              min={1024}
+              max={4194304}
+              value={s.response_inspection.max_bytes ?? 524288}
+              onChange={(e) => upd({ response_inspection: { ...s.response_inspection!, max_bytes: Number(e.target.value) } })}
+            />
+          </label>
+        )}
         <label>
           Max body (bytes)
           <input type="number" min={1024} value={s.max_body_bytes} onChange={(e) => upd({ max_body_bytes: Number(e.target.value) })} />
@@ -173,8 +197,22 @@ function Editor({ initial, isNew, onSaved, onCancel }: { initial: SiteConfig; is
           Add exclusion
         </button>
       </fieldset>
+      <OpenAPIImport
+        onAdd={(prefix, spec) => {
+          try {
+            const policy = behaviour.trim() ? JSON.parse(behaviour) : {};
+            const sec = policy.api_security ?? { mode: 'log', schemas: [] };
+            sec.schemas = [...(sec.schemas ?? []).filter((x: { path_prefix: string }) => x.path_prefix !== prefix), { path_prefix: prefix, spec }];
+            policy.api_security = sec;
+            setBehaviour(JSON.stringify(policy, null, 2));
+            setError('');
+          } catch (err) {
+            setError(`Behaviour policy: ${err instanceof Error ? err.message : String(err)}`);
+          }
+        }}
+      />
       <fieldset className="stack">
-        <legend>Behaviour policy (rate_limits, login_protection, bot incl. challenge, traffic_baseline, api_security with OpenAPI documents) — JSON, validated on save</legend>
+        <legend>Behaviour policy (rate_limits, login_protection, bot incl. challenge, traffic_baseline, api_security with OpenAPI documents, websocket for message inspection) — JSON, validated on save</legend>
         <textarea className="mono" rows={10} value={behaviour} onChange={(e) => setBehaviour(e.target.value)} spellCheck={false}
           placeholder='{"rate_limits": [{"name": "api", "path_prefix": "/api", "requests": 100, "window_seconds": 60, "block_seconds": 60}]}' />
         <span className="muted small">
@@ -191,6 +229,62 @@ function Editor({ initial, isNew, onSaved, onCancel }: { initial: SiteConfig; is
       </div>
       <p className="muted">Saved changes take effect only after publishing. The node validates, applies and probes every bundle, and rolls back on failure.</p>
     </form>
+  );
+}
+
+// OpenAPI import (L-043): the server converts YAML to JSON (no anchors or aliases), compiles the
+// document and lists what the proxy will not enforce; the document is added to api_security, in log
+// mode when the site has no API policy yet, so it is observed before it blocks.
+function OpenAPIImport({ onAdd }: { onAdd: (prefix: string, spec: unknown) => void }) {
+  const [doc, setDoc] = useState('');
+  const [prefix, setPrefix] = useState('/api');
+  const [warnings, setWarnings] = useState<string[] | null>(null);
+  const [error, setError] = useState('');
+  const check = async () => {
+    setError('');
+    setWarnings(null);
+    try {
+      const r = await api<{ spec: unknown; warnings: string[] }>('POST', '/api/openapi/check', { document: doc });
+      setWarnings(r.warnings);
+      onAdd(prefix, r.spec);
+      setDoc('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+  return (
+    <fieldset className="stack">
+      <legend>Import an OpenAPI 3.0/3.1 document (YAML or JSON) into api_security</legend>
+      <label>
+        Path prefix
+        <input value={prefix} onChange={(e) => setPrefix(e.target.value)} />
+      </label>
+      <textarea className="mono" rows={5} value={doc} onChange={(e) => setDoc(e.target.value)} spellCheck={false} placeholder="openapi: 3.0.3" />
+      <div>
+        <button type="button" className="ghost" disabled={!doc.trim()} onClick={check}>
+          Check and add
+        </button>
+      </div>
+      {error && <div className="error">{error}</div>}
+      {warnings && (
+        <div className={warnings.length ? 'notice' : 'muted'}>
+          {warnings.length ? (
+            <>
+              Added. Not enforced by the proxy:
+              <ul>
+                {warnings.map((w) => (
+                  <li key={w} className="mono">
+                    {w}
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            'Added: every part of the document is enforced.'
+          )}
+        </div>
+      )}
+    </fieldset>
   );
 }
 

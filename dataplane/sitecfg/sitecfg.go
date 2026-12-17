@@ -76,6 +76,9 @@ type Site struct {
 	// OrgMaxInspect is the owning organization's share of the node: requests in inspection across
 	// all its sites (L-050). Filled in by the control plane at publication, like Org; 0: no bound.
 	OrgMaxInspect int `json:"org_max_inspect,omitempty"`
+	// ResponseInspection enables CRS response rules (950-956: SQL, Java, PHP, IIS errors, web shells,
+	// data leakage) for this site (L-014). nil or disabled: response bodies are not inspected.
+	ResponseInspection *ResponseInspection `json:"response_inspection,omitempty"`
 	// Behavioural policy (Phase 5): rate_limits, login_protection, bot, traffic_baseline.
 	behavior.Policy
 }
@@ -101,6 +104,29 @@ var allowedMethodSet = map[string]bool{"GET": true, "HEAD": true, "POST": true, 
 // MaxJSONDepth is the JSON nesting depth every site accepts (deeper bodies are refused with 400).
 // coraza.conf-recommended allows 1024, which only adds parsing cost for attackers.
 const MaxJSONDepth = 64
+
+// ResponseInspection is a site's response body policy. Only the listed media types are buffered
+// and inspected, up to MaxBytes; beyond that the first MaxBytes are inspected and the rest passes
+// (ProcessPartial: no unbounded buffering). Streams (text/event-stream) and binary types are never
+// buffered unless listed. The client's Accept-Encoding is not forwarded: the proxy's transport then
+// asks the origin for gzip only and decodes it before inspection (a brotli or zstd body could not be
+// inspected).
+type ResponseInspection struct {
+	Enabled   bool     `json:"enabled"`
+	MaxBytes  int      `json:"max_bytes,omitempty"`
+	MimeTypes []string `json:"mime_types,omitempty"`
+}
+
+// Response inspection defaults and bounds.
+const (
+	DefaultResponseMaxBytes = 524288
+	MaxResponseMaxBytes     = 4 << 20
+)
+
+// DefaultResponseMimeTypes are the textual types CRS response rules are written for.
+var DefaultResponseMimeTypes = []string{"text/html", "text/plain", "text/xml", "application/json", "application/xml"}
+
+var mimeRE = regexp.MustCompile(`^[a-z0-9][a-z0-9.+-]{0,63}/[a-z0-9][a-z0-9.+-]{0,63}$`)
 
 // Values of Site.JSONCrossField.
 const (
@@ -258,6 +284,27 @@ func (c *Config) normalize() error {
 			s.InspectMax < 1 || s.InspectMax > MaxInspectMax {
 			return fmt.Errorf("site %s: limits out of range", s.Name)
 		}
+		if ri := s.ResponseInspection; ri != nil {
+			if ri.MaxBytes == 0 {
+				ri.MaxBytes = DefaultResponseMaxBytes
+			}
+			if ri.MaxBytes < 1024 || ri.MaxBytes > MaxResponseMaxBytes {
+				return fmt.Errorf("site %s: response_inspection.max_bytes must be 1024-%d", s.Name, MaxResponseMaxBytes)
+			}
+			if len(ri.MimeTypes) == 0 {
+				ri.MimeTypes = append([]string(nil), DefaultResponseMimeTypes...)
+			}
+			if len(ri.MimeTypes) > 16 {
+				return fmt.Errorf("site %s: response_inspection: at most 16 mime_types", s.Name)
+			}
+			for i, m := range ri.MimeTypes {
+				m = strings.ToLower(strings.TrimSpace(m))
+				if !mimeRE.MatchString(m) || m == "text/event-stream" {
+					return fmt.Errorf("site %s: response_inspection: invalid or streaming mime type %q", s.Name, m)
+				}
+				ri.MimeTypes[i] = m
+			}
+		}
 		switch s.JSONCrossField {
 		case "":
 			s.JSONCrossField = CrossFieldLog
@@ -379,6 +426,7 @@ var funcs = template.FuncMap{
 		return "block"
 	},
 	"jsonDepth": func() int { return MaxJSONDepth },
+	"respOn":    func(s Site) bool { return s.ResponseInspection != nil && s.ResponseInspection.Enabled },
 	// Coraza refuses a body limit below the in-memory limit (128 KiB in coraza.conf-recommended).
 	"memLimit": func(maxBody int64) int64 { return min(maxBody, 131072) },
 	"crossField": func(s Site) string {
@@ -455,7 +503,7 @@ func Render(in RenderInput) ([]byte, error) {
 	}
 	sites := append([]Site(nil), in.Config.Sites...)
 	sort.Slice(sites, func(i, j int) bool { return sites[i].Name < sites[j].Name })
-	directives := map[string]string{}
+	directives, wsDirectives := map[string]string{}, map[string]string{}
 	for _, st := range sites {
 		if st.Mode == ModeMaintenance {
 			continue
@@ -465,14 +513,22 @@ func Render(in RenderInput) ([]byte, error) {
 			return nil, err
 		}
 		directives[st.Name] = d
+		if st.WebSocket != nil { // messages are evaluated with the site's rules, engine on, no audit log
+			w, err := CorazaDirectives(st, DirectiveOptions{BundleDir: in.BundleDir, Recommended: DefaultRecommended, CRSDir: DefaultCRSDir, Replay: true})
+			if err != nil {
+				return nil, err
+			}
+			wsDirectives[st.Name] = w
+		}
 	}
 	var b bytes.Buffer
 	err := tmpl.Execute(&b, struct {
 		RenderInput
-		Sites      []Site
-		Directives map[string]string
-		NodeMax    int
-	}{in, sites, directives, nodeMax(in.Config)})
+		Sites        []Site
+		Directives   map[string]string
+		WSDirectives map[string]string
+		NodeMax      int
+	}{in, sites, directives, wsDirectives, nodeMax(in.Config)})
 	if err != nil {
 		return nil, fmt.Errorf("render caddyfile: %w", err)
 	}
@@ -512,7 +568,14 @@ const HealthPort = 8081
 
 const corazaTemplate = `			Include {{.Recommended}}
 			SecRuleEngine {{if .Replay}}On{{else}}{{engine .Site.Mode}}{{end}}
+{{- if respOn .Site}}
+			SecResponseBodyAccess On
+			SecResponseBodyMimeType {{join .Site.ResponseInspection.MimeTypes " "}}
+			SecResponseBodyLimit {{.Site.ResponseInspection.MaxBytes}}
+			SecResponseBodyLimitAction ProcessPartial
+{{- else}}
 			SecResponseBodyAccess Off
+{{- end}}
 {{- if .Replay}}
 			SecAuditEngine Off
 {{- else}}
@@ -559,6 +622,7 @@ const caddyfileTemplate = `# Generated by waf-bundle for bundle {{.Version}}. Do
 	order waf_ratelimit after waf_intel
 	order waf_bot after waf_ratelimit
 	order waf_api after waf_bot
+	order waf_websocket before reverse_proxy
 {{- with .Config.ACME}}{{if .Email}}
 	email {{.Email}}{{end}}{{if .CA}}
 	acme_ca {{.CA}}{{end}}{{end}}{{if .Config.ACME.CARootFile}}
@@ -624,6 +688,24 @@ http://:8081 {
 		max_body {{.MaxBodyBytes}}
 	}
 {{- end}}
+{{- if .WebSocket}}
+	waf_websocket {
+		site {{.Name}}
+		policy {{$.BundleDir}}/behavior/{{.Name}}.json
+		mode {{siteMode .}}
+		spool /spool
+		origin {{.Origin.URL}}
+{{- if .Origin.TLSServerName}}
+		tls_server_name {{.Origin.TLSServerName}}
+{{- end}}
+{{- if .Origin.TLSInsecureSkipVerify}}
+		tls_insecure_skip_verify true
+{{- end}}
+		directives ` + "`" + `
+{{index $.WSDirectives .Name}}
+		` + "`" + `
+	}
+{{- end}}
 	inspect_limit {
 		site {{.Name}}
 		max_concurrent {{.InspectMax}}
@@ -639,12 +721,18 @@ http://:8081 {
 {{index $.Directives .Name}}
 		` + "`" + `
 	}
-	reverse_proxy {{.Origin.URL}}{{if or .Origin.TLSServerName .Origin.TLSInsecureSkipVerify}} {
+	reverse_proxy {{.Origin.URL}}{{if or .Origin.TLSServerName .Origin.TLSInsecureSkipVerify (respOn .)}} {
+{{- if respOn .}}
+		# response inspection: only gzip, which the proxy decodes before inspection
+		header_up -Accept-Encoding
+{{- end}}
+{{- if or .Origin.TLSServerName .Origin.TLSInsecureSkipVerify}}
 		transport http {
 			tls{{if .Origin.TLSServerName}}
 			tls_server_name {{.Origin.TLSServerName}}{{end}}{{if .Origin.TLSInsecureSkipVerify}}
 			tls_insecure_skip_verify{{end}}
 		}
+{{- end}}
 	}{{end}}
 {{- end}}
 }

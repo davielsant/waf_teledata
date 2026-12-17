@@ -381,3 +381,72 @@ func TestInspectLimitBounds(t *testing.T) {
 		t.Error("org_max_inspect without org accepted")
 	}
 }
+
+func TestResponseInspectionPolicy(t *testing.T) {
+	base := `{"acme":{"email":"ops@example.org"},"sites":[{"name":"a","hosts":["a.lab.test"],"origin":{"url":"http://o:80"},"mode":"block","tls":"internal"%s}]}`
+	render := func(extra string) (string, error) {
+		c, err := Parse([]byte(fmt.Sprintf(base, extra)))
+		if err != nil {
+			return "", err
+		}
+		out, err := Render(RenderInput{Version: "v", BundleDir: "/bundles/releases/v", Config: c})
+		return string(out), err
+	}
+	off, err := render("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(off, "SecResponseBodyAccess Off") || strings.Contains(off, "Accept-Encoding") {
+		t.Error("response inspection must be off by default")
+	}
+	on, err := render(`,"response_inspection":{"enabled":true}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"SecResponseBodyAccess On", "SecResponseBodyMimeType text/html text/plain text/xml application/json application/xml",
+		"SecResponseBodyLimit 524288", "SecResponseBodyLimitAction ProcessPartial", "header_up -Accept-Encoding"} {
+		if !strings.Contains(on, want) {
+			t.Errorf("enabled policy lacks %q", want)
+		}
+	}
+	custom, err := render(`,"response_inspection":{"enabled":true,"max_bytes":2048,"mime_types":["Text/HTML"]}`)
+	if err != nil || !strings.Contains(custom, "SecResponseBodyMimeType text/html\n") || !strings.Contains(custom, "SecResponseBodyLimit 2048") {
+		t.Errorf("custom policy: %v", err)
+	}
+	for _, bad := range []string{`{"enabled":true,"max_bytes":10}`, `{"enabled":true,"max_bytes":99999999}`,
+		`{"enabled":true,"mime_types":["text/event-stream"]}`, `{"enabled":true,"mime_types":["text/html\nSecRuleEngine Off"]}`} {
+		if _, err := render(`,"response_inspection":` + bad); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+}
+
+func TestWebSocketRendering(t *testing.T) {
+	cfg := `{"acme":{"email":"ops@example.org"},"sites":[{"name":"chat","hosts":["chat.lab.test"],"origin":{"url":"https://o:8443","tls_server_name":"o.internal"},"mode":"block","tls":"internal","websocket":{"max_message_bytes":4096}},
+	{"name":"plain","hosts":["plain.lab.test"],"origin":{"url":"http://p:80"},"mode":"detect","tls":"internal"}]}`
+	c, err := Parse([]byte(cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Render(RenderInput{Version: "v", BundleDir: "/bundles/releases/v", Config: c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(out)
+	if strings.Count(s, "waf_websocket {") != 1 || !strings.Contains(s, "order waf_websocket before reverse_proxy") {
+		t.Fatal("waf_websocket must be rendered for the site with a websocket policy only")
+	}
+	block := s[strings.Index(s, "waf_websocket {"):]
+	block = block[:strings.Index(block, "inspect_limit {")]
+	for _, want := range []string{"site chat", "origin https://o:8443", "tls_server_name o.internal", "SecRuleEngine On", "SecAuditEngine Off", "crs-setup.conf.example"} {
+		if !strings.Contains(block, want) {
+			t.Errorf("waf_websocket block lacks %q", want)
+		}
+	}
+	if c.Sites[0].WebSocket.MessagesPerSecond != 50 || c.Sites[0].WebSocket.IdleSeconds != 300 {
+		t.Errorf("websocket defaults not applied: %+v", c.Sites[0].WebSocket)
+	}
+	if _, err := Parse([]byte(strings.Replace(cfg, `"max_message_bytes":4096`, `"max_message_bytes":10`, 1))); err == nil {
+		t.Error("invalid websocket policy accepted")
+	}
+}

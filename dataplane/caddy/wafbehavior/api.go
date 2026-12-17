@@ -130,7 +130,8 @@ func (h *API) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyhttp.H
 		}
 		body = buf
 	}
-	v := s.api.Validate(r.Method, rel, r.URL.Query(), r.Header.Get("Content-Type"), body)
+	v := s.api.Check(apischema.Request{Method: r.Method, Path: rel, Query: r.URL.Query(), Header: r.Header,
+		ContentType: r.Header.Get("Content-Type"), Body: body})
 	if v == nil || (s.allowUnknown && v.Where == "path" && v.Keyword == "undeclared") {
 		return next.ServeHTTP(w, r)
 	}

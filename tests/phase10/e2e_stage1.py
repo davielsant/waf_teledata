@@ -200,8 +200,9 @@ print(f"INFO proxy memory before {mem_before}, after {mem_after}")
 
 
 def site_usage():
+    # Every minute of the burst must be ingested before the totals are compared.
     rows = a.call("GET", "/api/usage?days=1")[1].get("usage", [])
-    return next((r for r in rows if r["site"] == name and r["refused_site"] > 0), None)
+    return next((r for r in rows if r["site"] == name and r["refused_site"] >= statuses.get(503, 0)), None)
 
 
 u = wait_for(site_usage, timeout=180, step=10)

@@ -1,25 +1,36 @@
 // Package apischema compiles an OpenAPI 3.0/3.1 document (JSON) into a request validator for the
-// waf_api handler (ADR-0014). It is a positive model of an API: declared paths and methods, path and
-// query parameters, and JSON request bodies checked against a documented subset of JSON Schema.
+// waf_api handler (ADR-0014). It is a positive model of an API: declared paths and methods; path,
+// query, header and cookie parameters; JSON, form (application/x-www-form-urlencoded) and multipart
+// (multipart/form-data) request bodies, checked against a documented subset of JSON Schema.
 //
 // Supported schema keywords: type (and 3.0 nullable), enum, const, minLength, maxLength, pattern
 // (RE2), minimum, maximum, exclusiveMinimum, exclusiveMaximum (3.0 boolean and 3.1 numeric forms),
-// items, minItems, maxItems, properties, required, additionalProperties, allOf, anyOf and oneOf
-// (checked as anyOf). Local $ref (#/...) is resolved, recursive schemas included. Other keywords and
-// formats are ignored and listed in Warnings. Violations name the location and the keyword, never
-// the value (CLAUDE.md rule 10).
+// multipleOf (exact decimal arithmetic), items, minItems, maxItems, uniqueItems, properties, required,
+// additionalProperties, allOf, anyOf, oneOf (exactly one), not, and the formats email, date-time,
+// date, time, uuid, ipv4, ipv6, uri, hostname, byte, int32 and int64. Local $ref (#/...) is resolved,
+// recursive schemas included. Anything else is ignored and listed in Warnings (Phase 10, L-043), so
+// an operator sees what is not enforced. Violations name the location and the keyword, never the
+// value (CLAUDE.md rule 10).
 package apischema
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"math"
+	"math/big"
+	"mime"
+	"mime/multipart"
+	"net"
+	"net/http"
 	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -29,6 +40,7 @@ const (
 	MaxSchemas    = 20000
 	MaxPattern    = 1000
 	maxDepth      = 64 // nesting checked in a request body
+	maxParts      = 1000
 )
 
 // Schema is a compiled JSON Schema subset.
@@ -47,21 +59,30 @@ type Schema struct {
 	additional     *Schema
 	noAdditional   bool
 	allOf, anyOf   []*Schema
+	oneOf          []*Schema
+	not            *Schema
+	unique         bool
+	multipleOf     *big.Rat
+	format         string // a supported format, "" otherwise
 }
 
 type param struct {
 	name     string
-	in       string // path | query
+	in       string // path | query | header | cookie
 	required bool
 	schema   *Schema
 }
 
 type operation struct {
 	path, query  map[string]*param
+	header       map[string]*param // canonical header name
+	cookie       map[string]*param
 	body         *Schema
 	bodyRequired bool
-	jsonBody     bool // a JSON media type is declared
-	otherBody    bool // another media type is declared (not validated)
+	jsonBody     bool    // a JSON media type is declared
+	form         *Schema // application/x-www-form-urlencoded
+	multipart    *Schema // multipart/form-data
+	otherBody    bool    // another media type is declared (not validated)
 }
 
 type route struct {
@@ -258,9 +279,17 @@ func (c *compiler) params(v any, where string) ([]*param, error) {
 		if name == "" {
 			return nil, fmt.Errorf("openapi: %s parameter %d: no name", where, i)
 		}
-		if loc != "path" && loc != "query" {
+		if loc != "path" && loc != "query" && loc != "header" && loc != "cookie" {
 			c.unsupPar[loc] = true
 			continue
+		}
+		if loc == "header" {
+			// OpenAPI: Accept, Content-Type and Authorization are described elsewhere and ignored here.
+			switch strings.ToLower(name) {
+			case "accept", "content-type", "authorization":
+				continue
+			}
+			name = http.CanonicalHeaderKey(name)
 		}
 		req, _ := p["required"].(bool)
 		s, err := c.schema(p["schema"], where+" parameter "+name, 0)
@@ -277,15 +306,20 @@ func (c *compiler) operation(raw any, shared []*param, where string) (*operation
 	if err != nil {
 		return nil, err
 	}
-	op := &operation{path: map[string]*param{}, query: map[string]*param{}}
+	op := &operation{path: map[string]*param{}, query: map[string]*param{}, header: map[string]*param{}, cookie: map[string]*param{}}
 	own, err := c.params(o["parameters"], where)
 	if err != nil {
 		return nil, err
 	}
 	for _, p := range append(append([]*param{}, shared...), own...) { // operation parameters override path-level ones
-		if p.in == "path" {
+		switch p.in {
+		case "path":
 			op.path[p.name] = p
-		} else {
+		case "header":
+			op.header[p.name] = p
+		case "cookie":
+			op.cookie[p.name] = p
+		default:
 			op.query[p.name] = p
 		}
 	}
@@ -307,6 +341,22 @@ func (c *compiler) operation(raw any, shared []*param, where string) (*operation
 					return nil, err
 				}
 				op.jsonBody = true
+				continue
+			}
+			if base == "application/x-www-form-urlencoded" || base == "multipart/form-data" {
+				m, err := c.object(raw, where+" "+mt)
+				if err != nil {
+					return nil, err
+				}
+				s, err := c.schema(m["schema"], where+" body", 0)
+				if err != nil {
+					return nil, err
+				}
+				if base == "multipart/form-data" {
+					op.multipart = s
+				} else {
+					op.form = s
+				}
 				continue
 			}
 			op.otherBody = true
@@ -374,6 +424,7 @@ func canonical(v any) string {
 var known = map[string]bool{"type": true, "nullable": true, "enum": true, "const": true, "minLength": true, "maxLength": true, "pattern": true,
 	"minimum": true, "maximum": true, "exclusiveMinimum": true, "exclusiveMaximum": true, "items": true, "minItems": true, "maxItems": true,
 	"properties": true, "required": true, "additionalProperties": true, "allOf": true, "anyOf": true, "oneOf": true, "format": true,
+	"uniqueItems": true, "multipleOf": true, "not": true,
 	// Annotations: no effect on validation.
 	"title": true, "description": true, "example": true, "examples": true, "default": true, "deprecated": true, "readOnly": true,
 	"writeOnly": true, "xml": true, "externalDocs": true, "discriminator": true, "$schema": true, "$id": true, "$comment": true}
@@ -418,7 +469,24 @@ func (c *compiler) schema(v any, where string, depth int) (*Schema, error) {
 		}
 	}
 	if f, ok := m["format"].(string); ok {
-		c.formats[f] = true
+		if supportedFormats[f] {
+			s.format = f
+		} else if f != "binary" && f != "float" && f != "double" && f != "password" {
+			c.formats[f] = true // binary, float, double, password: nothing to check
+		}
+	}
+	s.unique, _ = m["uniqueItems"].(bool)
+	if n, ok := m["multipleOf"].(json.Number); ok {
+		r, ok := new(big.Rat).SetString(n.String())
+		if !ok || r.Sign() <= 0 {
+			return nil, fmt.Errorf("openapi: %s: multipleOf must be a positive number", where)
+		}
+		s.multipleOf = r
+	}
+	if nt, ok := m["not"]; ok {
+		if s.not, err = c.schema(nt, where+"/not", depth+1); err != nil {
+			return nil, err
+		}
 	}
 	switch t := m["type"].(type) {
 	case string:
@@ -505,10 +573,13 @@ func (c *compiler) schema(v any, where string, depth int) (*Schema, error) {
 			}
 			subs = append(subs, sub)
 		}
-		if kw == "allOf" {
+		switch kw {
+		case "allOf":
 			s.allOf = subs
-		} else {
-			s.anyOf = append(s.anyOf, subs...)
+		case "anyOf":
+			s.anyOf = subs
+		default:
+			s.oneOf = subs
 		}
 	}
 	return s, nil
@@ -587,6 +658,9 @@ func (s *Schema) validate(v any, where string, depth int) *Violation {
 		if s.pattern != nil && !s.pattern.MatchString(x) {
 			return &Violation{where, "pattern"}
 		}
+		if s.format != "" && !formatOK(s.format, x) {
+			return &Violation{where, "format " + s.format}
+		}
 	case json.Number:
 		f, _ := x.Float64()
 		switch {
@@ -598,6 +672,15 @@ func (s *Schema) validate(v any, where string, depth int) *Violation {
 			return &Violation{where, "exclusiveMinimum"}
 		case s.exMax != nil && f >= *s.exMax:
 			return &Violation{where, "exclusiveMaximum"}
+		}
+		if s.multipleOf != nil {
+			r, ok := new(big.Rat).SetString(x.String())
+			if !ok || !new(big.Rat).Quo(r, s.multipleOf).IsInt() {
+				return &Violation{where, "multipleOf"}
+			}
+		}
+		if (s.format == "int32" || s.format == "int64") && !intFormatOK(s.format, x) {
+			return &Violation{where, "format " + s.format}
 		}
 	case []any:
 		if s.minIt != nil && len(x) < *s.minIt {
@@ -611,6 +694,16 @@ func (s *Schema) validate(v any, where string, depth int) *Violation {
 				if vi := s.items.validate(e, where+"/"+strconv.Itoa(i), depth+1); vi != nil {
 					return vi
 				}
+			}
+		}
+		if s.unique {
+			seen := make(map[string]bool, len(x))
+			for _, e := range x {
+				c := canonical(e)
+				if seen[c] {
+					return &Violation{where, "uniqueItems"}
+				}
+				seen[c] = true
 			}
 		}
 	case map[string]any:
@@ -655,7 +748,192 @@ func (s *Schema) validate(v any, where string, depth int) *Violation {
 		}
 		return &Violation{where, "anyOf"}
 	}
+	if len(s.oneOf) > 0 {
+		n := 0
+		for _, sub := range s.oneOf {
+			if sub.validate(v, where, depth+1) == nil {
+				n++
+			}
+		}
+		if n != 1 {
+			return &Violation{where, "oneOf"}
+		}
+	}
+	if s.not != nil && s.not.validate(v, where, depth+1) == nil {
+		return &Violation{where, "not"}
+	}
 	return nil
+}
+
+var supportedFormats = map[string]bool{"email": true, "date-time": true, "date": true, "time": true, "uuid": true, "ipv4": true,
+	"ipv6": true, "uri": true, "hostname": true, "byte": true, "int32": true, "int64": true}
+
+var (
+	emailRE    = regexp.MustCompile(`^[A-Za-z0-9.!#$%&'*+/=?^_` + "`" + `{|}~-]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$`)
+	uuidRE     = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+	hostnameRE = regexp.MustCompile(`^(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*$`)
+	timeRE     = regexp.MustCompile(`^\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})$`)
+)
+
+// formatOK checks a string against a supported format (RFC 3339 for date-time, date and time).
+func formatOK(format, s string) bool {
+	switch format {
+	case "email":
+		return len(s) <= 254 && emailRE.MatchString(s)
+	case "date-time":
+		_, err := time.Parse(time.RFC3339Nano, s)
+		return err == nil
+	case "date":
+		_, err := time.Parse("2006-01-02", s)
+		return err == nil
+	case "time":
+		if !timeRE.MatchString(s) {
+			return false
+		}
+		_, err := time.Parse("15:04:05", s[:8])
+		return err == nil
+	case "uuid":
+		return uuidRE.MatchString(s)
+	case "ipv4":
+		ip := net.ParseIP(s)
+		return ip != nil && ip.To4() != nil && !strings.Contains(s, ":")
+	case "ipv6":
+		return strings.Contains(s, ":") && net.ParseIP(s) != nil
+	case "uri":
+		u, err := url.Parse(s)
+		return err == nil && u.IsAbs()
+	case "hostname":
+		return len(s) <= 253 && hostnameRE.MatchString(s)
+	case "byte":
+		_, err := base64.StdEncoding.DecodeString(s)
+		return err == nil
+	}
+	return true // int32/int64 apply to numbers
+}
+
+func intFormatOK(format string, n json.Number) bool {
+	bits := 64
+	if format == "int32" {
+		bits = 32
+	}
+	_, err := strconv.ParseInt(n.String(), 10, bits)
+	return err == nil
+}
+
+// checkHeaders validates declared header and cookie parameters.
+func checkHeaders(op *operation, h http.Header) *Violation {
+	names := make([]string, 0, len(op.header))
+	for n := range op.header {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		if vi := op.header[n].check(h.Values(n), "header "+pointerEscape(n)); vi != nil {
+			return vi
+		}
+	}
+	if len(op.cookie) == 0 {
+		return nil
+	}
+	jar := map[string][]string{}
+	for _, c := range (&http.Request{Header: h}).Cookies() {
+		jar[c.Name] = append(jar[c.Name], c.Value)
+	}
+	names = names[:0]
+	for n := range op.cookie {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		if vi := op.cookie[n].check(jar[n], "cookie "+pointerEscape(n)); vi != nil {
+			return vi
+		}
+	}
+	return nil
+}
+
+// formValidate builds the object a form body describes (strings coerced to each property's type,
+// repeated fields as arrays when the property is an array) and validates it. files holds the
+// multipart file fields (their content is a string for validation).
+func formValidate(s *Schema, values url.Values, files map[string][]string) *Violation {
+	obj := map[string]any{}
+	add := func(k string, vs []string) *Violation {
+		ps := s.props[k]
+		if ps == nil {
+			ps = s.additional
+		}
+		if ps == nil {
+			ps = &Schema{}
+		}
+		if ps.types["array"] {
+			item := ps.items
+			if item == nil {
+				item = &Schema{}
+			}
+			arr := make([]any, len(vs))
+			for i, v := range vs {
+				arr[i] = coerce(v, item)
+			}
+			obj[k] = arr
+			return nil
+		}
+		if len(vs) > 1 {
+			return &Violation{"body/" + pointerEscape(k), "repeated"}
+		}
+		obj[k] = coerce(vs[0], ps)
+		return nil
+	}
+	for k, vs := range values {
+		if vi := add(k, vs); vi != nil {
+			return vi
+		}
+	}
+	for k, vs := range files {
+		if _, dup := obj[k]; dup {
+			return &Violation{"body/" + pointerEscape(k), "repeated"}
+		}
+		if vi := add(k, vs); vi != nil {
+			return vi
+		}
+	}
+	return s.validate(obj, "body", 0)
+}
+
+// multipartValidate parses a multipart/form-data body (already bounded by the site's body limit)
+// and validates its fields and files as one object.
+func multipartValidate(s *Schema, contentType string, body []byte) *Violation {
+	_, params, err := mime.ParseMediaType(contentType)
+	if err != nil || params["boundary"] == "" {
+		return &Violation{"body", "invalid multipart"}
+	}
+	r := multipart.NewReader(bytes.NewReader(body), params["boundary"])
+	values, files := url.Values{}, map[string][]string{}
+	for n := 0; ; n++ {
+		part, err := r.NextPart()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return &Violation{"body", "invalid multipart"}
+		}
+		if n >= maxParts {
+			return &Violation{"body", "too many parts"}
+		}
+		name := part.FormName()
+		if name == "" {
+			return &Violation{"body", "unnamed part"}
+		}
+		data, err := io.ReadAll(part)
+		if err != nil {
+			return &Violation{"body", "invalid multipart"}
+		}
+		if part.FileName() != "" {
+			files[name] = append(files[name], string(data))
+		} else {
+			values[name] = append(values[name], string(data))
+		}
+	}
+	return formValidate(s, values, files)
 }
 
 func pointerEscape(s string) string {
@@ -710,9 +988,24 @@ func (p *param) check(values []string, where string) *Violation {
 	return p.schema.validate(coerce(values[0], p.schema), where, 0)
 }
 
-// Validate checks one request. path is relative to the schema's prefix ("/users/1"). A nil result
-// means the request matches the document.
+// Validate checks one request without headers or cookies (kept for callers of the Phase 7 API).
 func (a *API) Validate(method, path string, query url.Values, contentType string, body []byte) *Violation {
+	return a.Check(Request{Method: method, Path: path, Query: query, ContentType: contentType, Body: body})
+}
+
+// Request is what Check needs of one HTTP request. Path is relative to the schema's prefix.
+type Request struct {
+	Method      string
+	Path        string
+	Query       url.Values
+	Header      http.Header // nil: header and cookie parameters are not checked
+	ContentType string
+	Body        []byte
+}
+
+// Check validates one request. A nil result means the request matches the document.
+func (a *API) Check(req Request) *Violation {
+	method, path, query, contentType, body := req.Method, req.Path, req.Query, req.ContentType, req.Body
 	segs := strings.Split(strings.Trim(path, "/"), "/")
 	var rt *route
 	var vals []string
@@ -767,6 +1060,11 @@ func (a *API) Validate(method, path string, query url.Values, contentType string
 			return vi
 		}
 	}
+	if req.Header != nil {
+		if vi := checkHeaders(op, req.Header); vi != nil {
+			return vi
+		}
+	}
 	if len(bytes.TrimSpace(body)) == 0 {
 		if op.bodyRequired {
 			return &Violation{"body", "required"}
@@ -784,8 +1082,16 @@ func (a *API) Validate(method, path string, query url.Values, contentType string
 			return &Violation{"body", "invalid JSON"}
 		}
 		return op.body.validate(v, "body", 0)
+	case mt == "application/x-www-form-urlencoded" && op.form != nil:
+		values, err := url.ParseQuery(string(body))
+		if err != nil {
+			return &Violation{"body", "invalid form"}
+		}
+		return formValidate(op.form, values, nil)
+	case mt == "multipart/form-data" && op.multipart != nil:
+		return multipartValidate(op.multipart, contentType, body)
 	case op.otherBody && !isJSON:
-		return nil // declared non-JSON media type: not validated
+		return nil // declared media type without a validator: not validated (listed in Warnings)
 	case !op.jsonBody && !op.otherBody:
 		return &Violation{"body", "undeclared"}
 	default:

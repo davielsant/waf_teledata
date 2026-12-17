@@ -139,6 +139,11 @@ No new component:
 - **Test data:** `dataplane/caddy/rxengine/testdata/crs-rx-patterns.txt` holds the `@rx` patterns of OWASP CRS 4.25.2 (Apache-2.0), with its attribution in the file header.
 - **Benchmark harness** (`tests/perf`): the same Coraza, sitecfg and rxengine; not shipped.
 
+## 3.11 Phase 10, stage 2 (verified 2026-12-17)
+
+- **goccy/go-yaml v1.19.2** (MIT, licence read from the module): now a direct dependency of `controlplane` for converting OpenAPI YAML documents. It was already linked into the proxy and the learning engine through Coraza. Anchors and aliases are refused before decoding.
+- **WebSocket frames:** handled by the project's own code (standard library). No WebSocket library is added.
+
 ## 4. Test / dev tools (not shipped)
 
 | Name | License | Note |

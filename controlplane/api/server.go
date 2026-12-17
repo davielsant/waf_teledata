@@ -86,6 +86,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/events", s.auth(stageFull, PermEventsRead, s.handleEvents))
 	mux.Handle("GET /api/sites", s.auth(stageFull, PermSitesRead, s.handleSitesList))
 	mux.Handle("POST /api/sites", s.auth(stageFull, PermSitesWrite, s.handleSiteCreate))
+	mux.Handle("POST /api/openapi/check", s.auth(stageFull, PermSitesWrite, s.handleOpenAPICheck))
 	mux.Handle("PUT /api/sites/{name}", s.auth(stageFull, PermSitesWrite, s.handleSiteUpdate))
 	mux.Handle("DELETE /api/sites/{name}", s.auth(stageFull, PermSitesWrite, s.handleSiteDelete))
 	mux.Handle("POST /api/publish", s.auth(stageFull, PermPublish, s.handlePublish))

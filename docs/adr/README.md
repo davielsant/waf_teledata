@@ -18,4 +18,6 @@ Format: Context → Decision → Consequences. Status values: Proposed, Accepted
 | [0012](0012-behavioural-detection.md) | Behavioural detection: rate limits, login protection, baseline, bot score, verified crawlers | Accepted (2026-12-15) |
 | [0013](0013-continuous-learning.md) | Continuous learning: Go engine, candidates, replay with the data-plane engine, approval, versions, rollback | Accepted (2026-12-15) |
 | [0014](0014-advanced-protection.md) | Advanced protection: OpenAPI schema validation, proof-of-work challenges, bounded automatic response | Accepted (2026-12-15) |
+| [0016](0016-inspection-performance-and-admission.md) | Inspection performance (prefilter, Coraza 3.8.2), split JSON injections, admission bounds per site/organization/node | Accepted (2026-12-16) |
+| [0017](0017-websocket-and-response-inspection.md) | WebSocket message inspection, per-site response inspection, wider OpenAPI coverage | Accepted (2026-12-17) |
 | [0015](0015-commercial-readiness.md) | Commercial readiness: provider and platform role, per-organization publication and intel, pull-mode nodes, usage metering | Accepted (2026-12-16) |

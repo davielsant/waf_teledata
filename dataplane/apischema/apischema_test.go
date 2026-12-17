@@ -98,7 +98,7 @@ func TestViolations(t *testing.T) {
 		{"POST", "/items", "", "application/json", `{"name":"","price":1}`, "body/name: minLength"},
 		{"POST", "/items", "", "application/json", `{"name":"x","price":1,"isAdmin":true}`, "body/isAdmin: additionalProperties"},
 		{"POST", "/items", "", "application/json", `{"name":"x","price":1,"tags":["a","b","c","d"]}`, "body/tags: maxItems"},
-		{"POST", "/items", "", "application/json", `{"name":"x","price":1,"kind":"car"}`, "body/kind: anyOf"},
+		{"POST", "/items", "", "application/json", `{"name":"x","price":1,"kind":"car"}`, "body/kind: oneOf"},
 		{"POST", "/items", "", "application/json", `{"name":"x","price":1,"parent":{"name":"y","price":1,"evil":1}}`, "body/parent/evil: additionalProperties"},
 		{"POST", "/items", "", "application/json", `[1,2]`, "body: type"},
 		{"POST", "/items", "", "application/x-www-form-urlencoded", "name=x&price=1", "body: media type"},
@@ -154,7 +154,7 @@ func TestCompileErrorsAndWarnings(t *testing.T) {
 	}
 	a := compile(t)
 	w := strings.Join(a.Warnings, "|")
-	if !strings.Contains(w, "format not enforced: markdown") || !strings.Contains(w, "parameters not validated: in header") {
+	if !strings.Contains(w, "format not enforced: markdown") || strings.Contains(w, "in header") {
 		t.Fatalf("warnings: %v", a.Warnings)
 	}
 }

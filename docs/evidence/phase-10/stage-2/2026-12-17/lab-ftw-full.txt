@@ -1,0 +1,34 @@
+time="2026-12-17T15:48:53Z" level=warning msg="Found orphan containers (wafteledata-api-1, wafteledata-learning-1, wafteledata-lab-feeds-1, wafteledata-origin-b-1, wafteledata-origin-a-1, wafteledata-waf-agent-1, wafteledata-waf-proxy-1, wafteledata-ingestor-1, wafteledata-intel-worker-1, wafteledata-migrate-1, wafteledata-postgres-1, wafteledata-pebble-1, wafteledata-juice-shop-1, wafteledata-challtestsrv-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Network wafteledata_default Creating 
+ Volume wafteledata_logs Creating 
+ Volume wafteledata_logs Created 
+ Network wafteledata_default Created 
+ Container wafteledata-chown-1 Creating 
+ Container wafteledata-backend-1 Creating 
+ Container wafteledata-backend-1 Created 
+ Container wafteledata-chown-1 Created 
+ Container wafteledata-caddy-1 Creating 
+ Container wafteledata-caddy-1 Created 
+ Container wafteledata-coraza-logs-1 Creating 
+ Container wafteledata-coraza-logs-1 Created 
+ Container wafteledata-chown-1 Starting 
+ Container wafteledata-backend-1 Starting 
+ Container wafteledata-backend-1 Started 
+ Container wafteledata-chown-1 Started 
+ Container wafteledata-chown-1 Waiting 
+ Container wafteledata-chown-1 Exited 
+ Container wafteledata-caddy-1 Starting 
+ Container wafteledata-caddy-1 Started 
+ Container wafteledata-coraza-logs-1 Starting 
+ Container wafteledata-coraza-logs-1 Started 
+ Container wafteledata-ftw-run-e0a59924adcb Creating 
+ Container wafteledata-ftw-run-e0a59924adcb Created 
+[1/1] Testing application reachability
+[Wait] Waiting for response from http://caddy:8080. Timeout: 15s   
+[Ok] Got status code 200, expected 200. Ready to start.
+🛠️ Starting tests!
+🚀 Running go-ftw!
+➕ run 4987 total tests in 31.821411095s
+⏭ skipped 0 tests
+☝ ignored 45 tests
+🎉 All tests successful!

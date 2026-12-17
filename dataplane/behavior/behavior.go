@@ -110,7 +110,28 @@ type Policy struct {
 	Bot             *Bot         `json:"bot,omitempty"`
 	Baseline        *Baseline    `json:"traffic_baseline,omitempty"`
 	API             *APISecurity `json:"api_security,omitempty"`
+	WebSocket       *WebSocket   `json:"websocket,omitempty"`
 }
+
+// WebSocket is the waf_websocket policy (Phase 10, L-004). With it, the WAF proxies WebSocket
+// connections itself and inspects every message with the site's CRS rules: in block mode a message
+// recognised as an attack closes the connection (1008), in log mode it is recorded and passed. Without
+// it, only the upgrade request is inspected (Caddy's own proxy carries the connection).
+type WebSocket struct {
+	MaxMessageBytes   int  `json:"max_message_bytes,omitempty"`   // a larger message closes the connection (1009)
+	MessagesPerSecond int  `json:"messages_per_second,omitempty"` // per connection and direction, burst of the same size
+	InspectBinary     bool `json:"inspect_binary,omitempty"`      // binary messages that are valid UTF-8 are inspected as text
+	InspectServer     bool `json:"inspect_server,omitempty"`      // inspect the origin's messages too (log only)
+	IdleSeconds       int  `json:"idle_seconds,omitempty"`        // a connection without frames is closed
+}
+
+// WebSocket defaults and bounds.
+const (
+	DefaultWSMessageBytes = 64 << 10
+	MaxWSMessageBytes     = 1 << 20
+	DefaultWSRate         = 50
+	DefaultWSIdle         = 300
+)
 
 // File is the content of behavior/<site>.json.
 type File struct {
@@ -289,6 +310,21 @@ func (p *Policy) Normalize() error {
 	}
 	if err := p.API.normalize(); err != nil {
 		return err
+	}
+	if w := p.WebSocket; w != nil {
+		if w.MaxMessageBytes == 0 {
+			w.MaxMessageBytes = DefaultWSMessageBytes
+		}
+		if w.MessagesPerSecond == 0 {
+			w.MessagesPerSecond = DefaultWSRate
+		}
+		if w.IdleSeconds == 0 {
+			w.IdleSeconds = DefaultWSIdle
+		}
+		if w.MaxMessageBytes < 125 || w.MaxMessageBytes > MaxWSMessageBytes || w.MessagesPerSecond < 1 || w.MessagesPerSecond > 10000 ||
+			w.IdleSeconds < 5 || w.IdleSeconds > 86400 {
+			return fmt.Errorf("websocket: max_message_bytes 125-%d, messages_per_second 1-10000, idle_seconds 5-86400", MaxWSMessageBytes)
+		}
 	}
 	if p.Baseline == nil {
 		p.Baseline = &Baseline{Factor: DefaultBaselineFactor, MinPerMinute: DefaultBaselineMinimum}

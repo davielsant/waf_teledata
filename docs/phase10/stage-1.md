@@ -1,5 +1,7 @@
 # Phase 10 — Stage 1: performance and overload protection
 
+CI on the stage 1 commit (687462f): green, run 50086457505.
+
 Program: resolving the category A limitations (owner request of 2026-12-16), in the order the owner set. Stage 1 covers L-006, L-015, L-017 and L-018, and through the organization share also L-050. Design: ADR-0016. Evidence: `docs/evidence/phase-10/stage-1/2026-12-16/`.
 
 **Status labels** (owner's list): RESUELTA, PARCIALMENTE RESUELTA, MITIGADA, NO RESUELTA, EXTERNA, NO APLICABLE.
@@ -98,4 +100,4 @@ Program: resolving the category A limitations (owner request of 2026-12-16), in 
 
 ## Lab
 
-DAVIEL-waf-bench (172.30.36.110, DHCP) was unreachable for some hours. Inbound ARP stopped being answered while outbound traffic worked; nothing inside the VM explains it. The work continued with a ping from the VM to the workstation, which changes no network configuration, and with lab jobs detached from SSH sessions. The VM was not restarted.
+DAVIEL-waf-bench (172.30.36.110, DHCP) was unreachable for some hours. It first looked like inbound ARP was no longer answered. The real cause, found in stage 2, was that the VM had been frozen in the hypervisor for about 16.4 hours (kernel: clock read after 58,924 s), and its clock was 16 hours behind when it resumed. The clock was corrected with `chronyc makestep`. The VM was not restarted; lab jobs now run detached from SSH sessions.
