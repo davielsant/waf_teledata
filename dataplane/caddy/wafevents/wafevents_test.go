@@ -133,7 +133,7 @@ func TestDetectionOnlyEventAndBenignNotLogged(t *testing.T) {
 }
 
 func TestEnqueueNeverBlocksAndCountsDrops(t *testing.T) {
-	s := &Spooler{ch: make(chan []byte, 2)}
+	s := &Spooler{ch: make(chan item, 2)}
 	done := make(chan struct{})
 	go func() {
 		for i := 0; i < 100; i++ {
@@ -161,10 +161,16 @@ func TestSpoolCapDropsInsteadOfFillingDisk(t *testing.T) {
 	MaxSpoolBytes = 1024
 	defer func() { MaxSpoolBytes = old }()
 	s := &Spooler{dir: dir}
-	s.write([]byte("{}\n"))
-	if written, dropped := s.Stats(); written != 0 || dropped != 1 {
-		t.Fatalf("written=%d dropped=%d", written, dropped)
+	s.write(item{line: []byte("{}\n"), site: "shop"})
+	if written, dropped := s.Stats(); written != 0 || dropped != 1 || s.TakeSiteDrops("shop") != 1 {
+		t.Fatalf("event: written=%d dropped=%d", written, dropped)
 	}
+	// A node record (usage metering, which reports the drops) still fits in the reserve.
+	s.write(item{line: []byte("{}\n")})
+	if written, _ := s.Stats(); written != 1 {
+		t.Fatalf("node record not written within the reserve: written=%d", written)
+	}
+	s.complete()
 }
 
 func TestRedactHelpers(t *testing.T) {
@@ -192,5 +198,26 @@ func TestCleanRemovesNULAndInvalidUTF8(t *testing.T) {
 	}
 	if got := redactURI("/ftp/package.json.bak\x00.md"); strings.Contains(got, "\x00") {
 		t.Fatalf("URI keeps NUL: %q", got)
+	}
+}
+
+// Drops are attributed to the event's site, and the backlog is reported (L-024).
+func TestDropsPerSiteAndBacklog(t *testing.T) {
+	s := &Spooler{ch: make(chan item, 2)}
+	for i := 0; i < 5; i++ {
+		_ = s.EnqueueEvent(Event{EventID: "e", Site: "shop"})
+	}
+	_ = s.EnqueueEvent(Event{EventID: "e", Site: "blog"})
+	if d := s.TakeSiteDrops("shop"); d != 3 {
+		t.Fatalf("shop drops %d, want 3", d)
+	}
+	if d := s.TakeSiteDrops("blog"); d != 1 {
+		t.Fatalf("blog drops %d, want 1", d)
+	}
+	if d := s.TakeSiteDrops("shop"); d != 0 {
+		t.Fatalf("drops not reset: %d", d)
+	}
+	if q, _ := s.Backlog(); q != 2 {
+		t.Fatalf("queued %d, want 2", q)
 	}
 }

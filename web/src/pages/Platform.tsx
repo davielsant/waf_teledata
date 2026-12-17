@@ -20,6 +20,8 @@ interface OrgUsage {
   blocked: number;
   detected: number;
   refused: number;
+  events_dropped: number;
+  spool_pct: number;
 }
 
 interface Node {
@@ -152,6 +154,7 @@ export default function PlatformPage() {
                   <th>Requests (30 d)</th>
                   <th>Blocked (30 d)</th>
                   <th title="Requests refused because inspection was saturated">Refused (30 d)</th>
+                  <th title="Security events dropped by the proxies (buffer or spool full) and the fullest spool seen">Events dropped / spool</th>
                   <th title="Concurrent inspections per node across the organization's sites">Share</th>
                   <th>Last publication</th>
                   <th />
@@ -171,6 +174,9 @@ export default function PlatformPage() {
                     <td>{(usage[o.id]?.requests ?? 0).toLocaleString()}</td>
                     <td>{(usage[o.id]?.blocked ?? 0).toLocaleString()}</td>
                     <td>{(usage[o.id]?.refused ?? 0).toLocaleString()}</td>
+                    <td className={(usage[o.id]?.events_dropped ?? 0) > 0 ? 'danger-text' : ''}>
+                      {(usage[o.id]?.events_dropped ?? 0).toLocaleString()} / {usage[o.id]?.spool_pct ?? 0} %
+                    </td>
                     <td>
                       <button className="ghost" onClick={() => setLimit(o)}>
                         {o.max_inspections ?? 'none'}

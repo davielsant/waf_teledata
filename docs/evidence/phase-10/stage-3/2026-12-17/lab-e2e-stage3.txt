@@ -1,0 +1,26 @@
+PASS administrator signed in
+PASS site blk-524560 (block) accepted
+PASS site det-524560 (detect) accepted
+PASS site down-524560 (detect) accepted
+FAIL bundle published
+FAIL blk-524560: response 403 with X-Request-Id -> 0 
+FAIL det-524560: response 200 with X-Request-Id -> 0 
+FAIL down-524560: response 502 with X-Request-Id -> 0 
+FAIL blk-524560: event  recorded with status 403 from waf -> None
+FAIL det-524560: event  recorded with status 200 from origin -> None
+FAIL down-524560: event  recorded with status 502 from proxy -> None
+PASS a client-chosen request ID is not used
+PASS proxy restarted with a 1 MiB spool bound -> Container wafteledata-waf-proxy-1 Recreate 
+ Container wafteledata-waf-proxy-1 Recreated 
+ Container wafteledata-waf-proxy-1 Starting 
+ Container wafteledata-waf-proxy-1 Started
+FAIL proxy serving again
+FAIL every flood request answered by the WAF (403), none failed -> {0: 2500}
+PASS spool stayed near its bound (1 MiB + the reserve for usage records) -> 20 KiB
+FAIL proxy back to its normal configuration
+FAIL dropped events counted for the site and shown in Usage -> None
+FAIL Overview alert for dropped events -> []
+PASS the events that fitted were ingested after the restart (no duplicates) -> 2
+PASS test sites retired
+
+9/21 checks passed

@@ -71,15 +71,20 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 		out["sites"], out["sites_blocking"] = sites, enforcing
 		// Inspection saturation in the last 15 minutes (L-018): refusals, or a minute at 80 % or more
 		// of the site's limit — the warning comes before requests are refused.
+		// The same for the event pipeline (L-024): events dropped, or the spool 80 % full.
 		type loadAlert struct {
-			Site         string `json:"site"`
-			Refused      int64  `json:"refused"`
-			PeakInflight int64  `json:"peak_inflight"`
-			InspectLimit int64  `json:"inspect_limit"`
+			Site          string `json:"site"`
+			Refused       int64  `json:"refused"`
+			PeakInflight  int64  `json:"peak_inflight"`
+			InspectLimit  int64  `json:"inspect_limit"`
+			EventsDropped int64  `json:"events_dropped"`
+			SpoolPct      int64  `json:"spool_pct"`
 		}
-		rows, err := tx.Query(r.Context(), `SELECT site_name, sum(refused_site + refused_org + refused_node)::bigint, max(peak_inflight)::bigint, max(inspect_limit)::bigint
+		rows, err := tx.Query(r.Context(), `SELECT site_name, sum(refused_site + refused_org + refused_node)::bigint, max(peak_inflight)::bigint, max(inspect_limit)::bigint,
+			sum(events_dropped)::bigint, max(spool_pct)::bigint
 			FROM usage_records WHERE ts >= $1 GROUP BY 1
 			HAVING sum(refused_site + refused_org + refused_node) > 0 OR max(peak_inflight * 5) >= max(inspect_limit * 4) AND max(inspect_limit) > 0
+				OR sum(events_dropped) > 0 OR max(spool_pct) >= 80
 			ORDER BY 2 DESC, 1`, s.now().Add(-15*time.Minute))
 		if err != nil {
 			return err
@@ -111,6 +116,7 @@ type eventRow struct {
 	Method    string          `json:"method"`
 	URI       string          `json:"uri"`
 	Status    *int16          `json:"status"`
+	Source    *string         `json:"status_source"`
 	Action    string          `json:"action"`
 	Severity  string          `json:"severity"`
 	Anomaly   *int32          `json:"anomaly_score"`
@@ -185,7 +191,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	var events []eventRow
 	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `SELECT ts, event_id, site_name, host, coalesce(host(src_ip), ''), method, uri, status, action, severity,
+		rows, err := tx.Query(r.Context(), `SELECT ts, event_id, site_name, host, coalesce(host(src_ip), ''), method, uri, status, status_source, action, severity,
 			anomaly_score, rule_ids, category, user_agent, detail FROM security_events WHERE `+strings.Join(where, " AND ")+
 			` ORDER BY ts DESC LIMIT `+strconv.Itoa(limit), args...)
 		if err != nil {
@@ -193,7 +199,7 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 		}
 		events, err = pgx.CollectRows(rows, func(row pgx.CollectableRow) (eventRow, error) {
 			var e eventRow
-			err := row.Scan(&e.TS, &e.EventID, &e.Site, &e.Host, &e.SrcIP, &e.Method, &e.URI, &e.Status, &e.Action, &e.Severity,
+			err := row.Scan(&e.TS, &e.EventID, &e.Site, &e.Host, &e.SrcIP, &e.Method, &e.URI, &e.Status, &e.Source, &e.Action, &e.Severity,
 				&e.Anomaly, &e.RuleIDs, &e.Category, &e.UserAgent, &e.Detail)
 			return e, err
 		})

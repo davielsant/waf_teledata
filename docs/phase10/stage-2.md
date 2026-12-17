@@ -1,5 +1,7 @@
 # Phase 10 — Stage 2: inspection coverage (WebSockets, responses, OpenAPI)
 
+CI on the stage 2 commit (c8a66c1): green, run 50095963709.
+
 Stage 2 covers L-004, L-014 and L-043. Design: ADR-0017. Evidence: `docs/evidence/phase-10/stage-2/2026-12-17/`.
 
 **Status labels:** RESUELTA, PARCIALMENTE RESUELTA, MITIGADA, NO RESUELTA, EXTERNA, NO APLICABLE.

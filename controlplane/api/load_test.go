@@ -82,6 +82,7 @@ func TestOrganizationInspectionShareAndLoad(t *testing.T) {
 			MeanWaitMs   float64 `json:"mean_wait_ms"`
 			PeakInflight int64   `json:"peak_inflight"`
 			InspectLimit int64   `json:"inspect_limit"`
+			Dropped      int64   `json:"events_dropped"`
 		} `json:"usage"`
 	}
 	_ = json.Unmarshal([]byte(raw(ua)), &u)
@@ -95,7 +96,7 @@ func TestOrganizationInspectionShareAndLoad(t *testing.T) {
 		t.Fatalf("usage load figures: %s", raw(ua))
 	}
 	_, ov, _ := a.do("GET", "/api/overview", nil, nil)
-	if !strings.Contains(raw(ov), `"load_alerts":[{"site":"`+siteA+`","refused":9,"peak_inflight":16,"inspect_limit":16}`) {
+	if !strings.Contains(raw(ov), `"load_alerts":[{"site":"`+siteA+`","refused":9,"peak_inflight":16,"inspect_limit":16,"events_dropped":0,"spool_pct":0}`) {
 		t.Fatalf("overview saturation alert: %s", raw(ov))
 	}
 	if _, ob, _ := b.do("GET", "/api/overview", nil, nil); strings.Contains(raw(ob), siteA) {

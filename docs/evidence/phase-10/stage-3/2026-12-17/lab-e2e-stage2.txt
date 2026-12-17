@@ -1,0 +1,36 @@
+PASS administrator signed in
+PASS YAML OpenAPI document converted and compiled -> []
+PASS YAML with anchors refused (422) -> 422
+PASS site resp-525504 accepted
+PASS site noresp-525504 accepted
+PASS site oas-525504 accepted
+PASS site wss-525504 accepted
+PASS bundle published and applied -> 20261217T163831Z-000
+PASS sites served
+PASS SQL error page refused on the inspecting site -> 403
+PASS same page served where response inspection is off -> 200
+PASS clean page served -> 200
+PASS /lab/java-error refused -> 403
+PASS /lab/php-error refused -> 403
+PASS the client's encodings never reach the origin (only gzip, decoded by the proxy before inspection) -> b'accept-encoding="gzip"\n'
+PASS binary body (image/png) passes uninspected -> 200
+PASS event stream served unbuffered (first event before the stream ends) -> first byte 0.04 s
+PASS a gzip body from the origin is decoded and inspected (refused) -> 403
+PASS LIMIT measured: a leak after the first 512 KiB passes (ProcessPartial) -> 200, 1047727 bytes
+PASS response events recorded with CRS 95x rules -> [951230, 959100]
+PASS valid GET with the declared header served
+PASS missing required header refused (400)
+PASS header with an invalid uuid refused (400)
+PASS valid form served
+PASS form with an invalid email refused (400)
+PASS form with an undeclared field refused (400)
+PASS WebSocket handshake accepted (101) -> 101
+PASS compression offer removed before the origin -> b'extensions=""'
+PASS benign message echoed -> b'hello'
+PASS attack message closes the connection with 1008
+PASS attack split across fragments (ping between) closes with 1008
+PASS oversized message closes with 1009
+PASS WebSocket attack events recorded without the message content -> {'rules': [{'id': 101200, 'msg': "WebSocket message matched the site's rules", 'data': 'client message 1, rules 941100,941110,941160,941180,941390', 'tags': ['attack-websocket', 'teledata/behavior'], 'severity': 'CRITICAL'}]}
+PASS test sites retired
+
+34/34 checks passed

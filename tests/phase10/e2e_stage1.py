@@ -202,11 +202,12 @@ print(f"INFO proxy memory before {mem_before}, after {mem_after}")
 def site_usage():
     # Every minute of the burst must be ingested before the totals are compared.
     rows = a.call("GET", "/api/usage?days=1")[1].get("usage", [])
-    return next((r for r in rows if r["site"] == name and r["refused_site"] >= statuses.get(503, 0)), None)
+    # Refusals at any bound (site, organization, node) together account for every 503.
+    return next((r for r in rows if r["site"] == name and r["refused_site"] + r["refused_org"] + r["refused_node"] >= statuses.get(503, 0)), None)
 
 
 u = wait_for(site_usage, timeout=180, step=10)
-check("refusals and peak reach Usage", u and u["refused_site"] == statuses.get(503, 0) and u["peak_inflight"] == 2 and u["inspect_limit"] == 2, u)
+check("refusals (all bounds) and peak reach Usage", u and u["refused_site"] + u["refused_org"] + u["refused_node"] == statuses.get(503, 0) and u["peak_inflight"] == 2 and u["inspect_limit"] == 2, u)
 ov = a.call("GET", "/api/overview")[1]
 alert = [x for x in ov.get("load_alerts", []) if x["site"] == name]
 check("Overview raises the saturation alert", alert and alert[0]["refused"] > 0, alert)

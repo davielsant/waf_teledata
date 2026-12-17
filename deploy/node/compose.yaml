@@ -37,6 +37,8 @@ services:
       WAF_RX_ENGINE: re2
       GOGC: "${WAF_PROXY_GOGC:-400}"
       GOMEMLIMIT: "${WAF_PROXY_GOMEMLIMIT:-1600MiB}"
+      # Spool bound for security events (L-024); usage records keep 1 MiB beyond it.
+      WAF_SPOOL_MAX_MB: "${WAF_SPOOL_MAX_MB:-512}"
     ports:
       - "${PUBLIC_IP:?set PUBLIC_IP in .env}:80:80/tcp"
       - "${PUBLIC_IP}:443:443/tcp"

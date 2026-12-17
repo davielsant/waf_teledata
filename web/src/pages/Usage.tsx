@@ -13,6 +13,8 @@ interface UsageRow {
   mean_wait_ms: number;
   peak_inflight: number;
   inspect_limit: number;
+  events_dropped: number;
+  spool_pct: number;
 }
 
 // Requests counted by the proxies (one record per site and minute) and security events, per day.
@@ -72,6 +74,7 @@ export default function UsagePage() {
                   <th title="Refused because inspection was saturated (site / organization / node bound)">Refused (site/org/node)</th>
                   <th title="Mean time a request waited for an inspection slot">Mean wait</th>
                   <th title="Most requests in inspection at once, against the site's limit">Peak / limit</th>
+                  <th title="Security events dropped by the proxy (buffer or spool full), and the fullest spool seen">Events dropped</th>
                 </tr>
               </thead>
               <tbody>
@@ -88,6 +91,9 @@ export default function UsagePage() {
                     <td>{r.mean_wait_ms.toFixed(1)} ms</td>
                     <td>
                       {r.inspect_limit > 0 ? `${r.peak_inflight} / ${r.inspect_limit}` : '—'}
+                    </td>
+                    <td className={r.events_dropped > 0 ? 'danger-text' : ''}>
+                      {r.events_dropped.toLocaleString()} {r.spool_pct > 0 && <span className="muted small">(spool {r.spool_pct} %)</span>}
                     </td>
                   </tr>
                 ))}

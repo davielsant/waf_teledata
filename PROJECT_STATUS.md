@@ -27,7 +27,17 @@ CI of the stage 1 commit: green (run 50086457505).
 - **Statuses:** L-014 RESUELTA; L-004 and L-043 PARCIALMENTE RESUELTA.
 - **Tests:** lab e2e 34/34; stage 1 e2e 22/22; Phase 9 46/46; Phase 7 51/51; go-ftw 4,987/4,987; DB 49.
 
-**Next: stage 3** (L-023 status code in block events, L-024 event drops and alerts).
+CI of the stage 2 commit: green (run 50095963709).
+
+**Stage 3, events and observability: done 2026-12-17** (`docs/phase10/stage-3.md`).
+- **Event status:** every event has its effective status and source (waf, proxy or origin) through `waf_events_tx`; X-Request-Id equals the event ID.
+- **Event pipeline:** drops counted per site, with queue and spool fill metered each minute; alerts at 80 % and on drops; configurable spool bound and disk guard.
+- **Statuses:** L-023 RESUELTA; L-024 MITIGADA.
+- **Tests:** lab e2e stage 3; stage 2 e2e 34/34; stage 1 e2e 22/22; Phase 9 46/46; Phase 7 51/51; go-ftw 4,987/4,987; DB 50.
+
+**Open (stage 3):** proxy memory reached 1.52 GiB of 2 GiB after a long sequence of tests (377–504 MiB when fresh); the cause, GC target or leak, is not established. A soak test with heap profiles is needed (`docs/phase10/stage-3.md`).
+
+**Next: stage 4** (L-035 shared behaviour state, L-036 authentication protection, L-044 challenges).
 
 ## Phase 9 outcome (commercial readiness)
 

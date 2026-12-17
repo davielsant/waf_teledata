@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,7 +21,15 @@ const WriterName = "teledata_events"
 
 func init() {
 	plugins.RegisterAuditLogWriter(WriterName, func() plugintypes.AuditLogWriter { return &writer{} })
+	// WAF_SPOOL_MAX_MB sets the spool bound (L-024); out of range or invalid keeps the default.
+	if v, err := strconv.Atoi(os.Getenv("WAF_SPOOL_MAX_MB")); err == nil && v >= 1 && v <= 102400 {
+		MaxSpoolBytes = int64(v) << 20
+	}
 }
+
+// NodeRecordReserve lets node records (usage metering, which reports the drops) be written for a
+// while after events no longer fit, so a flood cannot hide its own count.
+var NodeRecordReserve = int64(1 << 20)
 
 // Spool limits. Files are completed (renamed from .part to .ndjson) by age or size; the ingestor
 // only reads completed files. When the spool holds MaxSpoolBytes, new events are dropped and counted.
@@ -31,13 +40,25 @@ var (
 	MaxSpoolBytes = int64(512 << 20)
 )
 
+// MinFreeBytes is the free space the spool's file system must keep: below it new events are
+// dropped and counted rather than filling the disk the proxy runs on (L-024).
+var MinFreeBytes = uint64(256 << 20)
+
+// item is one spooled line and the site it belongs to ("" for node records).
+type item struct {
+	line []byte
+	site string
+}
+
 // Spooler owns one spool directory. It is shared by every WAF instance (site) writing to that directory.
 type Spooler struct {
 	dir     string
-	ch      chan []byte
+	ch      chan item
 	dropped atomic.Int64
 	written atomic.Int64
 	logger  *slog.Logger
+	bytes   atomic.Int64 // spool size at the last check
+	bySite  sync.Map     // site -> *atomic.Int64: events dropped since the last TakeSiteDrops
 
 	f       *os.File
 	name    string
@@ -62,7 +83,7 @@ func SpoolerFor(dir string) (*Spooler, error) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, fmt.Errorf("spool dir: %w", err)
 	}
-	s := &Spooler{dir: dir, ch: make(chan []byte, BufferSize), quit: make(chan struct{}), stopped: make(chan struct{}),
+	s := &Spooler{dir: dir, ch: make(chan item, BufferSize), quit: make(chan struct{}), stopped: make(chan struct{}),
 		logger: slog.New(slog.NewJSONHandler(os.Stderr, nil)).With("component", "waf_events")}
 	go s.run()
 	spoolers[dir] = s
@@ -89,12 +110,41 @@ func StopSpoolersUnder(root string) {
 	}
 }
 
-// Enqueue never blocks: when the buffer is full the event is dropped and counted (ADR-0005).
-func (s *Spooler) Enqueue(line []byte) {
+// Enqueue never blocks: when the buffer is full the line is dropped and counted (ADR-0005).
+func (s *Spooler) Enqueue(line []byte) { s.enqueue(item{line: line}) }
+
+// countDrop counts a dropped line, for its site too.
+func (s *Spooler) countDrop(site string) {
+	s.dropped.Add(1)
+	if site != "" {
+		c, _ := s.bySite.LoadOrStore(site, new(atomic.Int64))
+		c.(*atomic.Int64).Add(1)
+	}
+}
+
+// TakeSiteDrops returns the events of site dropped since the previous call.
+func (s *Spooler) TakeSiteDrops(site string) int64 {
+	if c, ok := s.bySite.Load(site); ok {
+		return c.(*atomic.Int64).Swap(0)
+	}
+	return 0
+}
+
+// Backlog reports the queue in memory (lines waiting) and how full the spool directory is (percent
+// of MaxSpoolBytes, as of the last write).
+func (s *Spooler) Backlog() (queued int, spoolPct int) {
+	pct := int(s.bytes.Load() * 100 / MaxSpoolBytes)
+	if pct > 100 {
+		pct = 100
+	}
+	return len(s.ch), pct
+}
+
+func (s *Spooler) enqueue(it item) {
 	select {
-	case s.ch <- line:
+	case s.ch <- it:
 	default:
-		s.dropped.Add(1)
+		s.countDrop(it.site)
 	}
 }
 
@@ -112,8 +162,8 @@ func (s *Spooler) run() {
 		case <-s.quit:
 			for drained := false; !drained; { // what is already queued is still written
 				select {
-				case line := <-s.ch:
-					s.write(line)
+				case it := <-s.ch:
+					s.write(it)
 				default:
 					drained = true
 				}
@@ -121,8 +171,8 @@ func (s *Spooler) run() {
 			s.complete()
 			close(s.stopped)
 			return
-		case line := <-s.ch:
-			s.write(line)
+		case it := <-s.ch:
+			s.write(it)
 		case <-tick.C:
 			if s.f != nil && time.Since(s.opened) >= RotateAge {
 				s.complete()
@@ -147,17 +197,24 @@ func (s *Spooler) spoolBytes() int64 {
 	return total
 }
 
-func (s *Spooler) write(line []byte) {
+func (s *Spooler) write(it item) {
+	line := it.line
 	if s.f == nil {
-		if s.spoolBytes() >= MaxSpoolBytes {
-			s.dropped.Add(1)
+		size := s.spoolBytes()
+		s.bytes.Store(size)
+		limit := MaxSpoolBytes
+		if it.site == "" {
+			limit += NodeRecordReserve
+		}
+		if size >= limit || !diskHasRoom(s.dir) {
+			s.countDrop(it.site)
 			return
 		}
 		s.name = filepath.Join(s.dir, fmt.Sprintf("events-%d-%d.ndjson.part", time.Now().UnixNano(), os.Getpid()))
 		f, err := os.OpenFile(s.name, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0o640)
 		if err != nil {
 			s.logger.Error("open spool file", "err", err)
-			s.dropped.Add(1)
+			s.countDrop(it.site)
 			return
 		}
 		s.f, s.size, s.opened = f, 0, time.Now()
@@ -165,7 +222,7 @@ func (s *Spooler) write(line []byte) {
 	n, err := s.f.Write(line)
 	if err != nil {
 		s.logger.Error("write spool file", "err", err)
-		s.dropped.Add(1)
+		s.countDrop(it.site)
 		return
 	}
 	s.size += int64(n)
@@ -219,12 +276,11 @@ func (w *writer) Write(al plugintypes.AuditLog) (err error) {
 			err = fmt.Errorf("waf_events: event dropped after panic: %v", r)
 		}
 	}()
-	b, err := json.Marshal(FromAuditLog(w.site, al, time.Now()))
-	if err != nil {
-		return fmt.Errorf("waf_events: marshal: %w", err)
+	ev := FromAuditLog(w.site, al, time.Now())
+	if hold(ev, w.sp) { // waf_events_tx spools it with the effective status when the request is over
+		return nil
 	}
-	w.sp.Enqueue(append(b, '\n'))
-	return nil
+	return w.sp.EnqueueEvent(ev)
 }
 
 func (w *writer) Close() error { return nil }
@@ -235,6 +291,6 @@ func (s *Spooler) EnqueueEvent(ev Event) error {
 	if err != nil {
 		return fmt.Errorf("waf_events: marshal: %w", err)
 	}
-	s.Enqueue(append(b, '\n'))
+	s.enqueue(item{line: append(b, '\n'), site: ev.Site})
 	return nil
 }

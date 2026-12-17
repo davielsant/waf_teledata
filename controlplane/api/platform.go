@@ -319,19 +319,23 @@ func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 		MeanWaitMs   float64 `json:"mean_wait_ms"`
 		PeakInflight int64   `json:"peak_inflight"`
 		InspectLimit int64   `json:"inspect_limit"`
+		// Event pipeline (L-024): events the proxies dropped, and the fullest spool seen.
+		EventsDropped int64 `json:"events_dropped"`
+		SpoolPct      int64 `json:"spool_pct"`
 	}
 	var out []row
 	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(r.Context(), `WITH u AS (SELECT date_trunc('day', ts) AS day, site_name, sum(requests) AS requests,
 				sum(refused_site) AS rs, sum(refused_org) AS ro, sum(refused_node) AS rn, sum(wait_ms) AS wait,
-				max(peak_inflight) AS peak, max(inspect_limit) AS lim FROM usage_records WHERE ts >= $1 GROUP BY 1, 2),
+				max(peak_inflight) AS peak, max(inspect_limit) AS lim, sum(events_dropped) AS dropped, max(spool_pct) AS spool
+				FROM usage_records WHERE ts >= $1 GROUP BY 1, 2),
 			e AS (SELECT date_trunc('day', ts) AS day, site_name, count(*) FILTER (WHERE action = 'blocked') AS blocked,
 				count(*) FILTER (WHERE action = 'detected') AS detected FROM security_events WHERE ts >= $1 GROUP BY 1, 2)
 			SELECT to_char(coalesce(u.day, e.day), 'YYYY-MM-DD'), coalesce(u.site_name, e.site_name), coalesce(u.requests, 0)::bigint,
 				coalesce(e.blocked, 0)::bigint, coalesce(e.detected, 0)::bigint,
 				coalesce(u.rs, 0)::bigint, coalesce(u.ro, 0)::bigint, coalesce(u.rn, 0)::bigint,
 				CASE WHEN coalesce(u.requests, 0) > 0 THEN round(u.wait::numeric / u.requests, 2)::float8 ELSE 0 END,
-				coalesce(u.peak, 0)::bigint, coalesce(u.lim, 0)::bigint
+				coalesce(u.peak, 0)::bigint, coalesce(u.lim, 0)::bigint, coalesce(u.dropped, 0)::bigint, coalesce(u.spool, 0)::bigint
 			FROM u FULL JOIN e ON u.day = e.day AND u.site_name = e.site_name ORDER BY 1 DESC, 2`, since)
 		if err != nil {
 			return err
@@ -357,8 +361,10 @@ func (s *Server) handlePlatformUsage(w http.ResponseWriter, r *http.Request) {
 		Blocked  int64  `json:"blocked"`
 		Detected int64  `json:"detected"`
 		Refused  int64  `json:"refused"`
+		Dropped  int64  `json:"events_dropped"`
+		SpoolPct int64  `json:"spool_pct"`
 	}
-	rows, err := s.Pool.Query(r.Context(), `SELECT org_id::text, requests, blocked, detected, refused FROM platform_usage($1)`, since)
+	rows, err := s.Pool.Query(r.Context(), `SELECT org_id::text, requests, blocked, detected, refused, events_dropped, spool_pct FROM platform_usage($1)`, since)
 	if err != nil {
 		s.fail(w, r, err)
 		return

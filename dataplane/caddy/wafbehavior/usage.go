@@ -32,6 +32,11 @@ type UsageRecord struct {
 	WaitMillis   int64 `json:"wait_ms,omitempty"`
 	PeakInflight int64 `json:"peak_inflight,omitempty"`
 	InspectLimit int64 `json:"inspect_limit,omitempty"`
+	// Event pipeline in the same minute (L-024): the site's events dropped, lines waiting in the
+	// spool queue and how full the spool directory is (percent).
+	EventsDropped int64 `json:"events_dropped,omitempty"`
+	EventsQueued  int   `json:"events_queued,omitempty"`
+	SpoolPct      int   `json:"spool_pct,omitempty"`
 }
 
 type usageEntry struct {
@@ -80,7 +85,9 @@ func flushUsage(minute time.Time) {
 	for _, e := range entries {
 		n := e.n.Swap(0)
 		l, hasLoad := load[e.site]
-		if n == 0 && !hasLoad {
+		dropped := e.spool.TakeSiteDrops(e.site)
+		queued, spoolPct := e.spool.Backlog()
+		if n == 0 && !hasLoad && dropped == 0 {
 			continue
 		}
 		delete(load, e.site) // one record per site carries its load
@@ -88,7 +95,7 @@ func flushUsage(minute time.Time) {
 		_, _ = rand.Read(id[:])
 		b, err := json.Marshal(UsageRecord{Type: "usage", RecordID: hex.EncodeToString(id[:]), Site: e.site, TS: minute.UTC(), Requests: n,
 			RefusedSite: l.RefusedSite, RefusedOrg: l.RefusedOrg, RefusedNode: l.RefusedNode, WaitMillis: l.WaitMillis,
-			PeakInflight: l.PeakInflight, InspectLimit: l.Limit})
+			PeakInflight: l.PeakInflight, InspectLimit: l.Limit, EventsDropped: dropped, EventsQueued: queued, SpoolPct: spoolPct})
 		if err != nil {
 			continue
 		}

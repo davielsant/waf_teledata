@@ -15,7 +15,7 @@ Funciona como proxy inverso delante de tus aplicaciones e incluye:
 - varios nodos.
 
 > [!IMPORTANT]
-> **Estado (2026-12-17): las 9 fases del roadmap están completadas; Fase 10 (limitaciones de categoría A) en curso, etapas 1 y 2 de 7 cerradas** (`docs/phase10/`).
+> **Estado (2026-12-17): las 9 fases del roadmap están completadas; Fase 10 (limitaciones de categoría A) en curso, etapas 1 a 3 de 7 cerradas** (`docs/phase10/`).
 >
 > **Fases 0–9** (tags `phase-0-complete` … `phase-9-complete`, CI en verde).
 >
@@ -347,8 +347,8 @@ Hay **46 limitaciones vigentes**, revisadas una por una contra el código el 202
 | L-022 | Un origen accesible directamente salta el WAF; firewall del origen sin probar en producción | Aplicar y verificar `origin-protect.nft.sample` |
 | L-021 | ACME solo probado con Pebble | Verificar en el primer sitio real |
 | L-019 | `:8081/healthz` visible en la red interna del proxy | — |
-| L-023 | Los eventos de bloqueo no llevan código de estado | — |
-| L-024 | En inundaciones extremas se descartan eventos; solo queda un warning en el log, sin alerta | Vigilar `security events dropped` |
+| L-023 | Código de estado de los eventos. **RESUELTA (Fase 10):** cada evento lleva el código efectivo y su origen (waf/proxy/origin); `X-Request-Id` = ID del evento | — |
+| L-024 | Descarte de eventos en inundaciones extremas. **MITIGADA (Fase 10):** contados por sitio, visibles en Uso/Plataforma, alerta al 80 % del spool y protección del disco | Revisar el ingestor si aparece la alerta |
 | L-026 | Los eventos de sitios no registrados van a la organización proveedora | — |
 
 **Comportamiento, retos y respuesta automática**

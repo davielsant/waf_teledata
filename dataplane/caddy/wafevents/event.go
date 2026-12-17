@@ -28,20 +28,23 @@ import (
 
 // Event is one spooled security event. Field names are the spool/ingestor contract.
 type Event struct {
-	TS        time.Time `json:"ts"`
-	EventID   string    `json:"event_id"`
-	Site      string    `json:"site"`
-	Host      string    `json:"host"`
-	ClientIP  string    `json:"client_ip"`
-	Method    string    `json:"method"`
-	URI       string    `json:"uri"`
-	Status    int       `json:"status,omitempty"` // response status when known; Coraza does not expose the interruption status
-	Action    string    `json:"action"`           // blocked | detected
-	Engine    string    `json:"engine"`           // On | DetectionOnly
-	Severity  string    `json:"severity,omitempty"`
-	Anomaly   int       `json:"anomaly_score,omitempty"`
-	UserAgent string    `json:"user_agent,omitempty"`
-	Rules     []Rule    `json:"rules"`
+	TS       time.Time `json:"ts"`
+	EventID  string    `json:"event_id"`
+	Site     string    `json:"site"`
+	Host     string    `json:"host"`
+	ClientIP string    `json:"client_ip"`
+	Method   string    `json:"method"`
+	URI      string    `json:"uri"`
+	Status   int       `json:"status,omitempty"` // effective response status when known (waf_events_tx), never guessed
+	// StatusSource says where Status came from: waf (refusal by the WAF), proxy (no response from
+	// the origin) or origin (the origin's own response).
+	StatusSource string `json:"status_source,omitempty"`
+	Action       string `json:"action"` // blocked | detected
+	Engine       string `json:"engine"` // On | DetectionOnly
+	Severity     string `json:"severity,omitempty"`
+	Anomaly      int    `json:"anomaly_score,omitempty"`
+	UserAgent    string `json:"user_agent,omitempty"`
+	Rules        []Rule `json:"rules"`
 }
 
 // Rule is one matched rule of an event.

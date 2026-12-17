@@ -59,10 +59,14 @@ export default function OverviewPage() {
         </select>
       </header>
       {data.load_alerts?.map((a) => (
-        <div key={a.site} className={a.refused > 0 ? 'error' : 'notice'}>
+        <div key={a.site} className={a.refused > 0 || (a.events_dropped ?? 0) > 0 ? 'error' : 'notice'}>
+          {(a.events_dropped ?? 0) > 0 && `Site ${a.site}: ${a.events_dropped} security events dropped in the last 15 minutes (event buffer or spool full). Check the ingestor and the spool volume. `}
+          {(a.spool_pct ?? 0) >= 80 && `Event spool ${a.spool_pct} % full: events will be dropped when it is full. `}
           {a.refused > 0
             ? `Site ${a.site}: ${a.refused.toLocaleString()} requests refused in the last 15 minutes because inspection was saturated (peak ${a.peak_inflight} of ${a.inspect_limit}). Review Usage and the site's limits.`
-            : `Site ${a.site} reached ${a.peak_inflight} of its ${a.inspect_limit} concurrent inspections in the last 15 minutes: close to refusing requests.`}
+            : a.inspect_limit > 0 && a.peak_inflight * 5 >= a.inspect_limit * 4
+              ? `Site ${a.site} reached ${a.peak_inflight} of its ${a.inspect_limit} concurrent inspections in the last 15 minutes: close to refusing requests.`
+              : ''}
         </div>
       ))}
       <div className="tiles">

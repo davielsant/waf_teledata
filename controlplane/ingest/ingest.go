@@ -27,20 +27,22 @@ import (
 
 // Event mirrors dataplane/caddy/wafevents.Event (the spool contract).
 type Event struct {
-	TS        time.Time `json:"ts"`
-	EventID   string    `json:"event_id"`
-	Site      string    `json:"site"`
-	Host      string    `json:"host"`
-	ClientIP  string    `json:"client_ip"`
-	Method    string    `json:"method"`
-	URI       string    `json:"uri"`
-	Status    int       `json:"status"`
-	Action    string    `json:"action"`
-	Engine    string    `json:"engine"`
-	Severity  string    `json:"severity"`
-	Anomaly   int       `json:"anomaly_score"`
-	UserAgent string    `json:"user_agent"`
-	Rules     []Rule    `json:"rules"`
+	TS       time.Time `json:"ts"`
+	EventID  string    `json:"event_id"`
+	Site     string    `json:"site"`
+	Host     string    `json:"host"`
+	ClientIP string    `json:"client_ip"`
+	Method   string    `json:"method"`
+	URI      string    `json:"uri"`
+	Status   int       `json:"status"`
+	// StatusSource: waf | proxy | origin (L-023); anything else is stored as unknown.
+	StatusSource string `json:"status_source"`
+	Action       string `json:"action"`
+	Engine       string `json:"engine"`
+	Severity     string `json:"severity"`
+	Anomaly      int    `json:"anomaly_score"`
+	UserAgent    string `json:"user_agent"`
+	Rules        []Rule `json:"rules"`
 }
 
 // Rule is one matched rule.
@@ -66,6 +68,10 @@ type Usage struct {
 	WaitMillis   int64 `json:"wait_ms"`
 	PeakInflight int64 `json:"peak_inflight"`
 	InspectLimit int64 `json:"inspect_limit"`
+	// Event pipeline in the same minute (L-024).
+	EventsDropped int64 `json:"events_dropped"`
+	EventsQueued  int64 `json:"events_queued"`
+	SpoolPct      int64 `json:"spool_pct"`
 }
 
 var recordIDRE = regexp.MustCompile(`^[0-9a-f]{24}$`)
@@ -77,7 +83,8 @@ func (u Usage) valid() bool {
 		}
 	}
 	return recordIDRE.MatchString(u.RecordID) && u.Site != "" && len(u.Site) <= 64 && !u.TS.IsZero() &&
-		u.PeakInflight >= 0 && u.PeakInflight <= 1e6 && u.InspectLimit >= 0 && u.InspectLimit <= 1e6
+		u.PeakInflight >= 0 && u.PeakInflight <= 1e6 && u.InspectLimit >= 0 && u.InspectLimit <= 1e6 &&
+		u.EventsDropped >= 0 && u.EventsDropped <= 1e10 && u.EventsQueued >= 0 && u.EventsQueued <= 1e7 && u.SpoolPct >= 0 && u.SpoolPct <= 100
 }
 
 // ParseFile reads one spool file's security events. Malformed lines are skipped and counted.
@@ -143,8 +150,10 @@ func (in *Ingestor) storeUsage(ctx context.Context, usage []Usage) error {
 			b := &pgx.Batch{}
 			for _, u := range list {
 				b.Queue(`INSERT INTO usage_records (record_id, org_id, site_name, ts, requests, refused_site, refused_org, refused_node,
-					wait_ms, peak_inflight, inspect_limit) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING`,
-					u.RecordID, org, u.Site, u.TS, u.Requests, u.RefusedSite, u.RefusedOrg, u.RefusedNode, u.WaitMillis, u.PeakInflight, u.InspectLimit)
+					wait_ms, peak_inflight, inspect_limit, events_dropped, events_queued, spool_pct)
+					VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) ON CONFLICT DO NOTHING`,
+					u.RecordID, org, u.Site, u.TS, u.Requests, u.RefusedSite, u.RefusedOrg, u.RefusedNode, u.WaitMillis, u.PeakInflight, u.InspectLimit,
+					u.EventsDropped, u.EventsQueued, u.SpoolPct)
 			}
 			return tx.SendBatch(ctx, b).Close()
 		})
@@ -405,16 +414,20 @@ func (in *Ingestor) store(ctx context.Context, evs []Event) error {
 					s := int16(e.Status)
 					status = &s
 				}
+				var source *string
+				if s := e.StatusSource; status != nil && (s == "waf" || s == "proxy" || s == "origin") {
+					source = &s
+				}
 				var siteID *string
 				if id := refs[e.Site].id; id != "" {
 					siteID = &id
 				}
 				b.Queue(`INSERT INTO security_events (org_id, site_id, site_name, ts, event_id, host, src_ip, method, uri,
-					status, action, engine, severity, anomaly_score, rule_ids, category, user_agent, detail)
-					VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+					status, action, engine, severity, anomaly_score, rule_ids, category, user_agent, detail, status_source)
+					VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
 					ON CONFLICT DO NOTHING`,
 					org, siteID, e.Site, e.TS, e.EventID, e.Host, ip, e.Method, e.URI, status, e.Action, e.Engine,
-					e.Severity, e.Anomaly, ids, e.Category(), e.UserAgent, detail)
+					e.Severity, e.Anomaly, ids, e.Category(), e.UserAgent, detail, source)
 			}
 			return tx.SendBatch(ctx, b).Close()
 		})

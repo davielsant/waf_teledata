@@ -1,0 +1,26 @@
+PASS administrator signed in
+PASS site blk-527322 (block) accepted
+PASS site det-527322 (detect) accepted
+PASS site down-527322 (detect) accepted
+PASS bundle published
+PASS blk-527322: response 403 with X-Request-Id -> 403 122ab032a5ff764270a60ea8
+PASS det-527322: response 200 with X-Request-Id -> 200 86098570ac6bd5f9b2842652
+PASS down-527322: response 502 with X-Request-Id -> 502 9d55c09b83718bd8fa9ae303
+PASS blk-527322: event 122ab032a5ff764270a60ea8 recorded with status 403 from waf -> (403, 'waf')
+PASS det-527322: event 86098570ac6bd5f9b2842652 recorded with status 200 from origin -> (200, 'origin')
+PASS down-527322: event 9d55c09b83718bd8fa9ae303 recorded with status 502 from proxy -> (502, 'proxy')
+PASS a client-chosen request ID is not used
+PASS proxy restarted with a 1 MiB spool bound -> Container wafteledata-waf-proxy-1 Recreate 
+ Container wafteledata-waf-proxy-1 Recreated 
+ Container wafteledata-waf-proxy-1 Starting 
+ Container wafteledata-waf-proxy-1 Started
+PASS proxy serving again
+PASS every flood request answered by the WAF (403), none failed -> {403: 2500}
+PASS spool stayed near its bound (1 MiB + the reserve for usage records) -> 1116 KiB
+PASS proxy back to its normal configuration
+PASS dropped events counted for the site and shown in Usage -> 1800
+PASS Overview alert for dropped events -> [{'site': 'blk-527322', 'refused': 0, 'peak_inflight': 4, 'inspect_limit': 16, 'events_dropped': 1800, 'spool_pct': 100}]
+PASS the events that fitted were ingested after the restart (no duplicates) -> 100
+PASS test sites retired
+
+21/21 checks passed

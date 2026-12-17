@@ -275,6 +275,17 @@ Start with `log`, watch the events, then switch to `block`.
 - **New documents** are added in log mode. Watch the `api-schema` events before switching `api_security.mode` to `block`.
 - **What is validated:** path, query, header and cookie parameters; JSON, form and multipart bodies; common formats.
 
+## 3.11 Event status and event pipeline (Phase 10 stage 3)
+
+- **Request ID.** Every response carries `X-Request-Id`. It is the ID of the request's security event: Events → open the event to match a user's refusal page. The origin receives it as `X-Waf-Request-Id` and can log it.
+- **Status.** The Events page shows the status the client received and its source: `waf` (refused by the WAF), `proxy` (the origin did not answer: check the origin) or `origin`.
+- **Event pipeline.** If the ingestor or the database is down, events wait in the `spool` volume, up to `WAF_SPOOL_MAX_MB` (512 by default) and while the disk keeps 256 MiB and 5 % free. Beyond that they are dropped, counted and announced:
+  - **Overview** warns at 80 % spool fill and on any dropped event.
+  - **Usage** shows the drops per day and site.
+  - **Platform** shows them per organization.
+
+  Traffic is never slowed by the event pipeline.
+
 ## 4. Backup and restore
 
 ```bash

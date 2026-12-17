@@ -26,6 +26,7 @@ import (
 //	/lab/binary         image/png bytes with an SQL error string inside
 //	/lab/gzip-error     the SQL error page gzip-encoded, whatever the request asked for
 //	/lab/encoding       reports the Accept-Encoding the origin received
+//	/lab/close          closes the connection without answering (the proxy answers 502)
 //	/lab/ws             WebSocket echo (text and binary messages echoed; reports the extensions offer)
 var sqlError = "<html><body>You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '1'' at line 1</body></html>"
 
@@ -79,6 +80,10 @@ func labResponse(w http.ResponseWriter, r *http.Request) bool {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		w.Header().Set("Content-Encoding", "gzip")
 		_, _ = w.Write(b.Bytes())
+	case "/lab/close":
+		if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
+			_ = conn.Close()
+		}
 	case "/lab/ws":
 		wsEcho(w, r)
 	case "/lab/encoding":

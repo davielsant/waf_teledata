@@ -101,6 +101,7 @@ export default function EventsPage({ me }: { me: Me }) {
                 <th>Source</th>
                 <th>Request</th>
                 <th>Score</th>
+                <th title="Status the client received, and who produced it: waf (refused by the WAF), proxy (origin unreachable) or origin">Status</th>
               </tr>
             </thead>
             <tbody>
@@ -118,10 +119,13 @@ export default function EventsPage({ me }: { me: Me }) {
                       {ev.method} {ev.uri}
                     </td>
                     <td>{ev.anomaly_score ?? '—'}</td>
+                    <td className="nowrap">
+                      {ev.status ?? '—'} {ev.status_source && <span className="muted small">({ev.status_source})</span>}
+                    </td>
                   </tr>
                   {open === ev.event_id && (
                     <tr className="detail-row">
-                      <td colSpan={7}>
+                      <td colSpan={8}>
                         <dl className="kv">
                           <dt>Host</dt>
                           <dd>{ev.host || '—'}</dd>
@@ -129,7 +133,7 @@ export default function EventsPage({ me }: { me: Me }) {
                           <dd className="mono break">{ev.uri}</dd>
                           <dt>User agent</dt>
                           <dd className="mono break">{ev.user_agent || '—'}</dd>
-                          <dt>Event ID</dt>
+                          <dt>Event ID (= X-Request-Id of the response)</dt>
                           <dd className="mono">{ev.event_id}</dd>
                         </dl>
                         <table className="compact">

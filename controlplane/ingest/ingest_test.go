@@ -212,7 +212,7 @@ func TestIngestUsageLoad(t *testing.T) {
 	}
 	id := fmt.Sprintf("%024x", time.Now().UnixNano())
 	ts := time.Now().UTC().Truncate(time.Minute).Format(time.RFC3339)
-	body := fmt.Sprintf(`{"type":"usage","record_id":"%s","site":"%s","ts":"%s","requests":40,"refused_site":3,"refused_org":2,"refused_node":1,"wait_ms":120,"peak_inflight":16,"inspect_limit":16}
+	body := fmt.Sprintf(`{"type":"usage","record_id":"%s","site":"%s","ts":"%s","requests":40,"refused_site":3,"refused_org":2,"refused_node":1,"wait_ms":120,"peak_inflight":16,"inspect_limit":16,"events_dropped":7,"events_queued":3,"spool_pct":85}
 {"type":"usage","record_id":"%x","site":"%s","ts":"%s","requests":1,"peak_inflight":-5}
 `, id, site, ts, time.Now().UnixNano()+1, site, ts)
 	dir := t.TempDir()
@@ -226,18 +226,18 @@ func TestIngestUsageLoad(t *testing.T) {
 			t.Fatalf("step %d: %+v %v", i, st, err)
 		}
 	}
-	var n, rs, ro, rn, wait, peak, lim int64
+	var n, rs, ro, rn, wait, peak, lim, dropped, spool int64
 	err = pgx.BeginFunc(ctx, admin, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, "SELECT set_config('app.org_id', $1, true)", orgA); err != nil {
 			return err
 		}
-		return tx.QueryRow(ctx, `SELECT count(*), sum(refused_site), sum(refused_org), sum(refused_node), sum(wait_ms), max(peak_inflight), max(inspect_limit)
-			FROM usage_records WHERE site_name = $1`, site).Scan(&n, &rs, &ro, &rn, &wait, &peak, &lim)
+		return tx.QueryRow(ctx, `SELECT count(*), sum(refused_site), sum(refused_org), sum(refused_node), sum(wait_ms), max(peak_inflight), max(inspect_limit),
+			sum(events_dropped), max(spool_pct) FROM usage_records WHERE site_name = $1`, site).Scan(&n, &rs, &ro, &rn, &wait, &peak, &lim, &dropped, &spool)
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n != 1 || rs != 3 || ro != 2 || rn != 1 || wait != 120 || peak != 16 || lim != 16 {
+	if n != 1 || rs != 3 || ro != 2 || rn != 1 || wait != 120 || peak != 16 || lim != 16 || dropped != 7 || spool != 85 {
 		t.Fatalf("stored load: n=%d site=%d org=%d node=%d wait=%d peak=%d limit=%d", n, rs, ro, rn, wait, peak, lim)
 	}
 }
@@ -281,5 +281,55 @@ func TestIngestNewSiteAttribution(t *testing.T) {
 	like := "event_id LIKE '" + run + "-%'"
 	if a, b := count(t, admin, orgA, like), count(t, admin, orgB, like); a != 0 || b != 1 {
 		t.Fatalf("new site's event: default org sees %d, its org sees %d; want 0 and 1", a, b)
+	}
+}
+
+// The effective status and its source are stored (L-023); an unknown source is stored as unknown,
+// never as one of the three.
+func TestIngestStatusSource(t *testing.T) {
+	ing, admin := pools(t)
+	ctx := context.Background()
+	const orgA = "00000000-0000-0000-0000-000000000001"
+	run := fmt.Sprintf("src%d", time.Now().UnixNano())
+	ts := time.Now().UTC().Format(time.RFC3339Nano)
+	line := func(n int, status int, source string) string {
+		return fmt.Sprintf(`{"ts":"%s","event_id":"%s-%d","site":"shop","host":"shop.lab.test","client_ip":"203.0.113.7","method":"GET","uri":"/","action":"blocked","engine":"On","status":%d,"status_source":"%s","rules":[]}`, ts, run, n, status, source)
+	}
+	body := strings.Join([]string{line(1, 403, "waf"), line(2, 502, "proxy"), line(3, 200, "origin"), line(4, 403, "guess"), line(5, 0, "waf")}, "\n") + "\n"
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "events-src.ndjson"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	in := &Ingestor{Pool: ing, SpoolDir: dir, DefaultOrg: orgA, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	if st, err := in.Step(ctx); err != nil || st.Events != 5 {
+		t.Fatalf("step: %+v %v", st, err)
+	}
+	want := map[string]string{run + "-1": "403/waf", run + "-2": "502/proxy", run + "-3": "200/origin", run + "-4": "403/", run + "-5": "/"}
+	err := pgx.BeginFunc(ctx, admin, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT set_config('app.org_id', $1, true)", orgA); err != nil {
+			return err
+		}
+		rows, err := tx.Query(ctx, `SELECT event_id, coalesce(status::text, ''), coalesce(status_source, '') FROM security_events WHERE event_id LIKE $1`, run+"-%")
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var id, st, src string
+			if err := rows.Scan(&id, &st, &src); err != nil {
+				return err
+			}
+			if got := st + "/" + src; got != want[id] {
+				t.Errorf("%s: %s, want %s", id, got, want[id])
+			}
+			delete(want, id)
+		}
+		return rows.Err()
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(want) != 0 {
+		t.Fatalf("events not stored: %v", want)
 	}
 }

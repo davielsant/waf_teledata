@@ -82,6 +82,8 @@ export interface LoadAlert {
   refused: number;
   peak_inflight: number;
   inspect_limit: number;
+  events_dropped?: number;
+  spool_pct?: number;
 }
 
 export interface Rule {
@@ -101,6 +103,8 @@ export interface SecurityEvent {
   method: string;
   uri: string;
   status: number | null;
+  // Where status came from (L-023): waf, proxy or origin; null when unknown.
+  status_source: string | null;
   action: string;
   severity: string;
   anomaly_score: number | null;
