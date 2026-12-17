@@ -122,6 +122,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/platform/orgs", s.auth(stageFull, PermPlatformOrgs, s.handlePlatformOrgCreate))
 	mux.Handle("PUT /api/platform/orgs/{id}", s.auth(stageFull, PermPlatformOrgs, s.handlePlatformOrgUpdate))
 	mux.Handle("POST /api/platform/orgs/{id}/admins", s.auth(stageFull, PermPlatformOrgs, s.handlePlatformOrgAdmin))
+	mux.Handle("PUT /api/platform/orgs/{id}/limits", s.auth(stageFull, PermPlatformOrgs, s.handlePlatformOrgLimits))
 	mux.Handle("GET /api/platform/usage", s.auth(stageFull, PermPlatformUsage, s.handlePlatformUsage))
 	mux.Handle("GET /api/platform/nodes", s.auth(stageFull, PermPlatformNodes, s.handleNodes))
 	mux.Handle("POST /api/platform/nodes", s.auth(stageFull, PermPlatformNodes, s.handleNodeCreate))

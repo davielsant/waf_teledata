@@ -20,7 +20,20 @@ import (
 
 func registerRE2() { plugins.RegisterOperator("rx", newRE2RX) }
 
-type re2rx struct{ re *re2.Regexp }
+// usePrefilter is set from WAF_RX_PREFILTER when the engine is registered.
+var usePrefilter bool
+
+func prefilterFor(pattern string) *prefilter {
+	if !usePrefilter {
+		return nil
+	}
+	return newPrefilter(pattern)
+}
+
+type re2rx struct {
+	re *re2.Regexp
+	pf *prefilter // nil: always run RE2
+}
 
 func compile(m plugintypes.Memoizer, key string, fn func() (any, error)) (any, error) {
 	if m != nil {
@@ -38,16 +51,19 @@ func newRE2RX(options plugintypes.OperatorOptions) (plugintypes.Operator, error)
 		if err != nil {
 			return nil, fmt.Errorf("rx (re2, latin1) %q: %w", options.Arguments, err)
 		}
-		return &re2rx{re: re.(*re2.Regexp)}, nil
+		return &re2rx{re: re.(*re2.Regexp), pf: prefilterFor(options.Arguments)}, nil
 	}
 	re, err := compile(options.Memoizer, "re2:"+data, func() (any, error) { return re2.Compile(data) })
 	if err != nil {
 		return nil, fmt.Errorf("rx (re2) %q: %w", options.Arguments, err)
 	}
-	return &re2rx{re: re.(*re2.Regexp)}, nil
+	return &re2rx{re: re.(*re2.Regexp), pf: prefilterFor(options.Arguments)}, nil
 }
 
 func (o *re2rx) Evaluate(tx plugintypes.TransactionState, value string) bool {
+	if !o.pf.mayMatch(value) { // no required literal: RE2 cannot match (prefilter.go)
+		return false
+	}
 	if !tx.Capturing() {
 		return o.re.MatchString(value)
 	}

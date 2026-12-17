@@ -114,6 +114,17 @@ function Editor({ initial, isNew, onSaved, onCancel }: { initial: SiteConfig; is
             <option value="internal">Internal CA</option>
           </select>
         </label>
+        <label title="Injections split across adjacent JSON fields (rules 100110/100111)">
+          Split JSON injections
+          <select
+            value={s.json_cross_field ?? 'log'}
+            onChange={(e) => upd({ json_cross_field: e.target.value as SiteConfig['json_cross_field'] })}
+          >
+            <option value="log">Log only</option>
+            <option value="block">Block</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
         <label>
           Max body (bytes)
           <input type="number" min={1024} value={s.max_body_bytes} onChange={(e) => upd({ max_body_bytes: Number(e.target.value) })} />

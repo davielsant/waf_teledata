@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/davielsant/waf_teledata/dataplane/caddy/inspectlimit"
 	"github.com/davielsant/waf_teledata/dataplane/caddy/wafevents"
 )
 
@@ -22,6 +23,15 @@ type UsageRecord struct {
 	Site     string    `json:"site"`
 	TS       time.Time `json:"ts"` // start of the minute counted
 	Requests int64     `json:"requests"`
+	// Inspection load in the same minute (inspect_limit, L-018): requests refused at the site,
+	// organization and node bounds, time admitted requests waited for a slot, and the peak number
+	// in inspection against the site's limit.
+	RefusedSite  int64 `json:"refused_site,omitempty"`
+	RefusedOrg   int64 `json:"refused_org,omitempty"`
+	RefusedNode  int64 `json:"refused_node,omitempty"`
+	WaitMillis   int64 `json:"wait_ms,omitempty"`
+	PeakInflight int64 `json:"peak_inflight,omitempty"`
+	InspectLimit int64 `json:"inspect_limit,omitempty"`
 }
 
 type usageEntry struct {
@@ -66,14 +76,19 @@ func flushUsage(minute time.Time) {
 		entries = append(entries, e)
 	}
 	usageMu.Unlock()
+	load := inspectlimit.TakeStats()
 	for _, e := range entries {
 		n := e.n.Swap(0)
-		if n == 0 {
+		l, hasLoad := load[e.site]
+		if n == 0 && !hasLoad {
 			continue
 		}
+		delete(load, e.site) // one record per site carries its load
 		var id [12]byte
 		_, _ = rand.Read(id[:])
-		b, err := json.Marshal(UsageRecord{Type: "usage", RecordID: hex.EncodeToString(id[:]), Site: e.site, TS: minute.UTC(), Requests: n})
+		b, err := json.Marshal(UsageRecord{Type: "usage", RecordID: hex.EncodeToString(id[:]), Site: e.site, TS: minute.UTC(), Requests: n,
+			RefusedSite: l.RefusedSite, RefusedOrg: l.RefusedOrg, RefusedNode: l.RefusedNode, WaitMillis: l.WaitMillis,
+			PeakInflight: l.PeakInflight, InspectLimit: l.Limit})
 		if err != nil {
 			continue
 		}

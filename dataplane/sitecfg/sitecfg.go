@@ -70,6 +70,12 @@ type Site struct {
 	// database (never from the site's configuration as entered): waf_intel applies that
 	// organization's entries to the site (ADR-0015).
 	Org string `json:"org,omitempty"`
+	// JSONCrossField controls the check for injections split across adjacent JSON fields (rules
+	// 100110/100111, L-017): "log" (default) records them, "block" refuses them, "off" disables it.
+	JSONCrossField string `json:"json_cross_field,omitempty"`
+	// OrgMaxInspect is the owning organization's share of the node: requests in inspection across
+	// all its sites (L-050). Filled in by the control plane at publication, like Org; 0: no bound.
+	OrgMaxInspect int `json:"org_max_inspect,omitempty"`
 	// Behavioural policy (Phase 5): rate_limits, login_protection, bot, traffic_baseline.
 	behavior.Policy
 }
@@ -91,6 +97,17 @@ var (
 
 // allowedMethodSet is what a site may allow; TRACE, CONNECT and arbitrary methods stay refused.
 var allowedMethodSet = map[string]bool{"GET": true, "HEAD": true, "POST": true, "PUT": true, "PATCH": true, "DELETE": true, "OPTIONS": true}
+
+// MaxJSONDepth is the JSON nesting depth every site accepts (deeper bodies are refused with 400).
+// coraza.conf-recommended allows 1024, which only adds parsing cost for attackers.
+const MaxJSONDepth = 64
+
+// Values of Site.JSONCrossField.
+const (
+	CrossFieldLog   = "log"
+	CrossFieldBlock = "block"
+	CrossFieldOff   = "off"
+)
 
 // MaxExclusions bounds the exclusions of one site.
 const MaxExclusions = 200
@@ -127,6 +144,9 @@ type Config struct {
 	// TrustedProxies are the CDN / load-balancer ranges whose X-Forwarded-For is believed for the
 	// client address (reputation, rate limits, events). Empty: the connection address is used.
 	TrustedProxies []string `json:"trusted_proxies,omitempty"`
+	// NodeMaxInspect bounds the requests in inspection on the whole node (all sites), which also
+	// bounds the memory held by inspections (L-018). 0: DefaultNodeMaxInspect.
+	NodeMaxInspect int `json:"node_max_inspect,omitempty"`
 }
 
 var (
@@ -146,6 +166,10 @@ const (
 	MaxMaxArgs        = 5000
 	DefaultInspectMax = 16
 	MaxInspectMax     = 1024
+	// DefaultNodeMaxInspect bounds inspections in progress on one node when the configuration sets
+	// no other value. Each costs CPU and memory (up to tens of MB for very large JSON bodies).
+	DefaultNodeMaxInspect = 64
+	MaxNodeMaxInspect     = 4096
 )
 
 // Parse decodes and validates a configuration, applying defaults.
@@ -165,6 +189,12 @@ func Parse(raw []byte) (*Config, error) {
 func (c *Config) normalize() error {
 	if len(c.Sites) == 0 {
 		return fmt.Errorf("no sites")
+	}
+	if c.NodeMaxInspect == 0 {
+		c.NodeMaxInspect = DefaultNodeMaxInspect
+	}
+	if c.NodeMaxInspect < 1 || c.NodeMaxInspect > MaxNodeMaxInspect {
+		return fmt.Errorf("node_max_inspect must be 1-%d", MaxNodeMaxInspect)
 	}
 	usesACME := false
 	names, hosts := map[string]bool{}, map[string]string{}
@@ -193,6 +223,9 @@ func (c *Config) normalize() error {
 		}
 		if s.Org != "" && !orgRE.MatchString(s.Org) {
 			return fmt.Errorf("site %s: invalid org", s.Name)
+		}
+		if s.OrgMaxInspect < 0 || s.OrgMaxInspect > MaxNodeMaxInspect || (s.OrgMaxInspect > 0 && s.Org == "") {
+			return fmt.Errorf("site %s: invalid org_max_inspect", s.Name)
 		}
 		switch s.Mode {
 		case ModeBlock, ModeDetect, ModeMaintenance:
@@ -224,6 +257,13 @@ func (c *Config) normalize() error {
 		if s.MaxBodyBytes < 1024 || s.MaxBodyBytes > MaxMaxBody || s.MaxArgs < 1 || s.MaxArgs > MaxMaxArgs ||
 			s.InspectMax < 1 || s.InspectMax > MaxInspectMax {
 			return fmt.Errorf("site %s: limits out of range", s.Name)
+		}
+		switch s.JSONCrossField {
+		case "":
+			s.JSONCrossField = CrossFieldLog
+		case CrossFieldLog, CrossFieldBlock, CrossFieldOff:
+		default:
+			return fmt.Errorf("site %s: json_cross_field must be log, block or off", s.Name)
 		}
 		if s.ProbePath == "" {
 			s.ProbePath = "/"
@@ -338,6 +378,15 @@ var funcs = template.FuncMap{
 		}
 		return "block"
 	},
+	"jsonDepth": func() int { return MaxJSONDepth },
+	// Coraza refuses a body limit below the in-memory limit (128 KiB in coraza.conf-recommended).
+	"memLimit": func(maxBody int64) int64 { return min(maxBody, 131072) },
+	"crossField": func(s Site) string {
+		if s.JSONCrossField == "" {
+			return CrossFieldLog
+		}
+		return s.JSONCrossField
+	},
 	"siteMode": func(s Site) string {
 		if s.Mode == ModeDetect {
 			return "monitor"
@@ -422,11 +471,20 @@ func Render(in RenderInput) ([]byte, error) {
 		RenderInput
 		Sites      []Site
 		Directives map[string]string
-	}{in, sites, directives})
+		NodeMax    int
+	}{in, sites, directives, nodeMax(in.Config)})
 	if err != nil {
 		return nil, fmt.Errorf("render caddyfile: %w", err)
 	}
 	return b.Bytes(), nil
+}
+
+// nodeMax is the node bound to render (configurations not normalized by Parse get the default).
+func nodeMax(c *Config) int {
+	if c == nil || c.NodeMaxInspect == 0 {
+		return DefaultNodeMaxInspect
+	}
+	return c.NodeMaxInspect
 }
 
 // BehaviorFiles returns behavior/<site>.json for every site that inspects traffic (the normalized
@@ -468,9 +526,12 @@ const corazaTemplate = `			Include {{.Recommended}}
 			SecRule REQUEST_FILENAME "@beginsWith {{$e.PathPrefix}}" "id:{{add 100500 $i}},phase:1,pass,nolog,t:none,ctl:{{if $e.Target}}ruleRemoveTargetById={{$e.RuleID}};{{$e.Target}}{{else}}ruleRemoveById={{$e.RuleID}}{{end}}"{{end}}{{end}}
 			Include {{.BundleDir}}/rules/sites/{{.Site.Name}}/before-crs.conf
 			SecRequestBodyLimit {{.Site.MaxBodyBytes}}
+			SecRequestBodyInMemoryLimit {{memLimit .Site.MaxBodyBytes}}
 			SecArgumentsLimit {{.Site.MaxArgs}}
+			SecRequestBodyJsonDepthLimit {{jsonDepth}}
 			SecAction "id:900000,phase:1,pass,t:none,nolog,setvar:tx.blocking_paranoia_level={{.Site.ParanoiaLevel}}"
 			SecAction "id:900510,phase:1,pass,t:none,nolog,setvar:tx.crs_xml_attr_inspect=1"
+			SecAction "id:100109,phase:1,pass,t:none,nolog,setvar:tx.teledata_cross_field={{crossField .Site}}"
 {{- if .Site.AllowedMethods}}
 			SecAction "id:900200,phase:1,pass,t:none,nolog,setvar:'tx.allowed_methods={{join .Site.AllowedMethods " "}}'"
 {{- end}}
@@ -564,7 +625,13 @@ http://:8081 {
 	}
 {{- end}}
 	inspect_limit {
+		site {{.Name}}
 		max_concurrent {{.InspectMax}}
+		node_max_concurrent {{$.NodeMax}}
+{{- if and .Org .OrgMaxInspect}}
+		org {{.Org}}
+		org_max_concurrent {{.OrgMaxInspect}}
+{{- end}}
 		wait_timeout 1s
 	}
 	coraza_waf {

@@ -2,6 +2,24 @@
 
 Last updated: 2026-12-16. **Phases 0–9 complete** (tags `phase-0-complete` … `phase-9-complete`; CI green). The roadmap's phases are done; next work is Stage 2 (see Residual items).
 
+## Phase 10 — category A limitations (in progress)
+
+Owner request of 2026-12-16: implement, test and document the category A limitations in seven stages. Report per stage in `docs/phase10/`.
+
+**Stage 1, performance and overload: done 2026-12-17** (`docs/phase10/stage-1.md`, ADR-0016).
+- **Inspection cost:** Coraza 3.8.2, a sound literal prefilter in the RE2 operator, and GC tuning. 904-field JSON p95 324 → 116 ms; 4-CPU throughput ×3.3. Detection identical: go-ftw 4,987/4,987, prefilter soundness over 143,117 inputs.
+- **Split JSON injections** (SQLi and XSS across adjacent fields): rules 100110 and 100111; per-site `json_cross_field`, log by default.
+- **Limits:** JSON depth limit of 64; the limits cannot be bypassed (tested).
+- **Admission:** site, organization (platform share) and node bounds; load metering in Usage, Overview and Platform, with an alert at 80 %.
+- **Defects fixed on the way:**
+  - cross-tenant attribution of events from new sites (ingestor cache);
+  - sites with bodies under 128 KiB generated a configuration Coraza refused;
+  - log-only detections were never audited.
+- **Statuses:** L-006, L-015, L-017 and L-050 PARCIALMENTE RESUELTA; L-018 MITIGADA.
+- **Tests:** DB 48; lab e2e 22/22; Phase 9 regression 46/46; Phase 7 regression 51/51.
+
+**Next: stage 2** (L-004 WebSockets, L-014 response inspection, L-043 OpenAPI coverage).
+
 ## Phase 9 outcome (commercial readiness)
 
 - ADR-0015. Migration 000007.
@@ -108,10 +126,10 @@ Last updated: 2026-12-16. **Phases 0–9 complete** (tags `phase-0-complete` …
 
 ## Lab state
 
-The Phase 9 stack runs on `DAVIEL-waf-bench` from `~/p9/deploy` (project `wafteledata`, lab overlay; run lab tests with `COMPOSE_PROJECT_NAME=wafteledata`). `~/p9/deploy/secrets` is the authoritative copy (pre-upgrade backup in `~/p9/deploy/backups`). A second data-plane node runs as project `wafnode2` (`~/p9/deploy/node`, `lab/node2.lab.yaml`, loopback 127.0.0.2, pull mode). Drill backups (they contain the signing key) are in `~/drill-safety` (mode 0700). The lab-only Pebble files (`lab/pebble-minica.pem`, `lab/pebble-config.json`) are not in the repository: copy them on each upgrade. The k6 scenarios run from `DAVIEL-waf-loadgen` (`~/p5k6`).
+The Phase 10 stack (images `phase10`) runs on `DAVIEL-waf-bench` from `~/p10/deploy`; the Phase 9 one was at `~/p9/deploy` (project `wafteledata`, lab overlay; run lab tests with `COMPOSE_PROJECT_NAME=wafteledata`). `~/p10/deploy/secrets` is the authoritative copy (pre-upgrade backups in `~/p10/deploy/backups` and `~/p9/deploy/backups`). A second data-plane node runs as project `wafnode2` (`~/p10/deploy/node`, `lab/node2.lab.yaml`, loopback 127.0.0.2, pull mode). Drill backups (they contain the signing key) are in `~/drill-safety` (mode 0700). The lab-only Pebble files (`lab/pebble-minica.pem`, `lab/pebble-config.json`) are not in the repository: copy them on each upgrade. The k6 scenarios run from `DAVIEL-waf-loadgen` (`~/p5k6`).
 - Lab feeds are served from `lab/feeds/` by `lab-feeds`. The real Spamhaus DROP and Tor feeds are fetched through `intel_egress`.
 - The dashboard listens on host `127.0.0.1:8443` only (SSH tunnel). Ports 80/443/8080 accept only the load generator through non-persistent `DOCKER-USER` rules.
-- Addresses come from DHCP: check them before use.
+- Addresses come from DHCP: check them before use. Since 2026-12-16 the bench VM may stop answering inbound ARP (cause outside the VM, not changed by us); a `ping -i 20` from the VM to the workstation keeps it reachable, and lab jobs run detached (`setsid nohup`) with a done-file.
 
 ## Next concrete task
 

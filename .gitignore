@@ -17,3 +17,4 @@ __pycache__/
 poc/coraza-caddy/out/
 deploy/backups/
 deploy/secrets/
+tests/perf/out/

@@ -192,3 +192,94 @@ func TestRetentionDropsOldPartitions(t *testing.T) {
 		t.Fatal("retention below 7 days accepted")
 	}
 }
+
+// Usage records carry the inspection load (L-018); a file read twice stores them once, and an
+// invalid figure drops the record (counted as malformed), never the file.
+func TestIngestUsageLoad(t *testing.T) {
+	ing, admin := pools(t)
+	ctx := context.Background()
+	const orgA = "00000000-0000-0000-0000-000000000001"
+	site := fmt.Sprintf("load%d", time.Now().UnixNano()%1e9)
+	err := pgx.BeginFunc(ctx, admin, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT set_config('app.org_id', $1, true)", orgA); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "INSERT INTO sites (org_id,name) VALUES ($1,$2)", orgA, site)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := fmt.Sprintf("%024x", time.Now().UnixNano())
+	ts := time.Now().UTC().Truncate(time.Minute).Format(time.RFC3339)
+	body := fmt.Sprintf(`{"type":"usage","record_id":"%s","site":"%s","ts":"%s","requests":40,"refused_site":3,"refused_org":2,"refused_node":1,"wait_ms":120,"peak_inflight":16,"inspect_limit":16}
+{"type":"usage","record_id":"%x","site":"%s","ts":"%s","requests":1,"peak_inflight":-5}
+`, id, site, ts, time.Now().UnixNano()+1, site, ts)
+	dir := t.TempDir()
+	in := &Ingestor{Pool: ing, SpoolDir: dir, DefaultOrg: orgA, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	for i := 0; i < 2; i++ {
+		if err := os.WriteFile(filepath.Join(dir, "events-load.ndjson"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		st, err := in.Step(ctx)
+		if err != nil || st.Usage != 1 || st.Malformed != 1 {
+			t.Fatalf("step %d: %+v %v", i, st, err)
+		}
+	}
+	var n, rs, ro, rn, wait, peak, lim int64
+	err = pgx.BeginFunc(ctx, admin, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT set_config('app.org_id', $1, true)", orgA); err != nil {
+			return err
+		}
+		return tx.QueryRow(ctx, `SELECT count(*), sum(refused_site), sum(refused_org), sum(refused_node), sum(wait_ms), max(peak_inflight), max(inspect_limit)
+			FROM usage_records WHERE site_name = $1`, site).Scan(&n, &rs, &ro, &rn, &wait, &peak, &lim)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 1 || rs != 3 || ro != 2 || rn != 1 || wait != 120 || peak != 16 || lim != 16 {
+		t.Fatalf("stored load: n=%d site=%d org=%d node=%d wait=%d peak=%d limit=%d", n, rs, ro, rn, wait, peak, lim)
+	}
+}
+
+// A site created after the ingestor loaded its site list is attributed to its own organization,
+// never to the default one (found by the Phase 9 lab test: a customer's events stored under the
+// provider when the site was newer than the one-minute cache).
+func TestIngestNewSiteAttribution(t *testing.T) {
+	ing, admin := pools(t)
+	ctx := context.Background()
+	const orgA, orgB = "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-0000000000b2"
+	if _, err := admin.Exec(ctx, "INSERT INTO organizations (id,name,slug) VALUES ($1,'Org B','org-b') ON CONFLICT DO NOTHING", orgB); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	in := &Ingestor{Pool: ing, SpoolDir: dir, DefaultOrg: orgA, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	if _, err := in.resolve(ctx, "warm-up"); err != nil { // the list is loaded now
+		t.Fatal(err)
+	}
+	site := fmt.Sprintf("fresh%d", time.Now().UnixNano()%1e9)
+	err := pgx.BeginFunc(ctx, admin, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT set_config('app.org_id', $1, true)", orgB); err != nil {
+			return err
+		}
+		_, err := tx.Exec(ctx, "INSERT INTO sites (org_id,name) VALUES ($1,$2)", orgB, site)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(1100 * time.Millisecond) // past the miss-reload throttle
+	run := fmt.Sprintf("fresh%d", time.Now().UnixNano())
+	body := fmt.Sprintf(`{"ts":"%s","event_id":"%s-1","site":"%s","host":"x.lab.test","client_ip":"203.0.113.9","method":"GET","uri":"/","action":"blocked","engine":"On","rules":[]}
+`, time.Now().UTC().Format(time.RFC3339Nano), run, site)
+	if err := os.WriteFile(filepath.Join(dir, "events-fresh.ndjson"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := in.Step(ctx); err != nil || st.Events != 1 {
+		t.Fatalf("step: %+v %v", st, err)
+	}
+	like := "event_id LIKE '" + run + "-%'"
+	if a, b := count(t, admin, orgA, like), count(t, admin, orgB, like); a != 0 || b != 1 {
+		t.Fatalf("new site's event: default org sees %d, its org sees %d; want 0 and 1", a, b)
+	}
+}

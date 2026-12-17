@@ -1,0 +1,81 @@
+backups/waf-backup-20261216T222941Z.tar.gz
+ Container wafteledata-waf-proxy-1 Recreate 
+ Container wafteledata-waf-proxy-1 Recreated 
+ Container wafteledata-waf-agent-1 Recreate 
+ Container wafteledata-waf-agent-1 Recreated 
+ Container wafteledata-waf-proxy-1 Starting 
+ Container wafteledata-waf-proxy-1 Started 
+ Container wafteledata-waf-agent-1 Starting 
+ Container wafteledata-waf-agent-1 Started 
+ Container wafteledata-waf-agent-1 Running 
+ Container wafteledata-waf-proxy-1 Running 
+ Container wafteledata-challtestsrv-1 Running 
+ Container wafteledata-juice-shop-1 Running 
+ Container wafteledata-lab-feeds-1 Recreate 
+ Container wafteledata-origin-a-1 Recreate 
+ Container wafteledata-origin-b-1 Recreate 
+ Container wafteledata-pebble-1 Recreate 
+ Container wafteledata-postgres-1 Recreate 
+ Container wafteledata-origin-a-1 Recreated 
+ Container wafteledata-origin-b-1 Recreated 
+ Container wafteledata-pebble-1 Recreated 
+ Container wafteledata-lab-feeds-1 Recreated 
+ Container wafteledata-postgres-1 Recreated 
+ Container wafteledata-migrate-1 Recreate 
+ Container wafteledata-migrate-1 Recreated 
+ Container wafteledata-api-1 Recreate 
+ Container wafteledata-learning-1 Recreate 
+ Container wafteledata-ingestor-1 Recreate 
+ Container wafteledata-intel-worker-1 Recreate 
+ Container wafteledata-intel-worker-1 Recreated 
+ Container wafteledata-learning-1 Recreated 
+ Container wafteledata-ingestor-1 Recreated 
+ Container wafteledata-api-1 Recreated 
+ Container wafteledata-pebble-1 Starting 
+ Container wafteledata-lab-feeds-1 Starting 
+ Container wafteledata-postgres-1 Starting 
+ Container wafteledata-origin-a-1 Starting 
+ Container wafteledata-origin-b-1 Starting 
+ Container wafteledata-pebble-1 Started 
+ Container wafteledata-lab-feeds-1 Started 
+ Container wafteledata-postgres-1 Started 
+ Container wafteledata-postgres-1 Waiting 
+ Container wafteledata-origin-a-1 Started 
+ Container wafteledata-origin-b-1 Started 
+ Container wafteledata-postgres-1 Healthy 
+ Container wafteledata-migrate-1 Starting 
+ Container wafteledata-migrate-1 Started 
+ Container wafteledata-migrate-1 Waiting 
+ Container wafteledata-migrate-1 Exited 
+ Container wafteledata-learning-1 Starting 
+ Container wafteledata-intel-worker-1 Starting 
+ Container wafteledata-api-1 Starting 
+ Container wafteledata-ingestor-1 Starting 
+ Container wafteledata-learning-1 Started 
+ Container wafteledata-intel-worker-1 Started 
+ Container wafteledata-api-1 Started 
+ Container wafteledata-ingestor-1 Started 
+migrate-1  | 8/u inspection_load (31.98749ms)
+ Container wafnode2-waf-proxy-1 Recreate 
+ Container wafnode2-waf-proxy-1 Recreated 
+ Container wafnode2-waf-agent-1 Recreate 
+ Container wafnode2-waf-agent-1 Recreated 
+ Container wafnode2-waf-proxy-1 Starting 
+ Container wafnode2-waf-proxy-1 Started 
+ Container wafnode2-waf-agent-1 Starting 
+ Container wafnode2-waf-agent-1 Started 
+api waf-teledata/api:phase10 Up 19 seconds (healthy)
+challtestsrv ghcr.io/letsencrypt/pebble-challtestsrv@sha256:0152c8cb506e2ecba2900ed47d23932e27e3e6575a7d2c8ef93c7719ee3dea4c Up 23 hours
+ingestor waf-teledata/control:phase10 Up 18 seconds (healthy)
+intel-worker waf-teledata/control:phase10 Up 19 seconds (health: starting)
+juice-shop bkimminich/juice-shop@sha256:c9fee339f833aafdcd7da115c9b99409f2766de5e2882f0267838efafbfedd09 Up 23 hours
+lab-feeds waf-teledata/lab-origin:phase10 Up 25 seconds
+learning waf-teledata/learning:phase10 Up 19 seconds (health: starting)
+origin-a waf-teledata/lab-origin:phase10 Up 25 seconds
+origin-b waf-teledata/lab-origin:phase10 Up 25 seconds
+pebble ghcr.io/letsencrypt/pebble@sha256:0c81f05db371f436c97fb894bd6d2ab8fc9c8e2ce40f8bef8a8e15941bcd75ef Up 26 seconds
+postgres postgres@sha256:1eff563f6c868b9b433566e9f3cf6e5c79fbd3b95bf70ec7277d376cdbfc50d7 Up 25 seconds (healthy)
+waf-agent waf-teledata/agent:phase10 Up 38 seconds (healthy)
+waf-proxy waf-teledata/proxy:phase10 Up 38 seconds (healthy)
+waf-agent waf-teledata/agent:phase10 Up Less than a second (health: starting)
+waf-proxy waf-teledata/proxy:phase10 Up Less than a second (health: starting)

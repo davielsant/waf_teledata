@@ -202,7 +202,7 @@ with open("node/secrets/node_token", "w") as f:
 os.chmod("node/secrets/node_token", 0o644)  # read by the agent's non-root user; lab only
 with open("node/.env", "w") as f:
     f.write("PUBLIC_IP=127.0.0.2\nCONTROL_URL=http://api:8443\n")
-up = sh(f"{N2} up -d")
+up = sh(f"{N2} up -d --force-recreate")  # the agent reads its token at start: a new token needs a new container
 check("node 2 started (separate compose project)", up.returncode == 0, "" if up.returncode == 0 else up.stderr.strip()[-300:])
 
 

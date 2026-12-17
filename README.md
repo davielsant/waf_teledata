@@ -15,7 +15,9 @@ Funciona como proxy inverso delante de tus aplicaciones e incluye:
 - varios nodos.
 
 > [!IMPORTANT]
-> **Estado (2026-12-16): las 9 fases del roadmap están completadas** (tags `phase-0-complete` … `phase-9-complete`, CI en verde).
+> **Estado (2026-12-17): las 9 fases del roadmap están completadas; Fase 10 (limitaciones de categoría A) en curso, etapa 1 de 7 cerrada** (`docs/phase10/`).
+>
+> **Fases 0–9** (tags `phase-0-complete` … `phase-9-complete`, CI en verde).
 >
 > **Cómo se ha validado:** con pruebas automáticas (unitarias, de integración con PostgreSQL real y de extremo a extremo con tráfico real) en un laboratorio de máquinas virtuales. Hasta ahora **no ha protegido ningún sitio en producción**.
 >
@@ -322,15 +324,15 @@ Hay **46 limitaciones vigentes**, revisadas una por una contra el código el 202
 |----|-----------|-----------|
 | L-002 | No mitiga DDoS volumétricos que saturan el enlace | Mitigación aguas arriba (operador, CDN, scrubbing) |
 | L-047 | Reiniciar `waf-proxy` corta el tráfico de ese nodo unos 5 s; no se incluye balanceador | Dos o más nodos detrás de tu balanceador |
-| L-018 | Con la inspección saturada responde 503 (fail-closed) | Ajustar `inspect_max` y los límites de tasa |
-| L-050 | Las organizaciones comparten los recursos del nodo; sin cuotas | Nodos dedicados a clientes grandes |
-| L-015, L-006 | El coste crece con el número de campos JSON; sin medición en hardware dedicado | Límites `max_body_bytes`/`max_args` por sitio; no prometer cifras de capacidad |
+| L-018 | Con la inspección saturada responde 503 (fail-closed). **MITIGADA (Fase 10):** límites por sitio, organización y nodo, métricas en Uso y alerta al 80 % en el resumen | Ajustar `inspect_max`, la cuota de la organización o añadir CPU |
+| L-050 | Las organizaciones comparten CPU y memoria del nodo. **PARCIALMENTE RESUELTA (Fase 10):** cuota de inspecciones por organización en Plataforma | Cuota por organización; nodos dedicados a clientes grandes |
+| L-015, L-006 | El coste crece con el número de campos JSON. **PARCIALMENTE RESUELTAS (Fase 10):** 904 campos de 324 a 116 ms p95, rendimiento ×3,3, misma detección; no se alcanzan los 50 ms ni hay medición en hardware dedicado | Límites `max_body_bytes`/`max_args` por sitio; no prometer cifras de capacidad |
 
 **Detección**
 | ID | Limitación | Qué hacer |
 |----|-----------|-----------|
 | L-003 | CRS tiene falsos negativos | El WAF es una capa más; corregir la aplicación |
-| L-017 | Un ataque repartido entre varios campos JSON pasa | Validación en la aplicación |
+| L-017 | Ataques repartidos entre campos JSON. **PARCIALMENTE RESUELTA (Fase 10):** SQLi y XSS en campos adyacentes (reglas 100110/100111, `json_cross_field`); otros tipos y campos no adyacentes siguen sin cubrirse | Activar `block` tras observar en `log`; validación en la aplicación |
 | L-005 | BOLA/IDOR no detectables | Autorización en la aplicación |
 | L-004 | WebSockets: solo se inspecciona el upgrade | — |
 | L-014 | Las respuestas no se inspeccionan (sin opción por sitio) | — |

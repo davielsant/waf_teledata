@@ -73,6 +73,15 @@ export interface Overview {
   sites: number;
   sites_blocking: number;
   bundle: BundleState;
+  // Sites near or at their inspection limit in the last 15 minutes (L-018).
+  load_alerts?: LoadAlert[];
+}
+
+export interface LoadAlert {
+  site: string;
+  refused: number;
+  peak_inflight: number;
+  inspect_limit: number;
 }
 
 export interface Rule {
@@ -121,6 +130,8 @@ export interface SiteConfig {
   probe_path: string;
   allowed_methods?: string[];
   exclusions?: Exclusion[];
+  // Injections split across adjacent JSON fields (L-017): log (default), block or off.
+  json_cross_field?: 'log' | 'block' | 'off';
   // Behavioural policy (Phase 5): validated by the server.
   rate_limits?: unknown[];
   login_protection?: unknown[];

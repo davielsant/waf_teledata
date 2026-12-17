@@ -11,6 +11,7 @@ interface Org {
   users: number;
   sites: number;
   last_publication: string | null;
+  max_inspections: number | null;
 }
 
 interface OrgUsage {
@@ -18,6 +19,7 @@ interface OrgUsage {
   requests: number;
   blocked: number;
   detected: number;
+  refused: number;
 }
 
 interface Node {
@@ -85,6 +87,19 @@ export default function PlatformPage() {
       await api('PUT', `/api/platform/orgs/${o.id}`, { status, reason });
     });
   };
+  const setLimit = (o: Org) => {
+    const v = window.prompt(
+      `Concurrent inspections for ${o.name} on each node, across all its sites (1-4096; empty for no organization bound):`,
+      o.max_inspections ? String(o.max_inspections) : '',
+    );
+    if (v === null) return;
+    const reason = window.prompt('Reason for the change:');
+    if (!reason) return;
+    run(async () => {
+      await api('PUT', `/api/platform/orgs/${o.id}/limits`, { max_inspections: v.trim() === '' ? null : Number(v), reason });
+      setSecret(`Inspection share of ${o.name} saved; it applies at the next publication.`);
+    });
+  };
   const addAdmin = (o: Org) => {
     const email = window.prompt(`Email of the first administrator of ${o.name}:`);
     if (!email) return;
@@ -136,6 +151,8 @@ export default function PlatformPage() {
                   <th>Sites</th>
                   <th>Requests (30 d)</th>
                   <th>Blocked (30 d)</th>
+                  <th title="Requests refused because inspection was saturated">Refused (30 d)</th>
+                  <th title="Concurrent inspections per node across the organization's sites">Share</th>
                   <th>Last publication</th>
                   <th />
                 </tr>
@@ -153,6 +170,12 @@ export default function PlatformPage() {
                     <td>{o.sites}</td>
                     <td>{(usage[o.id]?.requests ?? 0).toLocaleString()}</td>
                     <td>{(usage[o.id]?.blocked ?? 0).toLocaleString()}</td>
+                    <td>{(usage[o.id]?.refused ?? 0).toLocaleString()}</td>
+                    <td>
+                      <button className="ghost" onClick={() => setLimit(o)}>
+                        {o.max_inspections ?? 'none'}
+                      </button>
+                    </td>
                     <td className="nowrap">{fmtTime(o.last_publication)}</td>
                     <td className="nowrap">
                       <button className="ghost" onClick={() => addAdmin(o)}>

@@ -1,0 +1,53 @@
+PASS site shop accepted by the dashboard
+PASS site blog accepted by the dashboard
+PASS site juice accepted by the dashboard
+PASS an invalid OpenAPI document is refused (422) -> site shop: api_security schema /api: openapi: version "2.0" unsupported (3.0 or 3.1 required)
+PASS bundle with waf_api and challenge mode published and applied -> 20261216T224831Z-000
+PASS waf_api rendered for shop only, after waf_bot
+PASS API: declared call with valid parameters is served -> GET /api/items?limit=5&sort=price -> 200
+PASS API: declared path parameter is served -> GET /api/items/42 -> 200
+PASS API: valid JSON body is served -> POST /api/items -> 200
+PASS API: parameter above its maximum refused (400) -> GET /api/items?limit=500 -> 400
+PASS API: parameter outside its enum refused -> GET /api/items?sort=drop -> 400
+PASS API: path parameter of the wrong type refused -> GET /api/items/abc -> 400
+PASS API: mass assignment (undeclared property) refused -> POST /api/items -> 400
+PASS API: property of the wrong type refused -> POST /api/items -> 400
+PASS API: invalid JSON refused -> POST /api/items -> 400
+PASS API: undeclared method refused -> DELETE /api/items/1 -> 400
+PASS API: undeclared path refused -> GET /api/admin/users -> 400
+PASS API refusal is a JSON error that names no value -> {"error":"request does not match the API schema"}
+PASS the mass-assignment body passes CRS: only the schema stops it
+PASS schema violations recorded as api-schema events -> 27
+PASS events name the location and keyword, never the value -> method: undeclared (schema /api)
+PASS suspicious page load gets the challenge page (403, strict CSP with nonce, not cacheable) -> 403 default-src 'none'; script-src 'nonce-2Ue/TVAVQ3vzuaC6'; sty
+PASS API calls in the challenge band are not challenged (logged)
+PASS scanners are refused, not challenged
+proof of work: difficulty 14, n=18394, 0.03 s
+PASS solved challenge: clearance cookie (HttpOnly, Secure, SameSite=Lax) and redirect back -> 303 ['/account?tab=orders']
+PASS with the clearance the page is served, and the origin never sees the WAF's cookie -> origin=origin-a host=shop.lab.test path=/account cookies=theme
+PASS the clearance does not work from another address
+PASS insufficient work refused
+PASS the return path cannot leave the site (no open redirect)
+PASS challenge issued, passed and failed are recorded -> [101040, 101041, 101042, 101043, 101044]
+PASS response limits saved -> 200
+PASS attack bursts refused by CRS (60 requests from 10 forwarded addresses) -> [403]
+PASS response engine switched to enforce -> 200
+PASS engine evaluated from the dashboard -> {'blocks': 10, 'snapshot': '20261216T224912Z-000'}
+PASS nine attackers blocked as single addresses, one /24 escalation within the hourly room of 10 (0 used earlier this hour, 2 other recent attackers set aside) -> ['198.18.24.0/24', '198.18.24.1/32', '198.18.24.2/32', '198.18.24.3/32', '198.18.24.4/32', '198.18.24.5/32', '198.18.25.1/32', '198.18.25.2/32', '198.18.25.3/32', '198.18.25.4/32']
+PASS the second escalation is over the hourly limit: pending, not enforced -> ['198.18.25.0/24']
+PASS never wider than /24 -> ['198.18.24.0/24', '198.18.24.1/32', '198.18.24.2/32', '198.18.24.3/32', '198.18.24.4/32', '198.18.24.5/32', '198.18.25.0/24', '198.18.25.1/32', '198.18.25.2/32', '198.18.25.3/32', '198.18.25.4/32']
+PASS the protected range is never blocked
+PASS the trusted proxy itself is never blocked
+PASS an attacker's later harmless request is refused by the intel block (403)
+PASS a new address inside the escalated /24 is refused
+PASS the pending /24 is not enforced yet
+PASS addresses in the protected range are served
+PASS a person approves the pending /24 -> {'snapshot': '20261216T224927Z-000', 'state': 'active'}
+PASS the approved /24 is enforced
+PASS revocation recorded -> {'snapshot': '20261216T224940Z-000', 'state': 'revoked'}
+PASS after revocation a new address in that /24 is served again
+PASS single-address blocks inside it stay in force
+PASS the revoked /24 is not blocked again by the next run -> {'blocks': 0, 'snapshot': ''}
+PASS automatic blocks and human decisions are audited
+PASS audit hash chain verifies -> {'records': 427, 'ok': True}
+TOTAL: PASS=51 FAIL=0

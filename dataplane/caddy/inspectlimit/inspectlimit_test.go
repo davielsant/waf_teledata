@@ -15,11 +15,16 @@ import (
 
 func newHandler(t *testing.T, max int, wait time.Duration) *Handler {
 	t.Helper()
-	h := &Handler{MaxConcurrent: max, WaitTimeout: caddy.Duration(wait), logger: zap.NewNop()}
+	return newSiteHandler(t, &Handler{MaxConcurrent: max, WaitTimeout: caddy.Duration(wait), Site: t.Name()})
+}
+
+func newSiteHandler(t *testing.T, h *Handler) *Handler {
+	t.Helper()
+	h.logger = zap.NewNop()
 	if err := h.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	h.slots = make(chan struct{}, h.MaxConcurrent)
+	h.setup()
 	return h
 }
 
@@ -126,5 +131,70 @@ func TestConcurrencyNeverExceedsLimit(t *testing.T) {
 func TestValidateRejectsMissingLimit(t *testing.T) {
 	if err := (&Handler{}).Validate(); err == nil {
 		t.Fatal("max_concurrent 0 must be rejected")
+	}
+}
+
+// hold sends one request through h and keeps it in inspection until the returned func is called.
+func hold(t *testing.T, h *Handler) func() {
+	t.Helper()
+	next := &blockingNext{entered: make(chan struct{}, 1), release: make(chan struct{})}
+	done := make(chan error, 1)
+	go func() {
+		done <- h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/", nil), next)
+	}()
+	<-next.entered
+	return func() {
+		close(next.release)
+		if err := <-done; err != nil {
+			t.Errorf("held request: %v", err)
+		}
+	}
+}
+
+func free() caddyhttp.Handler {
+	return caddyhttp.HandlerFunc(func(w http.ResponseWriter, r *http.Request) error { return nil })
+}
+
+// One organization's sites share its bound; another organization is not affected by it.
+func TestOrganizationBoundIsSharedAndIsolated(t *testing.T) {
+	TakeStats()
+	w := caddy.Duration(30 * time.Millisecond)
+	a1 := newSiteHandler(t, &Handler{MaxConcurrent: 4, WaitTimeout: w, Site: "org1-a", Org: "org-1", OrgMaxConcurrent: 1})
+	a2 := newSiteHandler(t, &Handler{MaxConcurrent: 4, WaitTimeout: w, Site: "org1-b", Org: "org-1", OrgMaxConcurrent: 1})
+	b1 := newSiteHandler(t, &Handler{MaxConcurrent: 4, WaitTimeout: w, Site: "org2-a", Org: "org-2", OrgMaxConcurrent: 1})
+	release := hold(t, a1)
+	if got := statusOf(a2.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil), free())); got != http.StatusServiceUnavailable {
+		t.Fatalf("second site of the same organization: %d, want 503", got)
+	}
+	if got := statusOf(b1.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil), free())); got != http.StatusOK {
+		t.Fatalf("another organization was affected: %d", got)
+	}
+	release()
+	st := TakeStats()
+	if st["org1-b"].RefusedOrg != 1 || st["org1-a"].Admitted != 1 || st["org2-a"].Admitted != 1 {
+		t.Fatalf("stats %+v", st)
+	}
+	if st["org1-a"].PeakInflight != 1 || st["org1-a"].Limit != 4 {
+		t.Fatalf("peak/limit %+v", st["org1-a"])
+	}
+}
+
+// The node bound applies across organizations.
+func TestNodeBound(t *testing.T) {
+	TakeStats()
+	w := caddy.Duration(30 * time.Millisecond)
+	a := newSiteHandler(t, &Handler{MaxConcurrent: 4, WaitTimeout: w, Site: "node-a", NodeMaxConcurrent: 1})
+	b := newSiteHandler(t, &Handler{MaxConcurrent: 4, WaitTimeout: w, Site: "node-b", Org: "x", OrgMaxConcurrent: 4, NodeMaxConcurrent: 1})
+	release := hold(t, a)
+	if got := statusOf(b.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil), free())); got != http.StatusServiceUnavailable {
+		t.Fatalf("node bound not applied: %d", got)
+	}
+	release()
+	// The refused request released the site and organization slots it had taken: b admits again.
+	if got := statusOf(b.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil), free())); got != http.StatusOK {
+		t.Fatalf("slots leaked after a node refusal: %d", got)
+	}
+	if st := TakeStats()["node-b"]; st.RefusedNode != 1 || st.Admitted != 1 {
+		t.Fatalf("stats %+v", st)
 	}
 }

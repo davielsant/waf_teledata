@@ -220,3 +220,30 @@ Worst case per request after these controls, at PL1 with RE2: ~0.3 ms per JSON f
 - All numbers come from a shared, overcommitted hypervisor. A dedicated reference host is still required for sizing.
 - PL2–PL4, multipart and malicious-traffic throughput were not re-measured with RE2.
 - Per-client rate limiting does not exist yet (Phase 5).
+
+## 11. Phase 10 stage 1 (2026-12-16, ADR-0016)
+
+Harness: `tests/perf/inspect`, in-process with the product's own directives (`sitecfg.CorazaDirectives`, PL1 blocking, the project's rules) and the product's RE2 operator. `tests/perf/run-ab.sh` runs it on DAVIEL-waf-bench (Xeon W-2135, shared hypervisor), 1 CPU per container, 3 alternating rounds; the throughput run uses 4 CPUs. Evidence: `docs/evidence/phase-10/stage-1/2026-12-16/perf-ab/`.
+
+Median of the three rounds:
+
+| Body (PL1) | Measure | Phase 9 | + prefilter | Coraza 3.8.2 | 3.8.2 + prefilter | + GOGC 400 (adopted) |
+|---|---|---|---|---|---|---|
+| GET, 3 args | p95 | 2.36 ms | 1.69 | 2.21 | 1.60 | 1.80 |
+| JSON 0.5 KB, 34 fields | p50 / p95 | 10.9 / 17.3 ms | 6.1 / 13.3 | 8.6 / 17.2 | 4.8 / 13.1 | **4.9 / 5.6** |
+| | req/s, 4 CPUs | 260 | 412 | 367 | 684 | **839** |
+| JSON 16.5 KB, 1 long field | p95 | 13.1 ms | 16.6 | 17.5 | 12.0 | **11.6** |
+| JSON 12.6 KB, 904 fields | p50 / p95 | 290 / 324 ms | 189 / 220 | 229 / 253 | 126 / 153 | **99 / 116** |
+| | req/s, 4 CPUs | 11.2 | 20.0 | 13.3 | 27.1 | **36.5** |
+| | MB allocated per tx | 24.7 | 24.8 | 42.8 | 42.9 | 42.9 |
+
+- **Detection parity.** Every configuration triggers the same rule IDs, with the same verdict, on the 10 attack samples of the harness. The adopted build passes go-ftw 4,987/4,987, with 45 ignored as before. `TestPrefilterSoundness` checks 143,117 RE2-matching inputs across the 293 CRS patterns and refuses none of them.
+- **Where the time goes now** (904 fields, adopted build):
+  - transformation cache: about 33 %;
+  - variable materialisation (`GetField`/`FindAll`): about 18 %;
+  - operators: about 20 %, of which the prefilter is 9 % and RE2 about 3 %;
+  - garbage collection: the rest, reduced by GOGC 400.
+
+  The prefilter lets 88 % of benign evaluations skip RE2. The evaluations that remain are rules whose required literals do occur, or patterns without a usable literal set (28 of 293).
+- **Memory.** Coraza 3.8.2 allocates about 43 MB per 904-field transaction (3.8.1: 25 MB). In the lab, 64 concurrent 904-field bodies took the proxy from 427 MiB to 504 MiB (limit 2 GiB; `GOMEMLIMIT` 1600 MiB; node bound 64).
+- **Not met.** The 50 ms target for hundreds of fields: 116 ms p95. Reaching it needs work inside Coraza's rule loop, such as evaluating rules grouped by transformation chain or a multi-pattern pass per argument. That means an upstream proposal or a fork to maintain; not attempted in this stage.

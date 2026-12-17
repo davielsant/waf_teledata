@@ -66,8 +66,10 @@ func (s *Server) handlePlatformOrgs(w http.ResponseWriter, r *http.Request) {
 		Users           int        `json:"users"`
 		Sites           int        `json:"sites"`
 		LastPublication *time.Time `json:"last_publication"`
+		MaxInspections  *int       `json:"max_inspections"`
 	}
-	rows, err := s.Pool.Query(r.Context(), `SELECT id::text, name, slug, status, provider, created_at, users::int, sites::int, last_publication FROM platform_orgs()`)
+	rows, err := s.Pool.Query(r.Context(), `SELECT id::text, name, slug, status, provider, created_at, users::int, sites::int, last_publication,
+		max_inspections FROM platform_orgs()`)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -182,6 +184,46 @@ func (s *Server) handlePlatformOrgUpdate(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": req.Status, "publish_required": true})
 }
 
+// handlePlatformOrgLimits sets an organization's share of every node: how many of its requests may
+// be in inspection at once across its sites (L-050). null removes the bound. Takes effect at the
+// next publication.
+func (s *Server) handlePlatformOrgLimits(w http.ResponseWriter, r *http.Request) {
+	sess := sessionFrom(r)
+	id := r.PathValue("id")
+	var req struct {
+		MaxInspections *int   `json:"max_inspections"`
+		Reason         string `json:"reason"`
+	}
+	if err := decode(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if (req.MaxInspections != nil && (*req.MaxInspections < 1 || *req.MaxInspections > 4096)) || !reasonRE.MatchString(strings.TrimSpace(req.Reason)) {
+		writeErr(w, http.StatusBadRequest, "max_inspections 1-4096 or null, and a reason of 3-500 characters required")
+		return
+	}
+	if _, _, err := s.targetOrg(r.Context(), id); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	detail := map[string]any{"max_inspections": req.MaxInspections, "reason": req.Reason}
+	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(r.Context(), `UPDATE organizations SET max_inspections = $2 WHERE id = $1`, id, req.MaxInspections); err != nil {
+			return err
+		}
+		return s.record(r.Context(), tx, sess, "platform.org.limits", "organization", id, detail)
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.recordFor(r.Context(), id, sess, "platform.org.limits", "organization", id, detail); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "max_inspections": req.MaxInspections, "publish_required": true})
+}
+
 // handlePlatformOrgAdmin creates an organization's administrator (delegated administration): a
 // one-time temporary password; MFA is enrolled at first login.
 func (s *Server) handlePlatformOrgAdmin(w http.ResponseWriter, r *http.Request) {
@@ -269,15 +311,27 @@ func (s *Server) handleUsage(w http.ResponseWriter, r *http.Request) {
 		Requests int64  `json:"requests"`
 		Blocked  int64  `json:"blocked"`
 		Detected int64  `json:"detected"`
+		// Inspection load (L-018): refusals per bound, mean wait of admitted requests, and the
+		// busiest minute against the site's limit.
+		RefusedSite  int64   `json:"refused_site"`
+		RefusedOrg   int64   `json:"refused_org"`
+		RefusedNode  int64   `json:"refused_node"`
+		MeanWaitMs   float64 `json:"mean_wait_ms"`
+		PeakInflight int64   `json:"peak_inflight"`
+		InspectLimit int64   `json:"inspect_limit"`
 	}
 	var out []row
 	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
-		rows, err := tx.Query(r.Context(), `WITH u AS (SELECT date_trunc('day', ts) AS day, site_name, sum(requests) AS requests FROM usage_records
-				WHERE ts >= $1 GROUP BY 1, 2),
+		rows, err := tx.Query(r.Context(), `WITH u AS (SELECT date_trunc('day', ts) AS day, site_name, sum(requests) AS requests,
+				sum(refused_site) AS rs, sum(refused_org) AS ro, sum(refused_node) AS rn, sum(wait_ms) AS wait,
+				max(peak_inflight) AS peak, max(inspect_limit) AS lim FROM usage_records WHERE ts >= $1 GROUP BY 1, 2),
 			e AS (SELECT date_trunc('day', ts) AS day, site_name, count(*) FILTER (WHERE action = 'blocked') AS blocked,
 				count(*) FILTER (WHERE action = 'detected') AS detected FROM security_events WHERE ts >= $1 GROUP BY 1, 2)
 			SELECT to_char(coalesce(u.day, e.day), 'YYYY-MM-DD'), coalesce(u.site_name, e.site_name), coalesce(u.requests, 0)::bigint,
-				coalesce(e.blocked, 0)::bigint, coalesce(e.detected, 0)::bigint
+				coalesce(e.blocked, 0)::bigint, coalesce(e.detected, 0)::bigint,
+				coalesce(u.rs, 0)::bigint, coalesce(u.ro, 0)::bigint, coalesce(u.rn, 0)::bigint,
+				CASE WHEN coalesce(u.requests, 0) > 0 THEN round(u.wait::numeric / u.requests, 2)::float8 ELSE 0 END,
+				coalesce(u.peak, 0)::bigint, coalesce(u.lim, 0)::bigint
 			FROM u FULL JOIN e ON u.day = e.day AND u.site_name = e.site_name ORDER BY 1 DESC, 2`, since)
 		if err != nil {
 			return err
@@ -302,8 +356,9 @@ func (s *Server) handlePlatformUsage(w http.ResponseWriter, r *http.Request) {
 		Requests int64  `json:"requests"`
 		Blocked  int64  `json:"blocked"`
 		Detected int64  `json:"detected"`
+		Refused  int64  `json:"refused"`
 	}
-	rows, err := s.Pool.Query(r.Context(), `SELECT org_id::text, requests, blocked, detected FROM platform_usage($1)`, since)
+	rows, err := s.Pool.Query(r.Context(), `SELECT org_id::text, requests, blocked, detected, refused FROM platform_usage($1)`, since)
 	if err != nil {
 		s.fail(w, r, err)
 		return

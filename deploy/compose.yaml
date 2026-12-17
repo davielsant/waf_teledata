@@ -33,11 +33,16 @@ x-hardened: &hardened
 services:
   waf-proxy:
     <<: *hardened
-    image: ${WAF_PROXY_IMAGE:-waf-teledata/proxy:phase9}
+    image: ${WAF_PROXY_IMAGE:-waf-teledata/proxy:phase10}
     build: { context: ../dataplane, dockerfile: caddy/Dockerfile }
     # Lets the non-root user bind 80/443 without any capability (namespaced sysctl).
     sysctls: { net.ipv4.ip_unprivileged_port_start: "0" }
-    environment: { WAF_RX_ENGINE: re2 }
+    # GC tuned for inspection (L-006): a larger heap target halves the GC work on large JSON bodies;
+    # GOMEMLIMIT keeps the heap under the container limit (keep it about 80 % of WAF_PROXY_MEM).
+    environment:
+      WAF_RX_ENGINE: re2
+      GOGC: "${WAF_PROXY_GOGC:-400}"
+      GOMEMLIMIT: "${WAF_PROXY_GOMEMLIMIT:-1600MiB}"
     ports:
       - "${PUBLIC_IP:?set PUBLIC_IP in .env}:80:80/tcp"
       - "${PUBLIC_IP}:443:443/tcp"
@@ -54,7 +59,7 @@ services:
 
   waf-agent:
     <<: *hardened
-    image: ${WAF_AGENT_IMAGE:-waf-teledata/agent:phase9}
+    image: ${WAF_AGENT_IMAGE:-waf-teledata/agent:phase10}
     build: { context: ../dataplane, dockerfile: Dockerfile.agent, target: agent }
     command: ["run", "-probe-addr", "waf-proxy:443", "-interval", "5s"]
     volumes:
@@ -96,7 +101,7 @@ services:
 
   ingestor:
     <<: *hardened
-    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase9}
+    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase10}
     build: { context: .., dockerfile: controlplane/Dockerfile }
     environment:
       DATABASE_URL: postgres://waf_ingestor@postgres:5432/waf?sslmode=disable
@@ -112,7 +117,7 @@ services:
 
   api:
     <<: *hardened
-    image: ${WAF_API_IMAGE:-waf-teledata/api:phase9}
+    image: ${WAF_API_IMAGE:-waf-teledata/api:phase10}
     build: { context: .., dockerfile: controlplane/Dockerfile.api }
     environment:
       DATABASE_URL: postgres://waf_api@postgres:5432/waf?sslmode=disable
@@ -134,7 +139,7 @@ services:
 
   intel-worker:
     <<: *hardened
-    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase9}
+    image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase10}
     entrypoint: ["/usr/local/bin/intel-worker"]
     command: ["run"]
     environment:
@@ -149,7 +154,7 @@ services:
 
   learning:
     <<: *hardened
-    image: ${WAF_LEARNING_IMAGE:-waf-teledata/learning:phase9}
+    image: ${WAF_LEARNING_IMAGE:-waf-teledata/learning:phase10}
     build: { context: .., dockerfile: learning/Dockerfile }
     environment:
       DATABASE_URL: postgres://waf_learning@postgres:5432/waf?sslmode=disable

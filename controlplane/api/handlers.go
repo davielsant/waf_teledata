@@ -69,6 +69,29 @@ func (s *Server) handleOverview(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		out["sites"], out["sites_blocking"] = sites, enforcing
+		// Inspection saturation in the last 15 minutes (L-018): refusals, or a minute at 80 % or more
+		// of the site's limit — the warning comes before requests are refused.
+		type loadAlert struct {
+			Site         string `json:"site"`
+			Refused      int64  `json:"refused"`
+			PeakInflight int64  `json:"peak_inflight"`
+			InspectLimit int64  `json:"inspect_limit"`
+		}
+		rows, err := tx.Query(r.Context(), `SELECT site_name, sum(refused_site + refused_org + refused_node)::bigint, max(peak_inflight)::bigint, max(inspect_limit)::bigint
+			FROM usage_records WHERE ts >= $1 GROUP BY 1
+			HAVING sum(refused_site + refused_org + refused_node) > 0 OR max(peak_inflight * 5) >= max(inspect_limit * 4) AND max(inspect_limit) > 0
+			ORDER BY 2 DESC, 1`, s.now().Add(-15*time.Minute))
+		if err != nil {
+			return err
+		}
+		alerts, err := pgx.CollectRows(rows, pgx.RowToStructByPos[loadAlert])
+		if err != nil {
+			return err
+		}
+		if alerts == nil {
+			alerts = []loadAlert{}
+		}
+		out["load_alerts"] = alerts
 		return nil
 	})
 	if err != nil {
@@ -421,8 +444,9 @@ func (s *Server) publishBundle(ctx context.Context, tx pgx.Tx, orgID, userID str
 	type pubSite struct {
 		Org    string
 		Config json.RawMessage
+		OrgMax *int
 	}
-	rows, err := tx.Query(ctx, `SELECT org_id::text, config FROM node_site_configs()`)
+	rows, err := tx.Query(ctx, `SELECT org_id::text, config, org_max_inspections FROM node_site_configs()`)
 	if err != nil {
 		return res, err
 	}
@@ -440,6 +464,10 @@ func (s *Server) publishBundle(ctx context.Context, tx pgx.Tx, orgID, userID str
 			return res, err
 		}
 		st.Org = c.Org // from the database: scopes the organization's intel entries to its sites
+		st.OrgMaxInspect = 0
+		if c.OrgMax != nil { // the organization's share of the node, set by the platform (L-050)
+			st.OrgMaxInspect = *c.OrgMax
+		}
 		sites = append(sites, st)
 	}
 	raw, err := publish.MarshalConfig(s.ACME, s.TrustedProxies, sites)

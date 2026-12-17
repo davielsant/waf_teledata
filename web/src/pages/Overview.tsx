@@ -58,6 +58,13 @@ export default function OverviewPage() {
           <option value={720}>Last 30 days</option>
         </select>
       </header>
+      {data.load_alerts?.map((a) => (
+        <div key={a.site} className={a.refused > 0 ? 'error' : 'notice'}>
+          {a.refused > 0
+            ? `Site ${a.site}: ${a.refused.toLocaleString()} requests refused in the last 15 minutes because inspection was saturated (peak ${a.peak_inflight} of ${a.inspect_limit}). Review Usage and the site's limits.`
+            : `Site ${a.site} reached ${a.peak_inflight} of its ${a.inspect_limit} concurrent inspections in the last 15 minutes: close to refusing requests.`}
+        </div>
+      ))}
       <div className="tiles">
         <div className="tile">
           <div className="tile-label">Security events</div>

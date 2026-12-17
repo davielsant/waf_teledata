@@ -29,9 +29,14 @@ x-hardened: &hardened
 services:
   waf-proxy:
     <<: *hardened
-    image: ${WAF_PROXY_IMAGE:-waf-teledata/proxy:phase9}
+    image: ${WAF_PROXY_IMAGE:-waf-teledata/proxy:phase10}
     sysctls: { net.ipv4.ip_unprivileged_port_start: "0" }
-    environment: { WAF_RX_ENGINE: re2 }
+    # GC tuned for inspection (L-006): a larger heap target halves the GC work on large JSON bodies;
+    # GOMEMLIMIT keeps the heap under the container limit (keep it about 80 % of WAF_PROXY_MEM).
+    environment:
+      WAF_RX_ENGINE: re2
+      GOGC: "${WAF_PROXY_GOGC:-400}"
+      GOMEMLIMIT: "${WAF_PROXY_GOMEMLIMIT:-1600MiB}"
     ports:
       - "${PUBLIC_IP:?set PUBLIC_IP in .env}:80:80/tcp"
       - "${PUBLIC_IP}:443:443/tcp"
@@ -48,7 +53,7 @@ services:
 
   waf-agent:
     <<: *hardened
-    image: ${WAF_AGENT_IMAGE:-waf-teledata/agent:phase9}
+    image: ${WAF_AGENT_IMAGE:-waf-teledata/agent:phase10}
     command: ["run", "-probe-addr", "waf-proxy:443", "-interval", "5s"]
     environment:
       CONTROL_URL: ${CONTROL_URL:?set CONTROL_URL in .env}

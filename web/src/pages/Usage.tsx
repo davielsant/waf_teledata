@@ -7,6 +7,12 @@ interface UsageRow {
   requests: number;
   blocked: number;
   detected: number;
+  refused_site: number;
+  refused_org: number;
+  refused_node: number;
+  mean_wait_ms: number;
+  peak_inflight: number;
+  inspect_limit: number;
 }
 
 // Requests counted by the proxies (one record per site and minute) and security events, per day.
@@ -63,6 +69,9 @@ export default function UsagePage() {
                   <th>Requests</th>
                   <th>Blocked</th>
                   <th>Detected</th>
+                  <th title="Refused because inspection was saturated (site / organization / node bound)">Refused (site/org/node)</th>
+                  <th title="Mean time a request waited for an inspection slot">Mean wait</th>
+                  <th title="Most requests in inspection at once, against the site's limit">Peak / limit</th>
                 </tr>
               </thead>
               <tbody>
@@ -73,6 +82,13 @@ export default function UsagePage() {
                     <td>{r.requests.toLocaleString()}</td>
                     <td>{r.blocked.toLocaleString()}</td>
                     <td>{r.detected.toLocaleString()}</td>
+                    <td className={r.refused_site + r.refused_org + r.refused_node > 0 ? 'danger-text' : ''}>
+                      {r.refused_site} / {r.refused_org} / {r.refused_node}
+                    </td>
+                    <td>{r.mean_wait_ms.toFixed(1)} ms</td>
+                    <td>
+                      {r.inspect_limit > 0 ? `${r.peak_inflight} / ${r.inspect_limit}` : '—'}
+                    </td>
                   </tr>
                 ))}
               </tbody>

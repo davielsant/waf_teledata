@@ -1,6 +1,7 @@
 package wafbehavior
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -14,7 +15,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/caddyserver/caddy/v2"
+	"github.com/caddyserver/caddy/v2/modules/caddyhttp"
+
 	"github.com/davielsant/waf_teledata/dataplane/behavior"
+	"github.com/davielsant/waf_teledata/dataplane/caddy/inspectlimit"
 )
 
 const itemsSpec = `{"openapi":"3.0.3","paths":{
@@ -307,6 +312,14 @@ func TestUsageMetering(t *testing.T) {
 	if h2.usage != h.usage {
 		t.Fatal("usage counter not shared across reloads")
 	}
+	// The site's inspection load in the same minute travels in the same record.
+	lim := &inspectlimit.Handler{MaxConcurrent: 4, Site: "usage-site"}
+	if err := lim.Provision(caddy.Context{Context: context.Background()}); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 3; i++ {
+		_ = lim.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil), caddyhttp.HandlerFunc(func(http.ResponseWriter, *http.Request) error { return nil }))
+	}
 	minute := time.Now().UTC().Truncate(time.Minute)
 	flushUsage(minute)
 	time.Sleep(300 * time.Millisecond)
@@ -321,7 +334,8 @@ func TestUsageMetering(t *testing.T) {
 			}
 		}
 	}
-	if len(got) != 1 || got[0].Requests != 5 || !got[0].TS.Equal(minute) || len(got[0].RecordID) != 24 || codes[200] != 2 || codes[429] != 3 {
+	if len(got) != 1 || got[0].Requests != 5 || !got[0].TS.Equal(minute) || len(got[0].RecordID) != 24 || codes[200] != 2 || codes[429] != 3 ||
+		got[0].PeakInflight != 1 || got[0].InspectLimit != 4 {
 		t.Fatalf("usage records %+v (codes %v)", got, codes)
 	}
 }

@@ -1,0 +1,114 @@
+time="2026-12-16T22:30:24Z" level=warning msg="Found orphan containers (wafteledata-api-1, wafteledata-ingestor-1, wafteledata-learning-1, wafteledata-intel-worker-1, wafteledata-migrate-1, wafteledata-postgres-1, wafteledata-lab-feeds-1, wafteledata-pebble-1, wafteledata-origin-b-1, wafteledata-origin-a-1, wafteledata-waf-agent-1, wafteledata-waf-proxy-1, wafteledata-juice-shop-1, wafteledata-challtestsrv-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Network wafteledata_default Creating 
+ Volume wafteledata_logs Creating 
+ Volume wafteledata_logs Created 
+ Network wafteledata_default Created 
+ Container wafteledata-backend-1 Creating 
+ Container wafteledata-chown-1 Creating 
+ Container wafteledata-backend-1 Created 
+ Container wafteledata-chown-1 Created 
+ Container wafteledata-caddy-1 Creating 
+ Container wafteledata-caddy-1 Created 
+ Container wafteledata-coraza-logs-1 Creating 
+ Container wafteledata-coraza-logs-1 Created 
+ Container wafteledata-chown-1 Starting 
+ Container wafteledata-backend-1 Starting 
+ Container wafteledata-chown-1 Started 
+ Container wafteledata-chown-1 Waiting 
+ Container wafteledata-backend-1 Started 
+ Container wafteledata-chown-1 Exited 
+ Container wafteledata-caddy-1 Starting 
+ Container wafteledata-caddy-1 Started 
+ Container wafteledata-coraza-logs-1 Starting 
+ Container wafteledata-coraza-logs-1 Started 
+ Image wafteledata-ftw Building 
+#1 [internal] load local bake definitions
+#1 reading from stdin 584B done
+#1 DONE 0.0s
+
+#2 [internal] load build definition from Dockerfile.ftw
+#2 transferring dockerfile: 580B done
+#2 DONE 0.0s
+
+#3 [internal] load metadata for ghcr.io/coreruleset/go-ftw:2.5.0
+#3 DONE 2.0s
+
+#4 [internal] load .dockerignore
+#4 transferring context: 2B done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 4.90kB done
+#5 DONE 0.0s
+
+#6 [1/7] FROM ghcr.io/coreruleset/go-ftw:2.5.0@sha256:ac815e862518c316e4111057f5a17571663096949a073e49f86094f35a5e83a4
+#6 resolve ghcr.io/coreruleset/go-ftw:2.5.0@sha256:ac815e862518c316e4111057f5a17571663096949a073e49f86094f35a5e83a4 0.0s done
+#6 DONE 0.1s
+
+#7 [2/7] RUN apk update && apk add curl
+#7 ...
+
+#8 [4/7] ADD https://github.com/coreruleset/coreruleset/archive/refs/tags/v4.25.2.tar.gz /workspace/coreruleset/
+#8 DONE 1.0s
+
+#8 [4/7] ADD https://github.com/coreruleset/coreruleset/archive/refs/tags/v4.25.2.tar.gz /workspace/coreruleset/
+#8 DONE 1.0s
+
+#7 [2/7] RUN apk update && apk add curl
+#7 2.071 v3.23.8-187-g9c7795ec5c4 [https://dl-cdn.alpinelinux.org/alpine/v3.23/main]
+#7 2.071 v3.23.8-188-g5a386a5e7c7 [https://dl-cdn.alpinelinux.org/alpine/v3.23/community]
+#7 2.071 OK: 27602 distinct packages available
+#7 2.529 (1/9) Installing brotli-libs (1.2.1-r0)
+#7 2.651 (2/9) Installing c-ares (1.34.9-r0)
+#7 2.674 (3/9) Installing libunistring (1.4.1-r0)
+#7 2.709 (4/9) Installing libidn2 (2.3.8-r0)
+#7 2.724 (5/9) Installing nghttp2-libs (1.69.0-r0)
+#7 2.739 (6/9) Installing libpsl (0.21.5-r3)
+#7 2.754 (7/9) Installing zstd-libs (1.6.0-r1)
+#7 2.779 (8/9) Installing libcurl (8.23.0-r0)
+#7 2.803 (9/9) Installing curl (8.23.0-r0)
+#7 2.821 Executing busybox-1.37.0-r30.trigger
+#7 2.828 OK: 13.2 MiB in 26 packages
+#7 DONE 2.9s
+
+#9 [3/7] WORKDIR /workspace
+#9 DONE 0.0s
+
+#10 [4/7] ADD https://github.com/coreruleset/coreruleset/archive/refs/tags/v4.25.2.tar.gz /workspace/coreruleset/
+#10 DONE 0.0s
+
+#11 [5/7] RUN cd coreruleset && tar -xf v4.25.2.tar.gz --strip-components 1
+#11 DONE 0.3s
+
+#12 [6/7] COPY ftw.yml /workspace/ftw.yml
+#12 DONE 0.0s
+
+#13 [7/7] COPY tests.sh /workspace/tests.sh
+#13 DONE 0.0s
+
+#14 exporting to image
+#14 exporting layers
+#14 exporting layers 0.4s done
+#14 exporting manifest sha256:da34ed988cd0d19739926791e0f6692814356270a59a19973ffb811313d5456e done
+#14 exporting config sha256:a0c390521257b2e5b4a2f91b81f543e2c33edbdf6e5b0c18cdf3ce1b8ae9b3e7 done
+#14 exporting attestation manifest sha256:7027044f463ab78916be9c33f9141532024d97c69e26e25a5d4d00f72f6d102a 0.0s done
+#14 exporting manifest list sha256:3744982ce7747b4a2b9868534da0bd219f5f05be2f98b958411b23475f86dab6 done
+#14 naming to docker.io/library/wafteledata-ftw:latest done
+#14 unpacking to docker.io/library/wafteledata-ftw:latest
+#14 unpacking to docker.io/library/wafteledata-ftw:latest 0.2s done
+#14 DONE 0.8s
+
+#15 resolving provenance for metadata file
+#15 DONE 0.0s
+ Image wafteledata-ftw Built 
+ Container wafteledata-ftw-run-04dcc6ba4a82 Creating 
+ Container wafteledata-ftw-run-04dcc6ba4a82 Created 
+[1/1] Testing application reachability
+[Wait] Waiting for response from http://caddy:8080. Timeout: 15s   
+[Ok] Got status code 200, expected 200. Ready to start.
+🛠️ Starting tests!
+🚀 Running go-ftw!
+➕ run 4987 total tests in 34.271479421s
+⏭ skipped 0 tests
+☝ ignored 45 tests
+🎉 All tests successful!

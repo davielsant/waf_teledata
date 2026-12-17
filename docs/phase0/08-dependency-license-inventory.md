@@ -131,6 +131,14 @@ No new dependencies:
 - **Dashboard pages** (Platform, Usage): React 18.3.1, already listed. No charting library.
 - **No billing, licensing or metering service** (rule 5): usage records stay in the operator's PostgreSQL.
 
+## 3.10 Phase 10, stage 1 (verified 2026-12-16)
+
+No new component:
+- **Coraza** v3.8.1 → **v3.8.2** (Apache-2.0, same licence).
+- **libinjection-go** v0.3.3 → **v0.3.7** (BSD-3-Clause). It was already linked by Coraza (`@detectSQLi`, `@detectXSS`); `rxengine` now calls it directly for the cross-field operator.
+- **Test data:** `dataplane/caddy/rxengine/testdata/crs-rx-patterns.txt` holds the `@rx` patterns of OWASP CRS 4.25.2 (Apache-2.0), with its attribution in the file header.
+- **Benchmark harness** (`tests/perf`): the same Coraza, sitecfg and rxengine; not shipped.
+
 ## 4. Test / dev tools (not shipped)
 
 | Name | License | Note |

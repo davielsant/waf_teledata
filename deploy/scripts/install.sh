@@ -33,7 +33,7 @@ docker compose "${files[@]}" build
 mkdir -p secrets && chmod 700 secrets
 if [ ! -f secrets/bundle.key ]; then
   docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/secrets:/out" --entrypoint /usr/local/bin/waf-bundle \
-    "${WAF_AGENT_IMAGE:-waf-teledata/agent:phase9}" keygen -out /out/bundle
+    "${WAF_AGENT_IMAGE:-waf-teledata/agent:phase10}" keygen -out /out/bundle
   echo "install: generated secrets/bundle.key (keep it off the data-plane host in production) and bundle.pub"
 fi
 # Database passwords (Docker secrets; files are bind-mounted one by one, the directory stays 0700).

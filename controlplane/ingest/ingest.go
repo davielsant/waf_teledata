@@ -59,12 +59,25 @@ type Usage struct {
 	Site     string    `json:"site"`
 	TS       time.Time `json:"ts"`
 	Requests int64     `json:"requests"`
+	// Inspection load in the same minute (L-018).
+	RefusedSite  int64 `json:"refused_site"`
+	RefusedOrg   int64 `json:"refused_org"`
+	RefusedNode  int64 `json:"refused_node"`
+	WaitMillis   int64 `json:"wait_ms"`
+	PeakInflight int64 `json:"peak_inflight"`
+	InspectLimit int64 `json:"inspect_limit"`
 }
 
 var recordIDRE = regexp.MustCompile(`^[0-9a-f]{24}$`)
 
 func (u Usage) valid() bool {
-	return recordIDRE.MatchString(u.RecordID) && u.Site != "" && len(u.Site) <= 64 && !u.TS.IsZero() && u.Requests >= 0 && u.Requests <= 1e10
+	for _, n := range []int64{u.Requests, u.RefusedSite, u.RefusedOrg, u.RefusedNode, u.WaitMillis} {
+		if n < 0 || n > 1e10 {
+			return false
+		}
+	}
+	return recordIDRE.MatchString(u.RecordID) && u.Site != "" && len(u.Site) <= 64 && !u.TS.IsZero() &&
+		u.PeakInflight >= 0 && u.PeakInflight <= 1e6 && u.InspectLimit >= 0 && u.InspectLimit <= 1e6
 }
 
 // ParseFile reads one spool file's security events. Malformed lines are skipped and counted.
@@ -129,8 +142,9 @@ func (in *Ingestor) storeUsage(ctx context.Context, usage []Usage) error {
 			}
 			b := &pgx.Batch{}
 			for _, u := range list {
-				b.Queue(`INSERT INTO usage_records (record_id, org_id, site_name, ts, requests) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
-					u.RecordID, org, u.Site, u.TS, u.Requests)
+				b.Queue(`INSERT INTO usage_records (record_id, org_id, site_name, ts, requests, refused_site, refused_org, refused_node,
+					wait_ms, peak_inflight, inspect_limit) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT DO NOTHING`,
+					u.RecordID, org, u.Site, u.TS, u.Requests, u.RefusedSite, u.RefusedOrg, u.RefusedNode, u.WaitMillis, u.PeakInflight, u.InspectLimit)
 			}
 			return tx.SendBatch(ctx, b).Close()
 		})
@@ -288,7 +302,13 @@ func (in *Ingestor) ensurePartitions(ctx context.Context) error {
 func (in *Ingestor) resolve(ctx context.Context, name string) (siteRef, error) {
 	in.mu.Lock()
 	defer in.mu.Unlock()
-	if in.sites == nil || time.Since(in.sitesTime) > time.Minute {
+	if r, ok := in.sites[name]; ok && time.Since(in.sitesTime) <= time.Minute {
+		return r, nil
+	}
+	// Reload when the list is old, and also on a miss: a site created since the last load must not
+	// fall to the default organization (its events would be stored in another tenant). A miss reloads
+	// at most once a second, so events of a truly unknown site cannot hammer the database.
+	if in.sites == nil || time.Since(in.sitesTime) > time.Second {
 		rows, err := in.Pool.Query(ctx, "SELECT name, org_id::text, id::text FROM sites")
 		if err != nil {
 			return siteRef{}, fmt.Errorf("load sites: %w", err)

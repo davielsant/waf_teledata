@@ -224,6 +224,30 @@ See ADR-0015. The organization created at installation is the **provider**; the 
 
 **Usage.** Every inspected request is counted per site and minute by the proxy and stored by the ingestor (`usage_records`, no request data). Dashboard → Usage shows requests, blocked and detected per day and site; Platform shows totals per organization (billing input, L-050).
 
+## 3.9 Inspection performance and overload (Phase 10, ADR-0016)
+
+**Split JSON injections** (site field `json_cross_field`, Dashboard → Protected sites → *Split JSON injections*):
+- `log` (default): rule 100111 records injections split across adjacent JSON fields (SQLi, XSS). The event names the JSON paths, never the values.
+- `block`: rule 100110 refuses them with 403. On a detection-mode site they are logged as would-block.
+- `off`: no check.
+
+Start with `log`, watch the events, then switch to `block`.
+
+**JSON depth.** Every site refuses JSON nested deeper than 64 levels (400).
+
+**Concurrent inspections.** Three bounds apply. A request that gets no slot within 1 s is refused with 503 and `Retry-After`; it is never forwarded uninspected.
+- **Per site:** `inspect_max` (16 by default).
+- **Per organization:** Platform → Organizations → *Share*. The platform role sets the organization's concurrent inspections on each node, across all its sites. It applies at the next publication. Leave it empty for no organization bound.
+- **Per node:** 64 by default (`node_max_inspect` in the site configuration file). It bounds CPU and the memory held by inspections in progress.
+
+**Saturation.**
+- **Overview** warns when a site used 80 % or more of its limit in the last 15 minutes, and again when requests were refused.
+- **Usage** shows, per day and site: refusals per bound (site / organization / node), mean wait for a slot, and peak concurrency against the limit.
+- **Platform** shows refusals per organization.
+- **What to do:** a site that keeps refusing needs a higher `inspect_max`, lower body or argument limits, or more CPU. An organization that crowds the others needs a share, or its own node (L-050).
+
+**Memory of the proxy.** `WAF_PROXY_GOGC` (400) and `WAF_PROXY_GOMEMLIMIT` (1600MiB) tune the Go garbage collector for inspection. If you change `WAF_PROXY_MEM`, keep `GOMEMLIMIT` at about 80 % of it.
+
 ## 4. Backup and restore
 
 ```bash

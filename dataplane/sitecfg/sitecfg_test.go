@@ -1,6 +1,7 @@
 package sitecfg
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -332,5 +333,51 @@ func TestOrgScope(t *testing.T) {
 	}
 	if _, err := Parse([]byte(strings.Replace(cfg, org, "x; respond 200", 1))); err == nil {
 		t.Fatal("invalid org accepted")
+	}
+}
+
+func TestCrossFieldPolicy(t *testing.T) {
+	base := `{"acme":{"email":"ops@example.org"},"sites":[{"name":"a","hosts":["a.lab.test"],"origin":{"url":"http://o:80"},"mode":"block","tls":"internal"%s}]}`
+	for extra, want := range map[string]string{"": "log", `,"json_cross_field":"block"`: "block", `,"json_cross_field":"off"`: "off"} {
+		c, err := Parse([]byte(fmt.Sprintf(base, extra)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := CorazaDirectives(c.Sites[0], DirectiveOptions{BundleDir: "/b", Recommended: "/r.conf", CRSDir: "/crs"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(d, "setvar:tx.teledata_cross_field="+want+`"`) {
+			t.Errorf("%q: cross-field mode %s not rendered", extra, want)
+		}
+	}
+	if _, err := Parse([]byte(fmt.Sprintf(base, `,"json_cross_field":"block\" ; x"`))); err == nil {
+		t.Fatal("invalid json_cross_field accepted")
+	}
+}
+
+func TestInspectLimitBounds(t *testing.T) {
+	org := "00000000-0000-0000-0000-0000000000b2"
+	cfg := `{"acme":{"email":"ops@example.org"},"node_max_inspect":32,"sites":[{"name":"a","hosts":["a.lab.test"],"origin":{"url":"http://o:80"},"mode":"block","tls":"internal","org":"` + org + `","org_max_inspect":8}]}`
+	c, err := Parse([]byte(cfg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := Render(RenderInput{Version: "v", BundleDir: "/bundles/releases/v", Config: c})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"site a", "node_max_concurrent 32", "org " + org, "org_max_concurrent 8"} {
+		if !strings.Contains(string(out), want) {
+			t.Errorf("inspect_limit lacks %q", want)
+		}
+	}
+	for _, bad := range []string{`"node_max_inspect":99999,`, `"node_max_inspect":-1,`} {
+		if _, err := Parse([]byte(strings.Replace(cfg, `"node_max_inspect":32,`, bad, 1))); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+	if _, err := Parse([]byte(strings.Replace(cfg, `"org":"`+org+`",`, "", 1))); err == nil {
+		t.Error("org_max_inspect without org accepted")
 	}
 }

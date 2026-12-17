@@ -356,6 +356,7 @@ func TestRBACMatrix(t *testing.T) {
 		{"POST", "/api/platform/orgs", func(r string) any { return map[string]any{"name": "RBAC " + r, "slug": e.prefix + "-rbac-" + r} }, PermPlatformOrgs},
 		{"PUT", "/api/platform/orgs/00000000-0000-0000-0000-0000000000ff", func(string) any { return map[string]any{"status": "suspended", "reason": "rbac test"} }, PermPlatformOrgs},
 		{"POST", "/api/platform/orgs/00000000-0000-0000-0000-0000000000ff/admins", func(r string) any { return map[string]any{"email": "rbac-" + r + "@example.org"} }, PermPlatformOrgs},
+		{"PUT", "/api/platform/orgs/00000000-0000-0000-0000-0000000000ff/limits", func(string) any { return map[string]any{"max_inspections": 4, "reason": "rbac test"} }, PermPlatformOrgs},
 		{"GET", "/api/platform/usage", nil, PermPlatformUsage},
 		{"GET", "/api/platform/nodes", nil, PermPlatformNodes},
 		{"POST", "/api/platform/nodes", func(r string) any { return map[string]any{"name": e.prefix + "-rbac-" + r} }, PermPlatformNodes},

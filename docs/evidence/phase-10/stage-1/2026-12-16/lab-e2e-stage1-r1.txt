@@ -1,0 +1,25 @@
+PASS provider administrator signed in
+PASS platform user signed in
+PASS site with json_cross_field=block and inspect_max=2 accepted
+PASS bundle published and applied -> 20261216T223201Z-000
+PASS inspect_limit rendered with site and node bounds
+PASS cross-field mode rendered
+PASS site served
+FAIL legitimate JSON with similar fragments passes (block mode)
+PASS split SQL injection refused (403)
+PASS each half alone passes
+PASS event for rule 100110 names the JSON paths, not the values -> {"rules": [{"id": 100110, "msg": "Injection split across adjacent JSON fields", "data": "sqli: json.first + json.last", "tags": ["teledata/cross-field", "attack-injection-generic"], "severity": "criti
+PASS log mode: split injection passes
+FAIL log mode: event 100111 recorded
+PASS JSON nested 70 levels refused (400)
+PASS JSON nested 60 levels passes
+FAIL saturated site answers only 200 or 503 -> {200: 96}
+PASS every 503 carries Retry-After -> 0
+INFO proxy memory before 262.8MiB / 2GiB, after 425.3MiB / 2GiB
+FAIL refusals and peak reach Usage -> None
+FAIL Overview raises the saturation alert -> [{'site': 'stage1-460279', 'refused': 0, 'peak_inflight': 2, 'inspect_limit': 2}]
+PASS platform sets the provider's share -> 200
+PASS organization share rendered
+PASS share removed and test site retired
+
+17/22 checks passed
