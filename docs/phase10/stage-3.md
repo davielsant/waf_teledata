@@ -1,5 +1,7 @@
 # Phase 10 — Stage 3: events and observability
 
+CI: the stage 3 commit (2bdde4c) failed `vulncheck`. Making wafevents depend on Caddy brought in the minimum versions of OpenTelemetry and klauspost/compress, which carry GO-2026-6974 and GO-2026-6865. After raising them to the fixed versions (eeebf85), CI is green: run 50308271213.
+
 Stage 3 covers L-023 and L-024. Evidence: `docs/evidence/phase-10/stage-3/2026-12-17/`.
 
 **Status labels:** RESUELTA, PARCIALMENTE RESUELTA, MITIGADA, NO RESUELTA, EXTERNA, NO APLICABLE.
@@ -56,3 +58,4 @@ With `GOGC=400` the heap may grow up to `GOMEMLIMIT` before it is collected, so 
 | A test site whose origin was unreachable made the agent reject the whole bundle (its probe got 502). This is the agent's intended fail-safe behaviour; the test was wrong | Stage 3 lab run | The proxy-failure case uses `/lab/close` on a healthy origin |
 | Stage 1 test counted only site-bound refusals; one refusal of the burst happened at the node bound (64) | Stage 1 e2e on stage 3 images | The test compares refusals at all bounds; the data was exact |
 | Usage API lacked the drop figures shown in Overview and Platform | Stage 3 e2e | Added (`events_dropped`, `spool_pct`) |
+| wafevents pulled OpenTelemetry 1.46.0 and klauspost/compress 1.20.1 (GO-2026-6974, GO-2026-6865) once it depended on Caddy | CI `vulncheck` | Raised to the fixed versions, as in the other modules |

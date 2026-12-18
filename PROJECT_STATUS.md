@@ -35,6 +35,8 @@ CI of the stage 2 commit: green (run 50095963709).
 - **Statuses:** L-023 RESUELTA; L-024 MITIGADA.
 - **Tests:** lab e2e stage 3; stage 2 e2e 34/34; stage 1 e2e 22/22; Phase 9 46/46; Phase 7 51/51; go-ftw 4,987/4,987; DB 50.
 
+CI of stage 3: green after a dependency fix (run 50308271213).
+
 **Open (stage 3):** proxy memory reached 1.52 GiB of 2 GiB after a long sequence of tests (377–504 MiB when fresh); the cause, GC target or leak, is not established. A soak test with heap profiles is needed (`docs/phase10/stage-3.md`).
 
 **Next: stage 4** (L-035 shared behaviour state, L-036 authentication protection, L-044 challenges).
