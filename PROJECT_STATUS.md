@@ -42,6 +42,8 @@ CI of stage 3: green after a dependency fix (run 50308271213).
 - **Fix:** @rx prefilters shared across rules and sites (they were the largest live item, 48–56 MB); the WebSocket handler releases its WAF on reload. Live heap 136 → 76 MB, container under load 850–960 → 529–599 MiB.
 - **New limitation:** L-053, every publication rebuilds every site's WAF.
 
+CI of the soak commit: green (run 50920002110).
+
 **Next: stage 4** (L-035 shared behaviour state, L-036 authentication protection, L-044 challenges).
 
 ## Phase 9 outcome (commercial readiness)
