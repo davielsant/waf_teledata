@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 16:08:10 UTC
+Showing nodes accounting for 137.19MB, 94.09% of 145.81MB total
+Dropped 66 nodes (cum <= 0.73MB)
+      flat  flat%   sum%        cum   cum%
+   48.29MB 33.12% 33.12%    51.79MB 35.52%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   10.54MB  7.23% 40.35%    10.54MB  7.23%  strings.(*Builder).WriteString (inline)
+    9.75MB  6.68% 47.03%     9.75MB  6.68%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    7.48MB  5.13% 52.16%     7.48MB  5.13%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+       7MB  4.80% 56.96%        9MB  6.17%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    6.40MB  4.39% 61.36%     6.90MB  4.74%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).transformArgBudget
+    4.53MB  3.11% 64.47%     4.53MB  3.11%  internal/bytealg.MakeNoZero
+    3.52MB  2.42% 66.88%     3.52MB  2.42%  vendor/golang.org/x/net/http2/hpack.(*headerFieldTable).addEntry (inline)
+       3MB  2.06% 68.94%        3MB  2.06%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    2.79MB  1.91% 70.85%     2.79MB  1.91%  bytes.growSlice
+    2.50MB  1.72% 72.57%     2.50MB  1.72%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+    2.50MB  1.72% 74.28%     2.50MB  1.72%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    2.50MB  1.71% 76.00%     2.50MB  1.71%  strings.(*Builder).WriteByte (inline)
+    2.50MB  1.71% 77.71%    11.50MB  7.89%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+       2MB  1.37% 79.08%        2MB  1.37%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).SetOperator
+       2MB  1.37% 80.45%        2MB  1.37%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+       2MB  1.37% 81.83%        2MB  1.37%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product
+    1.54MB  1.06% 82.88%     1.54MB  1.06%  net/http/internal/http2.(*Framer).startWriteDataPadded

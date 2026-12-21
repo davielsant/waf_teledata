@@ -37,7 +37,10 @@ CI of the stage 2 commit: green (run 50095963709).
 
 CI of stage 3: green after a dependency fix (run 50308271213).
 
-**Open (stage 3):** proxy memory reached 1.52 GiB of 2 GiB after a long sequence of tests (377–504 MiB when fresh); the cause, GC target or leak, is not established. A soak test with heap profiles is needed (`docs/phase10/stage-3.md`).
+**Proxy memory soak: done 2026-12-21** (`docs/phase10/stage-3.md`, `docs/evidence/phase-10/soak/2026-12-21/`).
+- **No leak:** live heap flat over 4 h of mixed traffic and over 11 reloads under load; the 1.52 GiB of stage 3 was `GOGC=400` headroom plus reload overlap.
+- **Fix:** @rx prefilters shared across rules and sites (they were the largest live item, 48–56 MB); the WebSocket handler releases its WAF on reload. Live heap 136 → 76 MB, container under load 850–960 → 529–599 MiB.
+- **New limitation:** L-053, every publication rebuilds every site's WAF.
 
 **Next: stage 4** (L-035 shared behaviour state, L-036 authentication protection, L-044 challenges).
 

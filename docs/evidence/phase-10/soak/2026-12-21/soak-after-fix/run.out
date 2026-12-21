@@ -1,0 +1,9 @@
+2026-12-21T22:20:04Z site soak-resp: 422 {'error': 'site 13: invalid or duplicate name "soak-resp"'}
+2026-12-21T22:20:04Z site soak-ws: 422 {'error': 'site 13: invalid or duplicate name "soak-ws"'}
+2026-12-21T22:20:06Z publish 20261221T222005Z-000 applied=True
+2026-12-21T22:20:06Z ready; traffic window 1797891786..1797893286, end 1797893586
+2026-12-21T22:28:41Z publish 20261221T222837Z-000 applied=True
+2026-12-21T22:33:43Z publish 20261221T223335Z-000 applied=True
+2026-12-21T22:38:38Z publish 20261221T223834Z-000 applied=True
+2026-12-21T22:43:41Z publish 20261221T224336Z-000 applied=True
+2026-12-21T22:54:24Z done; 4 reloads attempted

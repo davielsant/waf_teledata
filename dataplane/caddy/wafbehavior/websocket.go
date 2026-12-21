@@ -141,6 +141,15 @@ func (h *WebSocket) Provision(ctx caddy.Context) error {
 	return h.setup()
 }
 
+// Cleanup releases the WAF's share of Coraza's compiled-pattern cache when the configuration is
+// replaced. Connections still open keep inspecting: their rules hold their own references.
+func (h *WebSocket) Cleanup() error {
+	if c, ok := h.waf.(io.Closer); ok {
+		return c.Close()
+	}
+	return nil
+}
+
 func (h *WebSocket) setup() error {
 	if h.now == nil {
 		h.now = time.Now
@@ -601,6 +610,7 @@ func evaluateMessage(waf coraza.WAF, r *http.Request, ip string, data []byte) ([
 
 var (
 	_ caddy.Provisioner           = (*WebSocket)(nil)
+	_ caddy.CleanerUpper          = (*WebSocket)(nil)
 	_ caddy.Validator             = (*WebSocket)(nil)
 	_ caddyhttp.MiddlewareHandler = (*WebSocket)(nil)
 	_ caddyfile.Unmarshaler       = (*WebSocket)(nil)

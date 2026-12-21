@@ -9,6 +9,7 @@ import (
 	"testing"
 	"unicode"
 
+	"github.com/corazawaf/coraza/v3/experimental/plugins/plugintypes"
 	re2 "github.com/wasilibs/go-re2"
 	"github.com/wasilibs/go-re2/experimental"
 )
@@ -205,5 +206,48 @@ func TestPrefilterUnits(t *testing.T) {
 	}
 	if newPrefilter(`(?i)union`).mayMatch(strings.Repeat("a", prefilterMaxInput+1)) != true {
 		t.Error("long inputs must go to RE2")
+	}
+}
+
+type mapMemoizer map[string]any
+
+func (m mapMemoizer) Do(key string, fn func() (any, error)) (any, error) {
+	if v, ok := m[key]; ok {
+		return v, nil
+	}
+	v, err := fn()
+	if err == nil {
+		m[key] = v
+	}
+	return v, err
+}
+
+// One prefilter per pattern, shared by every rule and WAF instance that loads it (soak finding: a
+// prefilter per rule and per site was the largest share of the live heap).
+func TestPrefilterShared(t *testing.T) {
+	old := usePrefilter
+	usePrefilter = true
+	defer func() { usePrefilter = old }()
+	m := mapMemoizer{}
+	pattern := `(?i)\bunion\b.{0,100}\bselect\b`
+	a, err := newRE2RX(plugintypes.OperatorOptions{Arguments: pattern, Memoizer: m})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := newRE2RX(plugintypes.OperatorOptions{Arguments: pattern, Memoizer: m})
+	if a.(*re2rx).pf == nil || a.(*re2rx).pf != b.(*re2rx).pf {
+		t.Error("the same pattern did not share one prefilter")
+	}
+	c, _ := newRE2RX(plugintypes.OperatorOptions{Arguments: `.*`, Memoizer: m})
+	d, _ := newRE2RX(plugintypes.OperatorOptions{Arguments: `.*`, Memoizer: m})
+	if c.(*re2rx).pf != nil || d.(*re2rx).pf != nil {
+		t.Error("an unconstrained pattern got a prefilter through the memoizer")
+	}
+	if newPrefilter(`(?i)union`).byFirst != nil {
+		t.Error("a small literal set allocated the first-byte table")
+	}
+	large := newPrefilter(`(?:a1|b2|c3|d4|e5|f6|g7|h8|i9|j0)`)
+	if large == nil || large.small || large.byFirst == nil || !large.mayMatch("xx g7 yy") || large.mayMatch("nothing") {
+		t.Error("a large literal set is not filtered through the first-byte table")
 	}
 }

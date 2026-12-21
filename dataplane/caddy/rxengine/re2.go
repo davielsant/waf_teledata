@@ -23,11 +23,15 @@ func registerRE2() { plugins.RegisterOperator("rx", newRE2RX) }
 // usePrefilter is set from WAF_RX_PREFILTER when the engine is registered.
 var usePrefilter bool
 
-func prefilterFor(pattern string) *prefilter {
+// prefilterFor returns the pattern's prefilter, memoized like the compiled regexp: every site's WAF
+// loads the same CRS patterns, and a prefilter per rule and per site was the largest share of the
+// live heap (Phase 10 soak).
+func prefilterFor(m plugintypes.Memoizer, pattern string) *prefilter {
 	if !usePrefilter {
 		return nil
 	}
-	return newPrefilter(pattern)
+	pf, _ := compile(m, "prefilter:"+pattern, func() (any, error) { return newPrefilter(pattern), nil })
+	return pf.(*prefilter)
 }
 
 type re2rx struct {
@@ -51,13 +55,13 @@ func newRE2RX(options plugintypes.OperatorOptions) (plugintypes.Operator, error)
 		if err != nil {
 			return nil, fmt.Errorf("rx (re2, latin1) %q: %w", options.Arguments, err)
 		}
-		return &re2rx{re: re.(*re2.Regexp), pf: prefilterFor(options.Arguments)}, nil
+		return &re2rx{re: re.(*re2.Regexp), pf: prefilterFor(options.Memoizer, options.Arguments)}, nil
 	}
 	re, err := compile(options.Memoizer, "re2:"+data, func() (any, error) { return re2.Compile(data) })
 	if err != nil {
 		return nil, fmt.Errorf("rx (re2) %q: %w", options.Arguments, err)
 	}
-	return &re2rx{re: re.(*re2.Regexp), pf: prefilterFor(options.Arguments)}, nil
+	return &re2rx{re: re.(*re2.Regexp), pf: prefilterFor(options.Memoizer, options.Arguments)}, nil
 }
 
 func (o *re2rx) Evaluate(tx plugintypes.TransactionState, value string) bool {

@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 14:25:11 UTC
+Showing nodes accounting for 198.33MB, 94.22% of 210.50MB total
+Dropped 133 nodes (cum <= 1.05MB)
+      flat  flat%   sum%        cum   cum%
+   87.53MB 41.58% 41.58%    90.53MB 43.01%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   30.13MB 14.31% 55.90%    30.13MB 14.31%  strings.(*Builder).WriteString (inline)
+   19.49MB  9.26% 65.16%    19.49MB  9.26%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    9.04MB  4.30% 69.45%     9.04MB  4.30%  internal/bytealg.MakeNoZero
+    8.98MB  4.26% 73.72%     8.98MB  4.26%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    8.50MB  4.04% 77.76%     8.50MB  4.04%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+       7MB  3.33% 81.08%       11MB  5.23%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    4.50MB  2.14% 83.22%     4.50MB  2.14%  strings.(*Builder).WriteByte (inline)
+       4MB  1.90% 85.12%        4MB  1.90%  github.com/corazawaf/coraza/v3/internal/actions.(*tagFn).Init
+       4MB  1.90% 87.02%       15MB  7.13%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+    3.50MB  1.66% 88.68%     3.50MB  1.66%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+       2MB  0.95% 89.63%        2MB  0.95%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product
+       2MB  0.95% 90.58%        2MB  0.95%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+       2MB  0.95% 91.54%        2MB  0.95%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+    1.50MB  0.71% 92.25%     1.50MB  0.71%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).SetOperator
+    1.50MB  0.71% 92.96%        4MB  1.90%  github.com/corazawaf/coraza/v3/internal/seclang.(*RuleParser).ParseVariables
+    1.15MB  0.54% 93.51%     1.65MB  0.78%  github.com/davielsant/waf_teledata/dataplane/intel.Parse
+       1MB  0.48% 93.98%   149.77MB 71.15%  github.com/corazawaf/coraza/v3/internal/seclang.ParseRule

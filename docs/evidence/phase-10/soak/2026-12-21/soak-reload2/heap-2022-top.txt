@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 20:23:26 UTC
+Showing nodes accounting for 128.77MB, 91.37% of 140.93MB total
+Dropped 105 nodes (cum <= 0.70MB)
+      flat  flat%   sum%        cum   cum%
+   49.80MB 35.34% 35.34%    52.30MB 37.11%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   12.04MB  8.55% 43.88%    12.04MB  8.55%  strings.(*Builder).WriteString (inline)
+   11.84MB  8.40% 52.28%    11.84MB  8.40%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    7.48MB  5.31% 57.59%     7.48MB  5.31%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    5.03MB  3.57% 61.15%     5.03MB  3.57%  internal/bytealg.MakeNoZero
+       5MB  3.55% 64.70%     7.50MB  5.32%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    4.50MB  3.19% 67.90%     4.50MB  3.19%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    4.14MB  2.94% 70.83%     4.14MB  2.94%  net/http/internal/http2.(*Framer).startWriteDataPadded
+       3MB  2.13% 72.96%        3MB  2.13%  strings.(*Builder).WriteByte (inline)
+       3MB  2.13% 75.09%        3MB  2.13%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    2.67MB  1.89% 76.98%     2.67MB  1.89%  bytes.growSlice
+    2.50MB  1.77% 78.76%       10MB  7.10%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+       2MB  1.42% 80.18%        2MB  1.42%  vendor/golang.org/x/net/http2/hpack.(*headerFieldTable).addEntry (inline)
+       2MB  1.42% 81.60%        2MB  1.42%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+       2MB  1.42% 83.02%        2MB  1.42%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+    1.53MB  1.08% 84.10%     1.53MB  1.08%  github.com/corazawaf/coraza/v3/internal/collections.(*NamedCollectionNames).FindAll
+    1.50MB  1.07% 85.17%    92.03MB 65.30%  github.com/corazawaf/coraza/v3/internal/seclang.ParseRule
+    1.50MB  1.06% 86.23%     1.50MB  1.06%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product

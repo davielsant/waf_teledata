@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 14:11:49 UTC
+Showing nodes accounting for 91.45MB, 100% of 91.45MB total
+      flat  flat%   sum%        cum   cum%
+   27.17MB 29.71% 29.71%    28.67MB 31.35%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   11.55MB 12.63% 42.34%    11.55MB 12.63%  strings.(*Builder).WriteString (inline)
+    8.98MB  9.82% 52.15%     8.98MB  9.82%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    6.27MB  6.85% 59.00%     6.27MB  6.85%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    3.50MB  3.83% 62.83%     3.50MB  3.83%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    3.01MB  3.29% 66.12%     3.01MB  3.29%  internal/bytealg.MakeNoZero
+    2.53MB  2.77% 68.89%     2.53MB  2.77%  net/http/internal/http2.NewFramer.func2
+    2.50MB  2.73% 71.63%     2.50MB  2.73%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    2.50MB  2.73% 74.36%        4MB  4.37%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    2.08MB  2.27% 76.64%     2.08MB  2.27%  net/http/internal/http2.(*Framer).startWriteDataPadded
+    2.01MB  2.19% 78.83%     2.01MB  2.19%  vendor/golang.org/x/net/http2/hpack.(*headerFieldTable).addEntry (inline)
+       2MB  2.19% 81.02%        6MB  6.56%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+    1.50MB  1.64% 82.66%     1.50MB  1.64%  strings.(*Builder).WriteByte (inline)
+    1.15MB  1.25% 83.91%     1.65MB  1.80%  github.com/davielsant/waf_teledata/dataplane/intel.Parse
+    1.03MB  1.13% 85.04%     1.03MB  1.13%  regexp.(*bitState).reset
+    1.03MB  1.12% 86.16%     1.03MB  1.12%  github.com/corazawaf/libinjection-go.map.init.0
+    1.02MB  1.11% 87.27%     1.02MB  1.11%  bytes.growSlice
+       1MB  1.09% 88.37%        1MB  1.09%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product
+       1MB  1.09% 89.46%        1MB  1.09%  github.com/corazawaf/coraza/v3/internal/actions.(*tagFn).Init

@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 20:13:53 UTC
+Showing nodes accounting for 127.40MB, 94.72% of 134.49MB total
+Dropped 63 nodes (cum <= 0.67MB)
+      flat  flat%   sum%        cum   cum%
+   50.81MB 37.78% 37.78%    54.31MB 40.38%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   12.54MB  9.32% 47.10%    12.54MB  9.32%  strings.(*Builder).WriteString (inline)
+   10.44MB  7.76% 54.86%    10.44MB  7.76%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    7.48MB  5.56% 60.42%     7.48MB  5.56%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    6.54MB  4.86% 65.28%     6.54MB  4.86%  internal/bytealg.MakeNoZero
+    5.50MB  4.09% 69.37%     8.50MB  6.32%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    3.50MB  2.60% 71.97%     3.50MB  2.60%  strings.(*Builder).WriteByte (inline)
+    3.50MB  2.60% 74.58%       12MB  8.92%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+       3MB  2.23% 76.81%    97.04MB 72.15%  github.com/corazawaf/coraza/v3/internal/seclang.ParseRule
+       3MB  2.23% 79.04%        3MB  2.23%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    2.80MB  2.08% 81.12%     2.80MB  2.08%  bytes.growSlice
+    2.51MB  1.87% 82.98%     2.51MB  1.87%  vendor/golang.org/x/net/http2/hpack.(*headerFieldTable).addEntry (inline)
+    2.50MB  1.86% 84.84%     2.50MB  1.86%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product
+       2MB  1.49% 86.33%        2MB  1.49%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    1.50MB  1.12% 87.45%     1.50MB  1.12%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+    1.50MB  1.12% 88.56%     1.50MB  1.12%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).SetOperator
+    1.50MB  1.12% 89.68%     1.50MB  1.12%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+    1.04MB  0.77% 90.45%     1.04MB  0.77%  net/http/internal/http2.(*Framer).startWriteDataPadded

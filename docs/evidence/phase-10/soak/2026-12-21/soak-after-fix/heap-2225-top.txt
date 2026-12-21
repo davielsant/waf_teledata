@@ -1,0 +1,25 @@
+File: caddy
+Build ID: 2df8415cde8314c5b9ea905a109c8425f2a38dc1
+Type: inuse_space
+Time: 2026-12-21 22:25:28 UTC
+Showing nodes accounting for 86.95MB, 100% of 86.95MB total
+      flat  flat%   sum%        cum   cum%
+   15.32MB 17.62% 17.62%    15.32MB 17.62%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+   12.57MB 14.46% 32.07%    12.57MB 14.46%  strings.(*Builder).WriteString (inline)
+    8.56MB  9.84% 41.92%     8.56MB  9.84%  internal/bytealg.MakeNoZero
+       7MB  8.04% 49.96%        7MB  8.04%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    6.50MB  7.48% 57.44%     6.50MB  7.48%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    5.50MB  6.33% 63.76%     5.50MB  6.33%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    3.50MB  4.03% 67.79%     3.50MB  4.03%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+       3MB  3.45% 71.24%        5MB  5.75%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    2.50MB  2.88% 74.12%     7.50MB  8.63%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+    2.29MB  2.63% 76.75%     2.29MB  2.63%  bytes.growSlice
+       2MB  2.30% 79.05%        2MB  2.30%  strings.(*Builder).WriteByte (inline)
+    1.56MB  1.79% 80.85%     1.56MB  1.79%  net/http/internal/http2.(*Framer).startWriteDataPadded
+       1MB  1.15% 82.00%        1MB  1.15%  vendor/golang.org/x/net/http2/hpack.(*headerFieldTable).addEntry (inline)
+       1MB  1.15% 83.15%    45.06MB 51.82%  github.com/corazawaf/coraza/v3/internal/seclang.ParseRule
+       1MB  1.15% 84.30%        1MB  1.15%  github.com/corazawaf/coraza/v3/internal/memoize.(*Memoizer).addOwner
+       1MB  1.15% 85.45%        1MB  1.15%  github.com/corazawaf/coraza/v3/internal/actions.(*tagFn).Init
+       1MB  1.15% 86.60%        1MB  1.15%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).SetOperator
+       1MB  1.15% 87.75%     1.51MB  1.74%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).doEvaluate
+    0.60MB  0.69% 88.44%     0.60MB  0.69%  reflect.compiledTypelinks

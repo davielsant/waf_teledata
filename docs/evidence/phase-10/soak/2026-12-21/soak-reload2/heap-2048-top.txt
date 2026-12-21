@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 20:48:19 UTC
+Showing nodes accounting for 91.92MB, 100% of 91.92MB total
+      flat  flat%   sum%        cum   cum%
+   29.17MB 31.74% 31.74%    30.68MB 33.37%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+    7.48MB  8.13% 39.87%     7.48MB  8.13%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    6.53MB  7.11% 46.98%     6.53MB  7.11%  strings.(*Builder).WriteString (inline)
+    6.27MB  6.82% 53.80%     6.27MB  6.82%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    4.02MB  4.37% 58.17%     4.02MB  4.37%  internal/bytealg.MakeNoZero
+       4MB  4.35% 62.52%        5MB  5.44%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+       3MB  3.26% 65.79%        3MB  3.26%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+       3MB  3.26% 69.05%        3MB  3.26%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    2.54MB  2.76% 71.82%     2.54MB  2.76%  bytes.growSlice
+    2.50MB  2.72% 74.54%     2.50MB  2.72%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+    2.08MB  2.26% 76.80%     2.08MB  2.26%  net/http/internal/http2.(*Framer).startWriteDataPadded
+    1.51MB  1.64% 78.44%     1.51MB  1.64%  vendor/golang.org/x/net/http2/hpack.(*headerFieldTable).addEntry (inline)
+    1.50MB  1.63% 80.07%     6.50MB  7.07%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+    1.03MB  1.12% 81.18%     1.03MB  1.12%  github.com/corazawaf/libinjection-go.map.init.0
+    1.01MB  1.10% 82.29%     1.01MB  1.10%  net/http/internal/http2.NewFramer.func2
+       1MB  1.09% 83.38%     4.08MB  4.44%  net/http/internal/http2.(*Server).serveConn
+       1MB  1.09% 84.46%        1MB  1.09%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Transaction).MatchRule
+       1MB  1.09% 85.55%        1MB  1.09%  strings.(*Builder).WriteByte (inline)
+       1MB  1.09% 86.64%        1MB  1.09%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).SetOperator

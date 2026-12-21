@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 21:08:24 UTC
+Showing nodes accounting for 129.49MB, 95.56% of 135.51MB total
+Dropped 26 nodes (cum <= 0.68MB)
+      flat  flat%   sum%        cum   cum%
+   56.34MB 41.58% 41.58%    58.84MB 43.42%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   16.55MB 12.22% 53.79%    16.55MB 12.22%  strings.(*Builder).WriteString (inline)
+   11.84MB  8.73% 62.53%    11.84MB  8.73%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    7.48MB  5.52% 68.04%     7.48MB  5.52%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+       6MB  4.43% 72.47%        6MB  4.43%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    5.03MB  3.71% 76.19%     5.03MB  3.71%  internal/bytealg.MakeNoZero
+       5MB  3.69% 79.88%        8MB  5.90%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    4.50MB  3.32% 83.20%     4.50MB  3.32%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+       3MB  2.21% 85.41%        3MB  2.21%  strings.(*Builder).WriteByte (inline)
+       3MB  2.21% 87.63%        3MB  2.21%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+       2MB  1.48% 89.10%        2MB  1.48%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).SetOperator
+       2MB  1.48% 90.58%       10MB  7.38%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+    1.50MB  1.11% 91.69%     1.50MB  1.11%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.union (inline)
+    1.03MB  0.76% 92.44%     1.03MB  0.76%  github.com/corazawaf/libinjection-go.map.init.0
+       1MB  0.74% 93.18%        1MB  0.74%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+       1MB  0.74% 93.92%        1MB  0.74%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddTransformation
+       1MB  0.74% 94.66%    12.69MB  9.37%  github.com/corazawaf/coraza/v3/internal/memoize.(*Memoizer).Do.func1
+    0.72MB  0.53% 95.19%     1.22MB   0.9%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addDenseState (inline)

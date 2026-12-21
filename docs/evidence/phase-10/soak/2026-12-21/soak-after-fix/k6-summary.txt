@@ -1,0 +1,33 @@
+
+
+  █ TOTAL RESULTS 
+
+    CUSTOM
+    expected.......................: 45000  27.115463/s
+
+    HTTP
+    http_req_duration..............: avg=22.48ms  min=1.89ms med=5.71ms  max=1.02s   p(90)=40.27ms p(95)=42.26ms
+      { expected_response:true }...: avg=25.22ms  min=1.97ms med=5.76ms  max=1.02s   p(90)=40.74ms p(95)=42.64ms
+    http_req_failed................: 13.98% 6293 out of 45000
+    http_reqs......................: 45000  27.115463/s
+
+    EXECUTION
+    iteration_duration.............: avg=281.94ms min=2.2ms  med=6.16ms  max=9.18s   p(90)=41.65ms p(95)=46.88ms
+    iterations.....................: 46334  27.919286/s
+    vus............................: 1      min=0             max=11
+    vus_max........................: 68     min=68            max=68
+
+    NETWORK
+    data_received..................: 488 MB 294 kB/s
+    data_sent......................: 108 MB 65 kB/s
+
+    WEBSOCKET
+    ws_connecting..................: avg=10.23ms  min=5.43ms med=10.03ms max=26.48ms p(90)=12.26ms p(95)=13.29ms
+    ws_expected....................: 1334   0.803823/s
+    ws_msgs_received...............: 53203  32.058311/s
+    ws_msgs_sent...................: 53203  32.058311/s
+    ws_session_duration............: avg=9.01s    min=7.01s  med=9.12s   max=9.18s   p(90)=9.13s   p(95)=9.13s  
+    ws_sessions....................: 1334   0.803823/s
+
+
+

@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 16:38:09 UTC
+Showing nodes accounting for 137.30MB, 94.75% of 144.91MB total
+Dropped 68 nodes (cum <= 0.72MB)
+      flat  flat%   sum%        cum   cum%
+   48.29MB 33.32% 33.32%    51.79MB 35.74%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   10.54MB  7.28% 40.60%    10.54MB  7.28%  strings.(*Builder).WriteString (inline)
+    9.75MB  6.73% 47.33%     9.75MB  6.73%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    7.48MB  5.16% 52.49%     7.48MB  5.16%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+       7MB  4.83% 57.32%        9MB  6.21%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    5.36MB  3.70% 61.02%     5.36MB  3.70%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).transformArgBudget
+    4.53MB  3.13% 64.14%     4.53MB  3.13%  internal/bytealg.MakeNoZero
+    4.03MB  2.78% 66.92%     4.03MB  2.78%  vendor/golang.org/x/net/http2/hpack.(*headerFieldTable).addEntry (inline)
+       3MB  2.07% 68.99%        3MB  2.07%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    2.92MB  2.02% 71.01%     2.92MB  2.02%  bytes.growSlice
+    2.55MB  1.76% 72.77%     2.55MB  1.76%  github.com/corazawaf/coraza/v3/internal/collections.(*NamedCollectionNames).FindAll
+    2.50MB  1.73% 74.50%     2.50MB  1.73%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+    2.50MB  1.73% 76.22%     2.50MB  1.73%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    2.50MB  1.73% 77.95%     2.50MB  1.73%  strings.(*Builder).WriteByte (inline)
+    2.50MB  1.73% 79.67%    11.50MB  7.94%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+       2MB  1.38% 81.05%        2MB  1.38%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).SetOperator
+       2MB  1.38% 82.44%        2MB  1.38%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+       2MB  1.38% 83.82%        2MB  1.38%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product

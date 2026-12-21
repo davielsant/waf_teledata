@@ -1,0 +1,25 @@
+File: caddy
+Build ID: 2df8415cde8314c5b9ea905a109c8425f2a38dc1
+Type: inuse_space
+Time: 2026-12-21 22:30:20 UTC
+Showing nodes accounting for 109.68MB, 92.37% of 118.74MB total
+Dropped 102 nodes (cum <= 0.59MB)
+      flat  flat%   sum%        cum   cum%
+   22.28MB 18.76% 18.76%    22.28MB 18.76%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+   21.11MB 17.78% 36.55%    21.11MB 17.78%  strings.(*Builder).WriteString (inline)
+   11.57MB  9.74% 46.29%    11.57MB  9.74%  internal/bytealg.MakeNoZero
+    8.50MB  7.16% 53.45%     8.50MB  7.16%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+       7MB  5.89% 59.34%        7MB  5.89%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    5.50MB  4.63% 63.97%     5.50MB  4.63%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+       5MB  4.21% 68.19%        5MB  4.21%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+       5MB  4.21% 72.40%        8MB  6.74%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+       4MB  3.37% 75.77%       12MB 10.11%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+       3MB  2.53% 78.29%        3MB  2.53%  strings.(*Builder).WriteByte (inline)
+    2.50MB  2.11% 80.40%     2.50MB  2.11%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).SetOperator
+       2MB  1.68% 82.08%        2MB  1.68%  github.com/corazawaf/coraza/v3/internal/actions.(*tagFn).Init
+    1.52MB  1.28% 83.36%     1.52MB  1.28%  bytes.growSlice
+    1.50MB  1.27% 84.63%     1.50MB  1.27%  vendor/golang.org/x/net/http2/hpack.(*headerFieldTable).addEntry (inline)
+    1.50MB  1.26% 85.90%    59.58MB 50.17%  github.com/corazawaf/coraza/v3/internal/seclang.ParseRule
+    1.04MB  0.88% 86.77%     1.04MB  0.88%  net/http/internal/http2.(*Framer).startWriteDataPadded
+    1.03MB  0.87% 87.64%     1.03MB  0.87%  github.com/caddyserver/caddy/v2/modules/caddyhttp/reverseproxy.init.func2
+    1.01MB  0.85% 88.49%     1.01MB  0.85%  net/http/internal/http2.NewFramer.func2

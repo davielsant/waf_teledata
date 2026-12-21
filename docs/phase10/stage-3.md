@@ -45,11 +45,15 @@ Stage 3 covers L-023 and L-024. Evidence: `docs/evidence/phase-10/stage-3/2026-1
 | Residual risk | Events are still dropped under a flood that outlasts the spool: this is the design (traffic first, ADR-0005). Alerts are on the dashboard only (no email or webhook). Drops are per site, not per node |
 | Final state | **MITIGADA** |
 
-## Open observation: proxy memory
+## Observation: proxy memory (closed 2026-12-21)
 
 During the stage 1 saturation test the proxy grew from 903 MiB to 1.52 GiB (limit 2 GiB; `GOMEMLIMIT` 1600 MiB) when it had already served every earlier test of the run. On a fresh proxy the same test went from 427 to 504 MiB (`proxy-memory-observations.txt`). After a restart it ran at 377–408 MiB.
 
-With `GOGC=400` the heap may grow up to `GOMEMLIMIT` before it is collected, so this is not by itself a leak. The heap profile through the admin socket could not be read in this run, so the cause is not established. **Open:** a soak test (hours of mixed traffic, with WebSocket and response-inspection sites, reloads), recording the heap profile, before memory sizing is stated. Tracked as residual risk in `PROJECT_STATUS.md`.
+**Soak test** (`tests/phase10/soak/`, evidence `docs/evidence/phase-10/soak/2026-12-21/`): mixed traffic at 30 requests/s with response-inspection and WebSocket sites, heap profiles after GC every 5–30 minutes.
+- **No leak.** Live heap 121–134 MB over 4 h (432,001 requests, 12,766 WebSocket sessions, all with the expected outcome), and 128–162 MB over 1 h with 11 reloads under load.
+- **Cause of the growth:** heap allowed to grow by `GOGC=400` under saturation, plus old and new WAF sets coexisting during a reload (every publication rebuilds every site's WAF, L-053).
+- **Found and fixed:** the @rx prefilter (stage 1) was built per rule and per site with a fixed 6 KB table, and was the largest live item (48–56 MB). Prefilters are now memoized with the compiled patterns, and the table is built only for large literal sets. The WebSocket handler now closes its WAF on reload, releasing its share of the memoized patterns.
+- **After the fix** (same traffic, 4 reloads): live heap 76–139 MB (end 76 MB, fresh 80 MB); container 529–599 MiB under load (before 850–960) and 200 MiB at rest (before 348); p95 unchanged (42.3 ms).
 
 ## Defects and findings during the stage
 

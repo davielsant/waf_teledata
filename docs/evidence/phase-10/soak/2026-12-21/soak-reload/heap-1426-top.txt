@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 14:26:11 UTC
+Showing nodes accounting for 189.11MB, 94.66% of 199.77MB total
+Dropped 138 nodes (cum <= 1MB)
+      flat  flat%   sum%        cum   cum%
+   79.99MB 40.04% 40.04%    85.99MB 43.05%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   27.62MB 13.83% 53.87%    27.62MB 13.83%  strings.(*Builder).WriteString (inline)
+   18.80MB  9.41% 63.28%    18.80MB  9.41%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+   10.04MB  5.03% 68.30%    10.04MB  5.03%  internal/bytealg.MakeNoZero
+    8.98MB  4.49% 72.80%     8.98MB  4.49%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    8.50MB  4.26% 77.05%     8.50MB  4.26%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    7.50MB  3.75% 80.81%     9.50MB  4.76%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+       4MB  2.00% 82.81%        4MB  2.00%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+    3.50MB  1.75% 84.56%     3.50MB  1.75%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+       3MB  1.50% 86.07%        3MB  1.50%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.union (inline)
+       3MB  1.50% 87.57%        3MB  1.50%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product
+    2.50MB  1.25% 88.82%     2.50MB  1.25%  strings.(*Builder).WriteByte (inline)
+    2.50MB  1.25% 90.07%     2.50MB  1.25%  github.com/corazawaf/coraza/v3/internal/actions.(*tagFn).Init
+    2.50MB  1.25% 91.32%       12MB  6.01%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+    1.15MB  0.57% 91.90%     1.65MB  0.82%  github.com/davielsant/waf_teledata/dataplane/intel.Parse
+    1.03MB  0.51% 92.41%     1.03MB  0.51%  github.com/corazawaf/libinjection-go.map.init.0
+       1MB   0.5% 92.91%   141.73MB 70.95%  github.com/corazawaf/coraza/v3/internal/seclang.ParseRule
+       1MB   0.5% 93.41%        1MB   0.5%  github.com/corazawaf/coraza/v3/internal/corazawaf.NewRule (inline)

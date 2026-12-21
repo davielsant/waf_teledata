@@ -1,0 +1,163 @@
+goroutine profile: total 37
+13 @ 0x4957aa 0x46d1d7 0x1a63969 0x49d681
+#	0x1a63968	github.com/caddyserver/caddy/v2/modules/caddyhttp/reverseproxy.(*metricsUpstreamsHealthyUpdater).init.func1+0xc8	/go/pkg/mod/github.com/caddyserver/caddy/v2@v2.11.9/modules/caddyhttp/reverseproxy/metrics.go:77
+
+2 @ 0x4957aa 0x453ad7 0x4949a5 0x50da07 0x50ea88 0x50ea76 0x58d0e5 0x59f905 0x703d14 0x700d7b 0x707528 0x707529 0x5ba9b3 0x4eb363 0x7f5a05 0x7f59d3 0x7f6067 0x7f67f8 0x81641b 0x8159d2 0x49d681
+#	0x4949a4	internal/poll.runtime_pollWait+0x84			/usr/local/go/src/runtime/netpoll.go:351
+#	0x50da06	internal/poll.(*pollDesc).wait+0x26			/usr/local/go/src/internal/poll/fd_poll_runtime.go:84
+#	0x50ea87	internal/poll.(*pollDesc).waitRead+0x2a7		/usr/local/go/src/internal/poll/fd_poll_runtime.go:89
+#	0x50ea75	internal/poll.(*FD).Read+0x295				/usr/local/go/src/internal/poll/fd_unix.go:170
+#	0x58d0e4	net.(*netFD).Read+0x24					/usr/local/go/src/net/fd_posix.go:68
+#	0x59f904	net.(*conn).Read+0x44					/usr/local/go/src/net/net.go:196
+#	0x703d13	crypto/tls.(*Conn).readFromUntil+0xf3			/usr/local/go/src/crypto/tls/conn.go:820
+#	0x700d7a	crypto/tls.(*Conn).readRecordOrCCS+0x3fa		/usr/local/go/src/crypto/tls/conn.go:626
+#	0x707527	crypto/tls.(*Conn).readRecord+0x147			/usr/local/go/src/crypto/tls/conn.go:588
+#	0x707528	crypto/tls.(*Conn).Read+0x148				/usr/local/go/src/crypto/tls/conn.go:1392
+#	0x5ba9b2	bufio.(*Reader).Read+0x192				/usr/local/go/src/bufio/bufio.go:245
+#	0x4eb362	io.ReadAtLeast+0x82					/usr/local/go/src/io/io.go:335
+#	0x7f5a04	io.ReadFull+0x64					/usr/local/go/src/io/io.go:354
+#	0x7f59d2	net/http/internal/http2.readFrameHeader+0x32		/usr/local/go/src/net/http/internal/http2/frame.go:252
+#	0x7f6066	net/http/internal/http2.(*Framer).ReadFrameHeader+0x66	/usr/local/go/src/net/http/internal/http2/frame.go:525
+#	0x7f67f7	net/http/internal/http2.(*Framer).ReadFrame+0x17	/usr/local/go/src/net/http/internal/http2/frame.go:584
+#	0x81641a	net/http/internal/http2.(*clientConnReadLoop).run+0xda	/usr/local/go/src/net/http/internal/http2/transport.go:2076
+#	0x8159d1	net/http/internal/http2.(*ClientConn).readLoop+0x51	/usr/local/go/src/net/http/internal/http2/transport.go:1942
+
+2 @ 0x4957aa 0x453ad7 0x4949a5 0x50da07 0x51249d 0x51248b 0x58ed89 0x5a8c7b 0x5a7f90 0x17ff4c5 0x853259 0x49d681
+#	0x4949a4	internal/poll.runtime_pollWait+0x84						/usr/local/go/src/runtime/netpoll.go:351
+#	0x50da06	internal/poll.(*pollDesc).wait+0x26						/usr/local/go/src/internal/poll/fd_poll_runtime.go:84
+#	0x51249c	internal/poll.(*pollDesc).waitRead+0x27c					/usr/local/go/src/internal/poll/fd_poll_runtime.go:89
+#	0x51248a	internal/poll.(*FD).Accept+0x26a						/usr/local/go/src/internal/poll/fd_unix.go:618
+#	0x58ed88	net.(*netFD).accept+0x28							/usr/local/go/src/net/fd_unix.go:149
+#	0x5a8c7a	net.(*TCPListener).accept+0x1a							/usr/local/go/src/net/tcpsock_posix.go:159
+#	0x5a7f8f	net.(*TCPListener).Accept+0x2f							/usr/local/go/src/net/tcpsock.go:387
+#	0x17ff4c4	github.com/caddyserver/caddy/v2/modules/caddyhttp.(*http2Listener).Accept+0x24	/go/pkg/mod/github.com/caddyserver/caddy/v2@v2.11.9/modules/caddyhttp/http2listener.go:34
+#	0x853258	net/http.(*Server).Serve+0x378							/usr/local/go/src/net/http/server.go:3578
+
+1 @ 0x426429 0x498238 0xbe61b3 0x49d681
+#	0x498237	os/signal.signal_recv+0x97	/usr/local/go/src/runtime/sigqueue.go:152
+#	0xbe61b2	os/signal.loop+0x12		/usr/local/go/src/os/signal/signal_unix.go:23
+
+1 @ 0x4501b1 0x49451d 0x898b71 0x898845 0x8957a9 0x8b0ad4 0x8b151c 0x84fd89 0xc0bf6f 0x84fd89 0x85196f 0xbec025 0xbeb7f8 0x873d0e 0x84e0bc 0x49d681
+#	0x898b70	runtime/pprof.writeRuntimeProfile+0xb0				/usr/local/go/src/runtime/pprof/pprof.go:848
+#	0x898844	runtime/pprof.writeGoroutine+0x44				/usr/local/go/src/runtime/pprof/pprof.go:781
+#	0x8957a8	runtime/pprof.(*Profile).WriteTo+0x148				/usr/local/go/src/runtime/pprof/pprof.go:405
+#	0x8b0ad3	net/http/pprof.handler.ServeHTTP+0x553				/usr/local/go/src/net/http/pprof/pprof.go:272
+#	0x8b151b	net/http/pprof.Index+0xdb					/usr/local/go/src/net/http/pprof/pprof.go:391
+#	0x84fd88	net/http.HandlerFunc.ServeHTTP+0x28				/usr/local/go/src/net/http/server.go:2362
+#	0xc0bf6e	github.com/caddyserver/caddy/v2.instrumentHandlerCounter.1+0x6e	/go/pkg/mod/github.com/caddyserver/caddy/v2@v2.11.9/metrics.go:56
+#	0x84fd88	net/http.HandlerFunc.ServeHTTP+0x28				/usr/local/go/src/net/http/server.go:2362
+#	0x85196e	net/http.(*ServeMux).ServeHTTP+0x1ce				/usr/local/go/src/net/http/server.go:2927
+#	0xbec024	github.com/caddyserver/caddy/v2.adminHandler.serveHTTP+0x7a4	/go/pkg/mod/github.com/caddyserver/caddy/v2@v2.11.9/admin.go:921
+#	0xbeb7f7	github.com/caddyserver/caddy/v2.adminHandler.ServeHTTP+0x7d7	/go/pkg/mod/github.com/caddyserver/caddy/v2@v2.11.9/admin.go:845
+#	0x873d0d	net/http.serverHandler.ServeHTTP+0x8d				/usr/local/go/src/net/http/server.go:3440
+#	0x84e0bb	net/http.(*conn).serve+0x6db					/usr/local/go/src/net/http/server.go:2161
+
+1 @ 0x4957aa 0x4205ce 0x4200f2 0xc104cd 0x49d681
+#	0xc104cc	github.com/caddyserver/caddy/v2.trapSignalsCrossPlatform.func1+0xec	/go/pkg/mod/github.com/caddyserver/caddy/v2@v2.11.9/sigtrap.go:43
+
+1 @ 0x4957aa 0x4205ce 0x420112 0x1d46fb4 0x49d681
+#	0x1d46fb3	github.com/davielsant/waf_teledata/dataplane/caddy/wafintel.loaderFor.func1+0x73	/src/dataplane/caddy/wafintel/wafintel.go:232
+
+1 @ 0x4957aa 0x4205ce 0x420112 0xc0f985 0x49d681
+#	0xc0f984	github.com/caddyserver/caddy/v2.trapSignalsPosix.func1+0xe4	/go/pkg/mod/github.com/caddyserver/caddy/v2@v2.11.9/sigtrap_posix.go:40
+
+1 @ 0x4957aa 0x453ad7 0x4949a5 0x50da07 0x50ea88 0x50ea76 0x58d0e5 0x59f905 0x847b72 0x49d681
+#	0x4949a4	internal/poll.runtime_pollWait+0x84		/usr/local/go/src/runtime/netpoll.go:351
+#	0x50da06	internal/poll.(*pollDesc).wait+0x26		/usr/local/go/src/internal/poll/fd_poll_runtime.go:84
+#	0x50ea87	internal/poll.(*pollDesc).waitRead+0x2a7	/usr/local/go/src/internal/poll/fd_poll_runtime.go:89
+#	0x50ea75	internal/poll.(*FD).Read+0x295			/usr/local/go/src/internal/poll/fd_unix.go:170
+#	0x58d0e4	net.(*netFD).Read+0x24				/usr/local/go/src/net/fd_posix.go:68
+#	0x59f904	net.(*conn).Read+0x44				/usr/local/go/src/net/net.go:196
+#	0x847b71	net/http.(*connReader).backgroundRead+0x31	/usr/local/go/src/net/http/server.go:742
+
+1 @ 0x4957aa 0x453ad7 0x4949a5 0x50da07 0x50ea88 0x50ea76 0x58d0e5 0x59f905 0x847f90 0x5ba483 0x5ba5b2 0x84e213 0x49d681
+#	0x4949a4	internal/poll.runtime_pollWait+0x84		/usr/local/go/src/runtime/netpoll.go:351
+#	0x50da06	internal/poll.(*pollDesc).wait+0x26		/usr/local/go/src/internal/poll/fd_poll_runtime.go:84
+#	0x50ea87	internal/poll.(*pollDesc).waitRead+0x2a7	/usr/local/go/src/internal/poll/fd_poll_runtime.go:89
+#	0x50ea75	internal/poll.(*FD).Read+0x295			/usr/local/go/src/internal/poll/fd_unix.go:170
+#	0x58d0e4	net.(*netFD).Read+0x24				/usr/local/go/src/net/fd_posix.go:68
+#	0x59f904	net.(*conn).Read+0x44				/usr/local/go/src/net/net.go:196
+#	0x847f8f	net/http.(*connReader).Read+0x14f		/usr/local/go/src/net/http/server.go:852
+#	0x5ba482	bufio.(*Reader).fill+0x102			/usr/local/go/src/bufio/bufio.go:113
+#	0x5ba5b1	bufio.(*Reader).Peek+0x51			/usr/local/go/src/bufio/bufio.go:152
+#	0x84e212	net/http.(*conn).serve+0x832			/usr/local/go/src/net/http/server.go:2197
+
+1 @ 0x4957aa 0x453ad7 0x4949a5 0x50da07 0x51249d 0x51248b 0x58ed89 0x5a8c7b 0x5a7f90 0x73ffc4 0x17ff4c5 0x853259 0x49d681
+#	0x4949a4	internal/poll.runtime_pollWait+0x84						/usr/local/go/src/runtime/netpoll.go:351
+#	0x50da06	internal/poll.(*pollDesc).wait+0x26						/usr/local/go/src/internal/poll/fd_poll_runtime.go:84
+#	0x51249c	internal/poll.(*pollDesc).waitRead+0x27c					/usr/local/go/src/internal/poll/fd_poll_runtime.go:89
+#	0x51248a	internal/poll.(*FD).Accept+0x26a						/usr/local/go/src/internal/poll/fd_unix.go:618
+#	0x58ed88	net.(*netFD).accept+0x28							/usr/local/go/src/net/fd_unix.go:149
+#	0x5a8c7a	net.(*TCPListener).accept+0x1a							/usr/local/go/src/net/tcpsock_posix.go:159
+#	0x5a7f8f	net.(*TCPListener).Accept+0x2f							/usr/local/go/src/net/tcpsock.go:387
+#	0x73ffc3	crypto/tls.(*listener).Accept+0x23						/usr/local/go/src/crypto/tls/tls.go:78
+#	0x17ff4c4	github.com/caddyserver/caddy/v2/modules/caddyhttp.(*http2Listener).Accept+0x24	/go/pkg/mod/github.com/caddyserver/caddy/v2@v2.11.9/modules/caddyhttp/http2listener.go:34
+#	0x853258	net/http.(*Server).Serve+0x378							/usr/local/go/src/net/http/server.go:3578
+
+1 @ 0x4957aa 0x453ad7 0x4949a5 0x50da07 0x51249d 0x51248b 0x58ed89 0x5af9d6 0x5ae610 0x853259 0xc0c1c9 0x49d681
+#	0x4949a4	internal/poll.runtime_pollWait+0x84					/usr/local/go/src/runtime/netpoll.go:351
+#	0x50da06	internal/poll.(*pollDesc).wait+0x26					/usr/local/go/src/internal/poll/fd_poll_runtime.go:84
+#	0x51249c	internal/poll.(*pollDesc).waitRead+0x27c				/usr/local/go/src/internal/poll/fd_poll_runtime.go:89
+#	0x51248a	internal/poll.(*FD).Accept+0x26a					/usr/local/go/src/internal/poll/fd_unix.go:618
+#	0x58ed88	net.(*netFD).accept+0x28						/usr/local/go/src/net/fd_unix.go:149
+#	0x5af9d5	net.(*UnixListener).accept+0x15						/usr/local/go/src/net/unixsock_posix.go:172
+#	0x5ae60f	net.(*UnixListener).Accept+0x2f						/usr/local/go/src/net/unixsock.go:275
+#	0x853258	net/http.(*Server).Serve+0x378						/usr/local/go/src/net/http/server.go:3578
+#	0xc0c1c8	github.com/caddyserver/caddy/v2.replaceLocalAdminServer.func2+0x128	/go/pkg/mod/github.com/caddyserver/caddy/v2@v2.11.9/admin.go:444
+
+1 @ 0x4957aa 0x453ad7 0x4949a5 0x50da07 0x512f27 0x512f10 0x5a3696 0x93d8d0 0x93e805 0x945da5 0x945d98 0xba3c22 0xba63f5 0xbae885 0x49d681
+#	0x4949a4	internal/poll.runtime_pollWait+0x84				/usr/local/go/src/runtime/netpoll.go:351
+#	0x50da06	internal/poll.(*pollDesc).wait+0x26				/usr/local/go/src/internal/poll/fd_poll_runtime.go:84
+#	0x512f26	internal/poll.(*pollDesc).waitRead+0x126			/usr/local/go/src/internal/poll/fd_poll_runtime.go:89
+#	0x512f0f	internal/poll.(*FD).RawRead+0x10f				/usr/local/go/src/internal/poll/fd_unix.go:715
+#	0x5a3695	net.(*rawConn).Read+0x35					/usr/local/go/src/net/rawconn.go:44
+#	0x93d8cf	golang.org/x/net/internal/socket.(*syscaller).recvmmsg+0x6f	/go/pkg/mod/golang.org/x/net@v0.64.0/internal/socket/mmsghdr_unix.go:120
+#	0x93e804	golang.org/x/net/internal/socket.(*Conn).recvMsgs+0x164		/go/pkg/mod/golang.org/x/net@v0.64.0/internal/socket/rawconn_mmsg.go:24
+#	0x945da4	golang.org/x/net/internal/socket.(*Conn).RecvMsgs+0x64		/go/pkg/mod/golang.org/x/net@v0.64.0/internal/socket/socket.go:272
+#	0x945d97	golang.org/x/net/ipv4.(*payloadHandler).ReadBatch+0x57		/go/pkg/mod/golang.org/x/net@v0.64.0/ipv4/batch.go:83
+#	0xba3c21	github.com/quic-go/quic-go.(*oobConn).ReadPacket+0x7a1		/go/pkg/mod/github.com/quic-go/quic-go@v0.63.0/sys_conn_oob.go:155
+#	0xba63f4	github.com/quic-go/quic-go.(*Transport).listen+0x74		/go/pkg/mod/github.com/quic-go/quic-go@v0.63.0/transport.go:531
+#	0xbae884	github.com/quic-go/quic-go.(*Transport).init.func1.1+0x64	/go/pkg/mod/github.com/quic-go/quic-go@v0.63.0/transport.go:423
+
+1 @ 0x4957aa 0x46c726 0xc90238 0xc9f5ef 0x638dfc 0x6396b0 0xc953a5 0xc95390 0x1d67def 0x45ab87 0x49d681
+#	0xc90237	github.com/caddyserver/caddy/v2/cmd.cmdRun+0xe37			/go/pkg/mod/github.com/caddyserver/caddy/v2@v2.11.9/cmd/commandfuncs.go:348
+#	0xc9f5ee	github.com/caddyserver/caddy/v2/cmd.WrapCommandFuncForCobra.1+0x2e	/go/pkg/mod/github.com/caddyserver/caddy/v2@v2.11.9/cmd/cobra.go:151
+#	0x638dfb	github.com/spf13/cobra.(*Command).execute+0xb3b				/go/pkg/mod/github.com/spf13/cobra@v1.10.2/command.go:1015
+#	0x6396af	github.com/spf13/cobra.(*Command).ExecuteC+0x44f			/go/pkg/mod/github.com/spf13/cobra@v1.10.2/command.go:1148
+#	0xc953a4	github.com/spf13/cobra.(*Command).Execute+0x64				/go/pkg/mod/github.com/spf13/cobra@v1.10.2/command.go:1071
+#	0xc9538f	github.com/caddyserver/caddy/v2/cmd.Main+0x4f				/go/pkg/mod/github.com/caddyserver/caddy/v2@v2.11.9/cmd/main.go:72
+#	0x1d67dee	main.main+0xe								/tmp/buildenv_2026-12-17-1616.4109277162/main.go:19
+#	0x45ab86	runtime.main+0x426							/usr/local/go/src/runtime/proc.go:302
+
+1 @ 0x4957aa 0x46d1d7 0x1436dbd 0x49d681
+#	0x1436dbc	github.com/caddyserver/caddy/v2/modules/caddypki.(*PKI).maintenanceForCA+0x11c	/go/pkg/mod/github.com/caddyserver/caddy/v2@v2.11.9/modules/caddypki/maintain.go:42
+
+1 @ 0x4957aa 0x46d1d7 0x14b0705 0x49d681
+#	0x14b0704	github.com/caddyserver/caddy/v2/modules/caddytls.(*TLS).keepStorageClean.func1+0x104	/go/pkg/mod/github.com/caddyserver/caddy/v2@v2.11.9/modules/caddytls/tls.go:975
+
+1 @ 0x4957aa 0x46d1d7 0x1d3f932 0x49d681
+#	0x1d3f931	github.com/davielsant/waf_teledata/dataplane/caddy/wafevents.(*Spooler).run+0x171	/src/wafevents/spool.go:161
+
+1 @ 0x4957aa 0x46d1d7 0x9e1996 0x49d681
+#	0x9e1995	github.com/caddyserver/certmagic.(*Cache).maintainAssets+0x2f5	/go/pkg/mod/github.com/caddyserver/certmagic@v0.25.6/maintain.go:69
+
+1 @ 0x4957aa 0x46d1d7 0xb9820a 0x49d681
+#	0xb98209	github.com/quic-go/quic-go.(*baseServer).run+0x109	/go/pkg/mod/github.com/quic-go/quic-go@v0.63.0/server.go:300
+
+1 @ 0x4957aa 0x46d1d7 0xb984b5 0x49d681
+#	0xb984b4	github.com/quic-go/quic-go.(*baseServer).runSendQueue+0x194	/go/pkg/mod/github.com/quic-go/quic-go@v0.63.0/server.go:313
+
+1 @ 0x4957aa 0x46d1d7 0xb98785 0xc018ce 0xc018b8 0xbd5e59 0xbd5d94 0x49d681
+#	0xb98784	github.com/quic-go/quic-go.(*baseServer).accept+0xa4			/go/pkg/mod/github.com/quic-go/quic-go@v0.63.0/server.go:335
+#	0xc018cd	github.com/quic-go/quic-go.(*EarlyListener).Accept+0x2d			/go/pkg/mod/github.com/quic-go/quic-go@v0.63.0/server.go:160
+#	0xc018b7	github.com/caddyserver/caddy/v2.(*fakeCloseQuicListener).Accept+0x17	/go/pkg/mod/github.com/caddyserver/caddy/v2@v2.11.9/listeners.go:645
+#	0xbd5e58	github.com/quic-go/quic-go/http3.(*Server).serveListener+0x58		/go/pkg/mod/github.com/quic-go/quic-go@v0.63.0/http3/server.go:310
+#	0xbd5d93	github.com/quic-go/quic-go/http3.(*Server).ServeListener+0x133		/go/pkg/mod/github.com/quic-go/quic-go@v0.63.0/http3/server.go:305
+
+1 @ 0x4957aa 0x46d1d7 0xba5baf 0x49d681
+#	0xba5bae	github.com/quic-go/quic-go.(*Transport).runSendQueue+0xee	/go/pkg/mod/github.com/quic-go/quic-go@v0.63.0/transport.go:444
+
+1 @ 0x4957aa 0x49a245 0x1d6040d 0x49d681
+#	0x49a244	time.Sleep+0x164								/usr/local/go/src/runtime/time.go:368
+#	0x1d6040c	github.com/davielsant/waf_teledata/dataplane/caddy/wafbehavior.usageLoop+0x6c	/src/dataplane/caddy/wafbehavior/usage.go:71
+

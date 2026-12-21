@@ -1,0 +1,25 @@
+File: caddy
+Build ID: 2df8415cde8314c5b9ea905a109c8425f2a38dc1
+Type: inuse_space
+Time: 2026-12-21 22:50:20 UTC
+Showing nodes accounting for 76.90MB, 100% of 76.90MB total
+      flat  flat%   sum%        cum   cum%
+   14.62MB 19.01% 19.01%    14.62MB 19.01%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+   13.07MB 16.99% 36.00%    13.07MB 16.99%  strings.(*Builder).WriteString (inline)
+       7MB  9.10% 45.10%        7MB  9.10%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    6.54MB  8.50% 53.60%     6.54MB  8.50%  internal/bytealg.MakeNoZero
+    5.50MB  7.15% 60.75%     5.50MB  7.15%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    4.50MB  5.85% 66.61%     4.50MB  5.85%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    3.50MB  4.55% 71.16%        9MB 11.70%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+       3MB  3.90% 75.06%        3MB  3.90%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+       3MB  3.90% 78.96%     5.50MB  7.15%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    2.50MB  3.25% 82.21%     2.50MB  3.25%  strings.(*Builder).WriteByte (inline)
+       2MB  2.60% 84.82%        2MB  2.60%  github.com/corazawaf/coraza/v3/internal/corazawaf.NewRule (inline)
+    1.50MB  1.95% 86.77%    43.04MB 55.97%  github.com/corazawaf/coraza/v3/internal/seclang.ParseRule
+    1.50MB  1.95% 88.72%     1.50MB  1.95%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+    1.04MB  1.35% 90.07%     1.04MB  1.35%  slices.Grow[go.shape.[]uint8,go.shape.uint8] (inline)
+       1MB  1.30% 91.37%        1MB  1.30%  github.com/corazawaf/coraza/v3/internal/actions.(*tagFn).Init
+    0.60MB  0.79% 92.16%     0.60MB  0.79%  reflect.compiledTypelinks
+    0.51MB  0.67% 92.82%     0.51MB  0.67%  github.com/alecthomas/chroma/v2.TypeRemappingLexer
+    0.51MB  0.67% 93.49%     0.51MB  0.67%  github.com/corazawaf/libinjection-go.map.init.0
+    0.50MB  0.65% 94.14%     0.50MB  0.65%  math/rand.newSource (inline)

@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 19:53:00 UTC
+Showing nodes accounting for 129.57MB, 93.75% of 138.20MB total
+Dropped 74 nodes (cum <= 0.69MB)
+      flat  flat%   sum%        cum   cum%
+   49.30MB 35.67% 35.67%    52.30MB 37.84%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   19.56MB 14.16% 49.83%    19.56MB 14.16%  strings.(*Builder).WriteString (inline)
+   10.44MB  7.56% 57.38%    10.44MB  7.56%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+       8MB  5.79% 63.17%       10MB  7.24%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    7.48MB  5.41% 68.58%     7.48MB  5.41%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    5.54MB  4.01% 72.59%     5.54MB  4.01%  internal/bytealg.MakeNoZero
+    4.50MB  3.26% 75.85%     4.50MB  3.26%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    3.50MB  2.53% 78.38%     3.50MB  2.53%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+       3MB  2.17% 80.55%        3MB  2.17%  strings.(*Builder).WriteByte (inline)
+       3MB  2.17% 82.72%        3MB  2.17%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+       3MB  2.17% 84.89%        3MB  2.17%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+       2MB  1.45% 86.34%    98.54MB 71.30%  github.com/corazawaf/coraza/v3/internal/seclang.ParseRule
+       2MB  1.45% 87.79%       12MB  8.68%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+       2MB  1.45% 89.24%        2MB  1.45%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product
+    1.03MB  0.74% 89.98%     1.03MB  0.74%  github.com/corazawaf/libinjection-go.map.init.0
+       1MB  0.72% 90.70%        1MB  0.72%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.union (inline)
+       1MB  0.72% 91.43%        1MB  0.72%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).SetOperator
+       1MB  0.72% 92.15%        1MB  0.72%  github.com/corazawaf/coraza/v3/internal/operators.(*intArg).parse

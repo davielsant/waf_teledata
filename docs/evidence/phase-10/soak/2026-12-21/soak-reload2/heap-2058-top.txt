@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 20:58:19 UTC
+Showing nodes accounting for 130.76MB, 94.90% of 137.79MB total
+Dropped 42 nodes (cum <= 0.69MB)
+      flat  flat%   sum%        cum   cum%
+   56.34MB 40.89% 40.89%    58.84MB 42.71%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   16.55MB 12.01% 52.91%    16.55MB 12.01%  strings.(*Builder).WriteString (inline)
+   11.84MB  8.59% 61.50%    11.84MB  8.59%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    7.48MB  5.43% 66.92%     7.48MB  5.43%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+       6MB  4.36% 71.28%        6MB  4.36%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    5.03MB  3.65% 74.93%     5.03MB  3.65%  internal/bytealg.MakeNoZero
+       5MB  3.63% 78.56%        8MB  5.81%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    4.50MB  3.27% 81.83%     4.50MB  3.27%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+       3MB  2.18% 84.00%        3MB  2.18%  strings.(*Builder).WriteByte (inline)
+       3MB  2.18% 86.18%        3MB  2.18%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+       2MB  1.45% 87.63%        2MB  1.45%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).SetOperator
+       2MB  1.45% 89.08%       10MB  7.26%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+    1.50MB  1.09% 90.17%     1.50MB  1.09%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.union (inline)
+    1.27MB  0.92% 91.10%     1.27MB  0.92%  bytes.growSlice
+    1.03MB  0.74% 91.84%     1.03MB  0.74%  github.com/corazawaf/libinjection-go.map.init.0
+       1MB  0.73% 92.57%        1MB  0.73%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+       1MB  0.73% 93.29%        1MB  0.73%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddTransformation
+       1MB  0.73% 94.02%    12.69MB  9.21%  github.com/corazawaf/coraza/v3/internal/memoize.(*Memoizer).Do.func1

@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 14:30:10 UTC
+Showing nodes accounting for 188.29MB, 95.13% of 197.93MB total
+Dropped 128 nodes (cum <= 0.99MB)
+      flat  flat%   sum%        cum   cum%
+   76.97MB 38.89% 38.89%    80.47MB 40.66%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   27.11MB 13.69% 52.58%    27.11MB 13.69%  strings.(*Builder).WriteString (inline)
+   16.01MB  8.09% 60.67%    16.01MB  8.09%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+   10.04MB  5.07% 65.74%    10.04MB  5.07%  internal/bytealg.MakeNoZero
+       9MB  4.55% 70.29%        9MB  4.55%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    8.98MB  4.54% 74.83%     8.98MB  4.54%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    6.50MB  3.28% 78.11%     6.50MB  3.28%  strings.(*Builder).WriteByte (inline)
+       6MB  3.03% 81.14%    12.50MB  6.32%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    5.50MB  2.78% 83.92%       18MB  9.10%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+    3.50MB  1.77% 85.69%     3.50MB  1.77%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+    3.50MB  1.77% 87.46%     3.50MB  1.77%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+       3MB  1.52% 88.98%        3MB  1.52%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+       2MB  1.01% 89.99%        2MB  1.01%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product
+       2MB  1.01% 91.00%        2MB  1.01%  github.com/corazawaf/coraza/v3/internal/actions.(*tagFn).Init
+    1.50MB  0.76% 91.76%     1.50MB  0.76%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.union (inline)
+    1.50MB  0.76% 92.51%   144.21MB 72.86%  github.com/corazawaf/coraza/v3/internal/seclang.ParseRule
+    1.50MB  0.76% 93.27%     1.50MB  0.76%  github.com/corazawaf/coraza/v3/internal/corazawaf.NewRule (inline)
+    1.15MB  0.58% 93.85%     1.65MB  0.83%  github.com/davielsant/waf_teledata/dataplane/intel.Parse

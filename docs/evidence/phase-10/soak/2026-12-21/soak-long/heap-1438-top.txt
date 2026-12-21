@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 14:38:10 UTC
+Showing nodes accounting for 116.49MB, 95.08% of 122.51MB total
+Dropped 38 nodes (cum <= 0.61MB)
+      flat  flat%   sum%        cum   cum%
+   48.29MB 39.42% 39.42%    51.79MB 42.28%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   11.04MB  9.01% 48.43%    11.04MB  9.01%  strings.(*Builder).WriteString (inline)
+    9.75MB  7.96% 56.39%     9.75MB  7.96%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    7.48MB  6.10% 62.49%     7.48MB  6.10%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+       7MB  5.71% 68.21%        9MB  7.35%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    4.53MB  3.70% 71.91%     4.53MB  3.70%  internal/bytealg.MakeNoZero
+       3MB  2.45% 74.35%        3MB  2.45%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    2.50MB  2.04% 76.40%     2.50MB  2.04%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+    2.50MB  2.04% 78.44%     2.50MB  2.04%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    2.50MB  2.04% 80.48%     2.50MB  2.04%  strings.(*Builder).WriteByte (inline)
+    2.50MB  2.04% 82.52%    11.50MB  9.39%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+       2MB  1.63% 84.15%        2MB  1.63%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).SetOperator
+       2MB  1.63% 85.78%        2MB  1.63%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+       2MB  1.63% 87.42%        2MB  1.63%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product
+    1.50MB  1.23% 88.64%     1.50MB  1.23%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.union (inline)
+    1.50MB  1.23% 89.87%    94.03MB 76.75%  github.com/corazawaf/coraza/v3/internal/seclang.ParseRule
+    1.15MB  0.94% 90.80%     1.15MB  0.94%  github.com/davielsant/waf_teledata/dataplane/intel.Parse
+    1.03MB  0.84% 91.64%     1.03MB  0.84%  github.com/corazawaf/libinjection-go.map.init.0

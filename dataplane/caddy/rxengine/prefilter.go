@@ -33,11 +33,12 @@ const (
 )
 
 // prefilter is the compiled necessary condition of one pattern. A nil *prefilter means "no
-// constraint" (always run RE2).
+// constraint" (always run RE2). It is immutable once built, so one value is shared by every rule and
+// WAF instance with the same pattern (prefilterFor).
 type prefilter struct {
-	lits    []string      // lower-case ASCII; at least one occurs in every match
-	byFirst [256][]string // lits bucketed by first byte, for larger sets
-	small   bool          // few literals: plain strings.Contains
+	lits    []string       // lower-case ASCII; at least one occurs in every match
+	byFirst *[256][]string // lits bucketed by first byte, built only for larger sets
+	small   bool           // few literals: plain strings.Contains
 }
 
 // mayMatch reports whether the pattern can match value. false is only returned when no required
@@ -105,8 +106,11 @@ func newPrefilter(pattern string) *prefilter {
 		return nil
 	}
 	p := &prefilter{lits: set, small: len(set) <= 8}
-	for _, l := range set {
-		p.byFirst[l[0]] = append(p.byFirst[l[0]], l)
+	if !p.small {
+		p.byFirst = new([256][]string)
+		for _, l := range set {
+			p.byFirst[l[0]] = append(p.byFirst[l[0]], l)
+		}
 	}
 	return p
 }

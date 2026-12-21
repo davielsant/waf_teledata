@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 20:18:17 UTC
+Showing nodes accounting for 135.14MB, 93.35% of 144.78MB total
+Dropped 66 nodes (cum <= 0.72MB)
+      flat  flat%   sum%        cum   cum%
+   55.84MB 38.57% 38.57%    58.84MB 40.64%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   12.06MB  8.33% 46.90%    12.06MB  8.33%  strings.(*Builder).WriteString (inline)
+    9.75MB  6.73% 53.63%     9.75MB  6.73%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    7.48MB  5.16% 58.79%     7.48MB  5.16%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    5.53MB  3.82% 62.61%     5.53MB  3.82%  internal/bytealg.MakeNoZero
+       5MB  3.45% 66.07%     8.50MB  5.87%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+       4MB  2.76% 68.83%        4MB  2.76%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+       4MB  2.76% 71.59%        4MB  2.76%  strings.(*Builder).WriteByte (inline)
+    3.67MB  2.53% 74.13%     3.67MB  2.53%  bytes.growSlice
+    3.50MB  2.42% 76.54%   104.07MB 71.88%  github.com/corazawaf/coraza/v3/internal/seclang.ParseRule
+       3MB  2.07% 78.62%        3MB  2.07%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    2.50MB  1.73% 80.34%       11MB  7.60%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+    2.50MB  1.73% 82.07%     2.50MB  1.73%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product
+    2.08MB  1.44% 83.51%     2.08MB  1.44%  net/http/internal/http2.(*Framer).startWriteDataPadded
+       2MB  1.38% 84.89%        2MB  1.38%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+       2MB  1.38% 86.27%        2MB  1.38%  github.com/corazawaf/coraza/v3/internal/actions.(*tagFn).Init
+       2MB  1.38% 87.65%        2MB  1.38%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+    1.50MB  1.04% 88.69%     1.50MB  1.04%  crypto/internal/fips140/aes/gcm.NewGCMForTLS13

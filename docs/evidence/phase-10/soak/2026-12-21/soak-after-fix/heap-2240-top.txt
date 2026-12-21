@@ -1,0 +1,25 @@
+File: caddy
+Build ID: 2df8415cde8314c5b9ea905a109c8425f2a38dc1
+Type: inuse_space
+Time: 2026-12-21 22:40:23 UTC
+Showing nodes accounting for 113.15MB, 92.89% of 121.81MB total
+Dropped 119 nodes (cum <= 0.61MB)
+      flat  flat%   sum%        cum   cum%
+   19.59MB 16.08% 16.08%    19.59MB 16.08%  strings.(*Builder).WriteString (inline)
+   16.71MB 13.72% 29.80%    16.71MB 13.72%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+   13.57MB 11.14% 40.94%    13.57MB 11.14%  internal/bytealg.MakeNoZero
+   11.50MB  9.44% 50.38%       16MB 13.14%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+       7MB  5.74% 56.13%        7MB  5.74%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    5.50MB  4.52% 60.64%     5.50MB  4.52%  strings.(*Builder).WriteByte (inline)
+    5.50MB  4.52% 65.16%     5.50MB  4.52%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    4.07MB  3.35% 68.50%     4.07MB  3.35%  bytes.growSlice
+       4MB  3.28% 71.79%        4MB  3.28%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    3.50MB  2.87% 74.66%    19.50MB 16.01%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+    2.60MB  2.13% 76.80%     2.60MB  2.13%  net/http/internal/http2.(*Framer).startWriteDataPadded
+    2.50MB  2.05% 78.85%    62.08MB 50.96%  github.com/corazawaf/coraza/v3/internal/seclang.ParseRule
+       2MB  1.64% 80.49%        2MB  1.64%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+       2MB  1.64% 82.13%        2MB  1.64%  github.com/corazawaf/coraza/v3/internal/actions.(*tagFn).Init
+    1.50MB  1.23% 83.37%     1.50MB  1.23%  crypto/tls.Server (inline)
+    1.50MB  1.23% 84.60%     1.50MB  1.23%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+    1.04MB  0.86% 85.46%     1.04MB  0.86%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).transformArgBudget
+    1.03MB  0.84% 86.30%     1.03MB  0.84%  github.com/corazawaf/coraza/v3/internal/collections.(*Map).FindAll

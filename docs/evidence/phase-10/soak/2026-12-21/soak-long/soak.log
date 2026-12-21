@@ -1,0 +1,19 @@
+2026-12-21T14:38:01Z site soak-resp: 422 {'error': 'site 13: invalid or duplicate name "soak-resp"'}
+2026-12-21T14:38:01Z site soak-ws: 422 {'error': 'site 13: invalid or duplicate name "soak-ws"'}
+2026-12-21T14:38:07Z publish 20261221T143801Z-000 applied=True
+2026-12-21T14:38:07Z ready; traffic window 1797864487..1797878887, end 1797880687
+2026-12-21T15:18:12Z site soak-resp: 401 {'error': 'not authenticated'}
+2026-12-21T15:18:12Z publish None applied=False
+2026-12-21T15:48:12Z site soak-resp: 401 {'error': 'not authenticated'}
+2026-12-21T15:48:12Z publish None applied=False
+2026-12-21T16:18:12Z site soak-resp: 401 {'error': 'not authenticated'}
+2026-12-21T16:18:12Z publish None applied=False
+2026-12-21T16:48:15Z site soak-resp: 401 {'error': 'not authenticated'}
+2026-12-21T16:48:15Z publish None applied=False
+2026-12-21T17:18:12Z site soak-resp: 401 {'error': 'not authenticated'}
+2026-12-21T17:18:12Z publish None applied=False
+2026-12-21T17:49:21Z site soak-resp: 401 {'error': 'not authenticated'}
+2026-12-21T17:49:21Z publish None applied=False
+2026-12-21T18:19:32Z site soak-resp: 401 {'error': 'not authenticated'}
+2026-12-21T18:19:32Z publish None applied=False
+2026-12-21T19:19:45Z done; 7 reloads

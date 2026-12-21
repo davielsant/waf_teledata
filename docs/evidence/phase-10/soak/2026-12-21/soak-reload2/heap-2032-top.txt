@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 20:33:01 UTC
+Showing nodes accounting for 129.99MB, 93.79% of 138.60MB total
+Dropped 74 nodes (cum <= 0.69MB)
+      flat  flat%   sum%        cum   cum%
+   50.81MB 36.66% 36.66%    53.31MB 38.46%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   11.04MB  7.96% 44.62%    11.04MB  7.96%  strings.(*Builder).WriteString (inline)
+   10.44MB  7.53% 52.15%    10.44MB  7.53%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    7.48MB  5.39% 57.55%     7.48MB  5.39%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    5.53MB  3.99% 61.54%     5.53MB  3.99%  internal/bytealg.MakeNoZero
+       5MB  3.61% 65.14%     7.50MB  5.41%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+       5MB  3.61% 68.75%    12.50MB  9.02%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+    4.51MB  3.26% 72.01%     4.51MB  3.26%  vendor/golang.org/x/net/http2/hpack.(*headerFieldTable).addEntry (inline)
+    4.16MB  3.00% 75.01%     4.16MB  3.00%  net/http/internal/http2.(*Framer).startWriteDataPadded
+       3MB  2.17% 77.17%        3MB  2.17%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+       3MB  2.16% 79.34%        3MB  2.16%  strings.(*Builder).WriteByte (inline)
+       3MB  2.16% 81.50%        3MB  2.16%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    2.78MB  2.01% 83.51%     2.78MB  2.01%  bytes.growSlice
+    2.50MB  1.80% 85.31%     2.50MB  1.80%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+       2MB  1.44% 86.76%        2MB  1.44%  github.com/corazawaf/coraza/v3/internal/corazawaf.NewRule (inline)
+       2MB  1.44% 88.20%        2MB  1.44%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product
+    1.50MB  1.08% 89.28%    95.03MB 68.57%  github.com/corazawaf/coraza/v3/internal/seclang.ParseRule
+    1.50MB  1.08% 90.36%     1.50MB  1.08%  github.com/corazawaf/coraza/v3/internal/actions.setvar

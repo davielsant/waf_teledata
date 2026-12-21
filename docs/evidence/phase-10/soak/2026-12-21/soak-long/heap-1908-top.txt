@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 19:08:50 UTC
+Showing nodes accounting for 114.84MB, 94.55% of 121.46MB total
+Dropped 55 nodes (cum <= 0.61MB)
+      flat  flat%   sum%        cum   cum%
+   48.29MB 39.76% 39.76%    51.79MB 42.64%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   10.54MB  8.68% 48.44%    10.54MB  8.68%  strings.(*Builder).WriteString (inline)
+    9.75MB  8.03% 56.46%     9.75MB  8.03%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    7.48MB  6.16% 62.62%     7.48MB  6.16%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+       7MB  5.76% 68.39%        9MB  7.41%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    4.53MB  3.73% 72.12%     4.53MB  3.73%  internal/bytealg.MakeNoZero
+       3MB  2.47% 74.59%        3MB  2.47%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    2.50MB  2.06% 76.65%     2.50MB  2.06%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+    2.50MB  2.06% 78.71%     2.50MB  2.06%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    2.50MB  2.06% 80.76%     2.50MB  2.06%  strings.(*Builder).WriteByte (inline)
+    2.50MB  2.06% 82.82%    11.50MB  9.47%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+       2MB  1.65% 84.47%        2MB  1.65%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).SetOperator
+       2MB  1.65% 86.12%        2MB  1.65%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+       2MB  1.65% 87.76%        2MB  1.65%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product
+    1.50MB  1.24% 89.00%     1.50MB  1.24%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.union (inline)
+    1.50MB  1.24% 90.24%    94.03MB 77.41%  github.com/corazawaf/coraza/v3/internal/seclang.ParseRule
+    1.03MB  0.84% 91.08%     1.03MB  0.84%  github.com/corazawaf/libinjection-go.map.init.0
+       1MB  0.82% 91.90%        1MB  0.82%  github.com/corazawaf/coraza/v3/internal/operators.(*intArg).parse

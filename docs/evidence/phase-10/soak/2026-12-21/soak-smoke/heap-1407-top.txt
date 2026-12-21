@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 14:07:50 UTC
+Showing nodes accounting for 83.82MB, 100% of 83.82MB total
+      flat  flat%   sum%        cum   cum%
+   27.17MB 32.41% 32.41%    28.67MB 34.20%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   11.55MB 13.78% 46.19%    11.55MB 13.78%  strings.(*Builder).WriteString (inline)
+    8.98MB 10.71% 56.90%     8.98MB 10.71%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    6.27MB  7.48% 64.37%     6.27MB  7.48%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    3.50MB  4.18% 68.55%     3.50MB  4.18%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    2.51MB  2.99% 71.54%     2.51MB  2.99%  internal/bytealg.MakeNoZero
+    2.50MB  2.98% 74.52%     2.50MB  2.98%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    2.50MB  2.98% 77.51%        4MB  4.77%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+       2MB  2.39% 79.89%        6MB  7.16%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+    1.50MB  1.79% 81.68%     1.50MB  1.79%  strings.(*Builder).WriteByte (inline)
+    1.15MB  1.37% 83.05%     1.65MB  1.97%  github.com/davielsant/waf_teledata/dataplane/intel.Parse
+    1.03MB  1.23% 84.28%     1.03MB  1.23%  regexp.(*bitState).reset
+    1.03MB  1.22% 85.51%     1.03MB  1.22%  github.com/corazawaf/libinjection-go.map.init.0
+       1MB  1.19% 86.70%        1MB  1.19%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product
+       1MB  1.19% 87.89%        1MB  1.19%  github.com/corazawaf/coraza/v3/internal/actions.(*tagFn).Init
+       1MB  1.19% 89.09%        1MB  1.19%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+    0.72MB  0.85% 89.94%     0.72MB  0.85%  github.com/davielsant/waf_teledata/dataplane/caddy/wafevents.SpoolerFor
+    0.72MB  0.85% 90.79%     0.72MB  0.85%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addDenseState (inline)
+    0.60MB  0.72% 91.51%     0.60MB  0.72%  reflect.compiledTypelinks

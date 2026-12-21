@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 14:28:11 UTC
+Showing nodes accounting for 188.78MB, 94.65% of 199.44MB total
+Dropped 128 nodes (cum <= 1MB)
+      flat  flat%   sum%        cum   cum%
+   72.45MB 36.33% 36.33%    75.45MB 37.83%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   31.61MB 15.85% 52.18%    31.61MB 15.85%  strings.(*Builder).WriteString (inline)
+   16.01MB  8.03% 60.21%    16.01MB  8.03%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+   10.04MB  5.04% 65.24%    10.04MB  5.04%  internal/bytealg.MakeNoZero
+    8.98MB  4.50% 69.74%     8.98MB  4.50%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    7.50MB  3.76% 73.50%    13.50MB  6.77%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+       7MB  3.51% 77.01%        7MB  3.51%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    6.50MB  3.26% 80.27%     6.50MB  3.26%  strings.(*Builder).WriteByte (inline)
+       6MB  3.01% 83.28%    19.50MB  9.78%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+    4.50MB  2.26% 85.54%     4.50MB  2.26%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+    3.50MB  1.75% 87.29%     3.50MB  1.75%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+       3MB  1.50% 88.80%        3MB  1.50%  github.com/corazawaf/coraza/v3/internal/actions.(*tagFn).Init
+    2.50MB  1.25% 90.05%     2.50MB  1.25%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+       2MB  1.00% 91.06%        2MB  1.00%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product
+    1.15MB  0.58% 91.63%     1.65MB  0.83%  github.com/davielsant/waf_teledata/dataplane/intel.Parse
+    1.03MB  0.51% 92.15%     1.03MB  0.51%  github.com/corazawaf/libinjection-go.map.init.0
+       1MB   0.5% 92.65%        1MB   0.5%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.union (inline)
+       1MB   0.5% 93.15%   140.69MB 70.54%  github.com/corazawaf/coraza/v3/internal/seclang.ParseRule

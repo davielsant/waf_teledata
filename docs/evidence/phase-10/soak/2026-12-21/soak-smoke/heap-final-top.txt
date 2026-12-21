@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 14:13:49 UTC
+Showing nodes accounting for 137.21MB, 93.43% of 146.87MB total
+Dropped 121 nodes (cum <= 0.73MB)
+      flat  flat%   sum%        cum   cum%
+   58.36MB 39.73% 39.73%    59.86MB 40.76%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   18.58MB 12.65% 52.38%    18.58MB 12.65%  strings.(*Builder).WriteString (inline)
+   11.14MB  7.58% 59.97%    11.14MB  7.58%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    8.98MB  6.11% 66.08%     8.98MB  6.11%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    6.53MB  4.45% 70.53%     6.53MB  4.45%  internal/bytealg.MakeNoZero
+       5MB  3.41% 73.93%        5MB  3.41%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    3.50MB  2.38% 76.32%     3.50MB  2.38%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+    3.50MB  2.38% 78.70%     3.50MB  2.38%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+       3MB  2.04% 80.74%        5MB  3.40%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+       3MB  2.04% 82.79%        8MB  5.45%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+    2.50MB  1.70% 84.49%     2.50MB  1.70%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).SetOperator
+    2.42MB  1.65% 86.14%     2.42MB  1.65%  bytes.growSlice
+       2MB  1.36% 87.50%        2MB  1.36%  strings.(*Builder).WriteByte (inline)
+    1.50MB  1.02% 88.52%     1.50MB  1.02%  github.com/corazawaf/coraza/v3/internal/actions.(*tagFn).Init
+    1.15MB  0.78% 89.30%     1.65MB  1.12%  github.com/davielsant/waf_teledata/dataplane/intel.Parse
+    1.03MB   0.7% 90.00%     1.03MB   0.7%  regexp.(*bitState).reset
+    1.03MB   0.7% 90.70%     1.03MB   0.7%  github.com/corazawaf/libinjection-go.map.init.0
+       1MB  0.68% 91.38%        1MB  0.68%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product

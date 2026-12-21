@@ -1,0 +1,25 @@
+File: caddy
+Build ID: 2df8415cde8314c5b9ea905a109c8425f2a38dc1
+Type: inuse_space
+Time: 2026-12-21 22:20:19 UTC
+Showing nodes accounting for 80.11MB, 100% of 80.11MB total
+      flat  flat%   sum%        cum   cum%
+   15.32MB 19.12% 19.12%    15.32MB 19.12%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+   12.57MB 15.69% 34.81%    12.57MB 15.69%  strings.(*Builder).WriteString (inline)
+    8.56MB 10.68% 45.50%     8.56MB 10.68%  internal/bytealg.MakeNoZero
+       7MB  8.73% 54.23%        7MB  8.73%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    6.50MB  8.12% 62.34%     6.50MB  8.12%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    5.50MB  6.87% 69.21%     5.50MB  6.87%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    3.50MB  4.37% 73.58%     3.50MB  4.37%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+       3MB  3.75% 77.33%        5MB  6.24%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    2.50MB  3.12% 80.45%     7.50MB  9.36%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+       2MB  2.50% 82.94%        2MB  2.50%  strings.(*Builder).WriteByte (inline)
+       1MB  1.25% 84.19%    45.57MB 56.88%  github.com/corazawaf/coraza/v3/internal/seclang.ParseRule
+       1MB  1.25% 85.44%        1MB  1.25%  github.com/corazawaf/coraza/v3/internal/memoize.(*Memoizer).addOwner
+       1MB  1.25% 86.69%        1MB  1.25%  github.com/corazawaf/coraza/v3/internal/actions.(*tagFn).Init
+       1MB  1.25% 87.94%        1MB  1.25%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).SetOperator
+    0.60MB  0.75% 88.69%     0.60MB  0.75%  reflect.compiledTypelinks
+    0.52MB  0.64% 89.34%     0.52MB  0.64%  regexp.(*bitState).reset
+    0.51MB  0.64% 89.98%     0.51MB  0.64%  github.com/alecthomas/chroma/v2.TypeRemappingLexer
+    0.51MB  0.64% 90.62%     0.51MB  0.64%  github.com/corazawaf/libinjection-go.map.init.0
+    0.51MB  0.63% 91.25%     0.51MB  0.63%  fmt.(*buffer).writeString (inline)

@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 14:24:11 UTC
+Showing nodes accounting for 139.66MB, 92.60% of 150.81MB total
+Dropped 109 nodes (cum <= 0.75MB)
+      flat  flat%   sum%        cum   cum%
+   59.36MB 39.36% 39.36%    61.37MB 40.69%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   21.08MB 13.98% 53.35%    21.08MB 13.98%  strings.(*Builder).WriteString (inline)
+   12.53MB  8.31% 61.65%    12.53MB  8.31%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    8.98MB  5.95% 67.61%     8.98MB  5.95%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    5.50MB  3.65% 71.25%     5.50MB  3.65%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+       5MB  3.32% 74.57%        9MB  5.97%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    4.52MB  3.00% 77.57%     4.52MB  3.00%  internal/bytealg.MakeNoZero
+       4MB  2.65% 80.22%       13MB  8.62%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+       4MB  2.65% 82.87%        4MB  2.65%  strings.(*Builder).WriteByte (inline)
+    3.50MB  2.32% 85.19%     3.50MB  2.32%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    2.50MB  1.66% 86.85%     2.50MB  1.66%  github.com/corazawaf/coraza/v3/internal/actions.(*tagFn).Init
+       2MB  1.33% 88.18%        2MB  1.33%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+    1.50MB  0.99% 89.17%     1.50MB  0.99%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product
+    1.50MB  0.99% 90.17%     1.50MB  0.99%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).SetOperator
+    1.15MB  0.76% 90.93%     1.65MB  1.09%  github.com/davielsant/waf_teledata/dataplane/intel.Parse
+    1.03MB  0.68% 91.61%     1.03MB  0.68%  github.com/corazawaf/libinjection-go.map.init.0
+       1MB  0.66% 92.27%        2MB  1.33%  github.com/corazawaf/coraza/v3/internal/seclang.(*RuleParser).ParseVariables
+    0.50MB  0.33% 92.60%    78.06MB 51.76%  github.com/corazawaf/coraza/v3/internal/seclang.(*RuleParser).ParseOperator

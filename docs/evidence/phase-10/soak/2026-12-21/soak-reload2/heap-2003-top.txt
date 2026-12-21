@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 20:03:49 UTC
+Showing nodes accounting for 152.41MB, 94.30% of 161.63MB total
+Dropped 68 nodes (cum <= 0.81MB)
+      flat  flat%   sum%        cum   cum%
+   49.30MB 30.50% 30.50%    52.30MB 32.36%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   19.56MB 12.10% 42.60%    19.56MB 12.10%  strings.(*Builder).WriteString (inline)
+   10.44MB  6.46% 49.07%    10.44MB  6.46%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+       8MB  4.95% 54.02%       10MB  6.19%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    7.48MB  4.63% 58.64%     7.48MB  4.63%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    5.54MB  3.43% 62.07%     5.54MB  3.43%  internal/bytealg.MakeNoZero
+    4.95MB  3.06% 65.13%     4.95MB  3.06%  bytes.growSlice
+    4.50MB  2.78% 67.91%     4.50MB  2.78%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    3.57MB  2.21% 70.12%     3.57MB  2.21%  github.com/corazawaf/coraza/v3/internal/collections.(*NamedCollectionNames).FindAll
+    3.50MB  2.17% 72.29%     3.50MB  2.17%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+    3.10MB  1.92% 74.21%     3.10MB  1.92%  net/http/internal/http2.(*Framer).startWriteDataPadded
+    3.01MB  1.86% 76.07%     3.01MB  1.86%  vendor/golang.org/x/net/http2/hpack.(*headerFieldTable).addEntry (inline)
+       3MB  1.86% 77.93%        3MB  1.86%  strings.(*Builder).WriteByte (inline)
+       3MB  1.86% 79.78%        3MB  1.86%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+       3MB  1.86% 81.64%        3MB  1.86%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    2.68MB  1.66% 83.30%     2.68MB  1.66%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).transformArgBudget
+    2.01MB  1.24% 84.54%     7.11MB  4.40%  github.com/corazawaf/coraza/v3/internal/collections.(*ConcatKeyed).FindAll
+       2MB  1.24% 85.78%    98.54MB 60.96%  github.com/corazawaf/coraza/v3/internal/seclang.ParseRule

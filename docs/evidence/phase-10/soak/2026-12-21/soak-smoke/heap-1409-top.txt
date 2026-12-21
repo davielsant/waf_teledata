@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 14:09:49 UTC
+Showing nodes accounting for 87.60MB, 100% of 87.60MB total
+      flat  flat%   sum%        cum   cum%
+   27.17MB 31.01% 31.01%    28.67MB 32.73%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   11.55MB 13.18% 44.20%    11.55MB 13.18%  strings.(*Builder).WriteString (inline)
+    8.98MB 10.25% 54.44%     8.98MB 10.25%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+    6.27MB  7.15% 61.60%     6.27MB  7.15%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    3.50MB  4.00% 65.59%     3.50MB  4.00%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    2.51MB  2.86% 68.45%     2.51MB  2.86%  internal/bytealg.MakeNoZero
+    2.50MB  2.85% 71.31%     2.50MB  2.85%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    2.50MB  2.85% 74.16%        4MB  4.57%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+       2MB  2.28% 76.45%        6MB  6.85%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+    1.77MB  2.02% 78.47%     1.77MB  2.02%  bytes.growSlice
+    1.50MB  1.71% 80.18%     1.50MB  1.71%  strings.(*Builder).WriteByte (inline)
+    1.15MB  1.31% 81.49%     1.65MB  1.88%  github.com/davielsant/waf_teledata/dataplane/intel.Parse
+    1.03MB  1.18% 82.67%     1.03MB  1.18%  regexp.(*bitState).reset
+    1.03MB  1.17% 83.84%     1.03MB  1.17%  github.com/corazawaf/libinjection-go.map.init.0
+    1.01MB  1.16% 85.00%     1.01MB  1.16%  net/http/internal/http2.NewFramer.func2
+       1MB  1.14% 86.14%        1MB  1.14%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product
+       1MB  1.14% 87.28%        1MB  1.14%  github.com/corazawaf/coraza/v3/internal/actions.(*tagFn).Init
+       1MB  1.14% 88.42%        1MB  1.14%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+    0.72MB  0.82% 89.24%     0.72MB  0.82%  github.com/davielsant/waf_teledata/dataplane/caddy/wafevents.SpoolerFor

@@ -1,0 +1,25 @@
+File: caddy
+Build ID: bca60b6ef841ceca292349e3d17a7e3bc73f9323
+Type: inuse_space
+Time: 2026-12-21 18:38:46 UTC
+Showing nodes accounting for 131.27MB, 94.53% of 138.87MB total
+Dropped 71 nodes (cum <= 0.69MB)
+      flat  flat%   sum%        cum   cum%
+   48.29MB 34.77% 34.77%    51.79MB 37.30%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.newPrefilter
+   11.04MB  7.95% 42.73%    11.04MB  7.95%  strings.(*Builder).WriteString (inline)
+    9.75MB  7.02% 49.75%     9.75MB  7.02%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*RuleGroup).Add
+    7.48MB  5.38% 55.13%     7.48MB  5.38%  github.com/petar-dambovaliev/aho-corasick.(*iNFA).addSparseState (inline)
+       7MB  5.04% 60.17%        9MB  6.48%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.(*macro).compile
+    4.53MB  3.26% 63.44%     4.53MB  3.26%  internal/bytealg.MakeNoZero
+    4.10MB  2.96% 66.39%     4.10MB  2.96%  github.com/corazawaf/coraza/v3/internal/collections.(*NamedCollectionNames).FindAll
+    3.53MB  2.54% 68.93%     3.53MB  2.54%  vendor/golang.org/x/net/http2/hpack.(*headerFieldTable).addEntry (inline)
+       3MB  2.16% 71.09%        3MB  2.16%  github.com/petar-dambovaliev/aho-corasick.(*transitions).setNextState
+    2.50MB  1.80% 72.89%     2.50MB  1.80%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).appendVariable
+    2.50MB  1.80% 74.69%     2.50MB  1.80%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).AddAction
+    2.50MB  1.80% 76.49%     2.50MB  1.80%  strings.(*Builder).WriteByte (inline)
+    2.50MB  1.80% 78.29%    11.50MB  8.28%  github.com/corazawaf/coraza/v3/experimental/plugins/macro.NewMacro
+       2MB  1.44% 79.73%        2MB  1.44%  github.com/corazawaf/coraza/v3/internal/corazawaf.(*Rule).SetOperator
+       2MB  1.44% 81.18%        2MB  1.44%  github.com/corazawaf/coraza/v3/internal/actions.setvar
+       2MB  1.44% 82.62%        2MB  1.44%  github.com/davielsant/waf_teledata/dataplane/caddy/rxengine.product
+    1.65MB  1.19% 83.80%     1.65MB  1.19%  bytes.growSlice
+    1.54MB  1.11% 84.91%     1.54MB  1.11%  net/http/internal/http2.(*Framer).startWriteDataPadded
