@@ -45,6 +45,11 @@ services:
       GOMEMLIMIT: "${WAF_PROXY_GOMEMLIMIT:-1600MiB}"
       # Spool bound for security events (L-024); usage records keep 1 MiB beyond it.
       WAF_SPOOL_MAX_MB: "${WAF_SPOOL_MAX_MB:-512}"
+      # Behaviour state kept across restarts and shared with other nodes through waf-agent (ADR-0018).
+      WAF_STATE_DIR: /state
+      # Challenge/clearance key; give every node the same file (L-044, ADR-0018).
+      WAF_CHALLENGE_KEY_FILE: /run/secrets/challenge_key
+    secrets: [challenge_key]
     ports:
       - "${PUBLIC_IP:?set PUBLIC_IP in .env}:80:80/tcp"
       - "${PUBLIC_IP}:443:443/tcp"
@@ -54,6 +59,7 @@ services:
       - admin_sock:/run/caddy
       - bundles:/bundles:ro
       - spool:/spool
+      - behavior_state:/state
     tmpfs: ["/tmp:size=64m,mode=1777", "/config:size=8m,uid=65532,gid=65532"]
     networks: [edge, origin]
     mem_limit: ${WAF_PROXY_MEM:-2g}
@@ -64,9 +70,13 @@ services:
     image: ${WAF_AGENT_IMAGE:-waf-teledata/agent:phase10}
     build: { context: ../dataplane, dockerfile: Dockerfile.agent, target: agent }
     command: ["run", "-probe-addr", "waf-proxy:443", "-interval", "5s"]
+    # With several nodes, deploy/multinode.yaml enrols this node's agent to exchange behaviour state.
+    environment:
+      WAF_STATE_DIR: /state
     volumes:
       - bundles:/bundles
       - admin_sock:/run/caddy
+      - behavior_state:/state
       - ./secrets/bundle.pub:/keys/bundle.pub:ro
     tmpfs: ["/tmp:size=16m,mode=1777"]
     networks: [edge]
@@ -170,6 +180,7 @@ services:
     depends_on: { migrate: { condition: service_completed_successfully } }
 
 secrets:
+  challenge_key: { file: ./secrets/challenge_key }
   pg_learning_password: { file: ./secrets/pg_learning_password }
   pg_intel_password: { file: ./secrets/pg_intel_password }
   pg_api_password: { file: ./secrets/pg_api_password }
@@ -193,4 +204,5 @@ volumes:
   admin_sock: {}
   bundles: {}
   spool: {}
+  behavior_state: {}
   pg_data: {}

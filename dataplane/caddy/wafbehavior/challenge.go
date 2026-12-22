@@ -10,14 +10,21 @@ import (
 	"fmt"
 	"math/bits"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
 // Proof-of-work challenges (ADR-0014). Self-hosted: no third-party service, nothing on the request
-// path calls another service. The HMAC key is random per proxy process, so a restart only costs
-// clients one more challenge.
+// path calls another service.
+//
+// Challenge and clearance HMAC key (Phase 10 stage 4, L-044): WAF_CHALLENGE_KEY_FILE holds the key
+// as hex (at least 32 bytes), optionally followed by a line with the previous key, still accepted
+// during a rotation. Nodes given the same file accept each other's clearances, and a restart keeps
+// them valid. Without the file the key is random per process (a restart, or another node, means one
+// more challenge).
 
 // ChallengePath is answered by the WAF itself and never reaches the origin.
 const ChallengePath = "/.well-known/waf-challenge"
@@ -27,19 +34,86 @@ const (
 	challengeTTL    = 5 * time.Minute
 )
 
-// hmacKey is generated when the proxy starts, never on the request path.
-var hmacKey = func() []byte {
-	k := make([]byte, 32)
-	if _, err := rand.Read(k); err != nil {
-		panic("waf_bot: no randomness for the challenge key: " + err.Error())
-	}
-	return k
-}()
+// hmacKeys[0] signs; every key verifies. Set once, when the first waf_bot handler is provisioned.
+var (
+	hmacKeys    [][]byte
+	keysOnce    sync.Once
+	keysErr     error
+	keyFromFile bool
+)
 
-func sign(parts ...string) string {
-	m := hmac.New(sha256.New, hmacKey)
+// loadChallengeKeys reads WAF_CHALLENGE_KEY_FILE once per process.
+func loadChallengeKeys() error {
+	keysOnce.Do(func() {
+		file := os.Getenv("WAF_CHALLENGE_KEY_FILE")
+		if file == "" {
+			k := make([]byte, 32)
+			if _, err := rand.Read(k); err != nil {
+				keysErr = fmt.Errorf("no randomness for the challenge key: %w", err)
+				return
+			}
+			hmacKeys = [][]byte{k}
+			return
+		}
+		keys, err := parseChallengeKeys(file)
+		if err != nil {
+			keysErr = err
+			return
+		}
+		hmacKeys, keyFromFile = keys, true
+	})
+	return keysErr
+}
+
+func parseChallengeKeys(file string) ([][]byte, error) {
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return nil, fmt.Errorf("challenge key: %w", err)
+	}
+	var keys [][]byte
+	for _, line := range strings.Split(string(raw), "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		k, err := hex.DecodeString(line)
+		if err != nil || len(k) < 32 {
+			return nil, fmt.Errorf("challenge key: each line must be at least 32 bytes in hex")
+		}
+		keys = append(keys, k)
+	}
+	if len(keys) == 0 || len(keys) > 2 {
+		return nil, fmt.Errorf("challenge key: one key, optionally followed by the previous one")
+	}
+	return keys, nil
+}
+
+func signWith(key []byte, parts ...string) string {
+	m := hmac.New(sha256.New, key)
 	m.Write([]byte(strings.Join(parts, "|")))
 	return hex.EncodeToString(m.Sum(nil)[:16])
+}
+
+// sign signs with the current key. Handlers load the keys when provisioned; without keys (a load
+// error refuses the configuration) nothing is signed and nothing verifies.
+func sign(parts ...string) string {
+	if loadChallengeKeys() != nil {
+		return ""
+	}
+	return signWith(hmacKeys[0], parts...)
+}
+
+// validMAC reports whether mac signs parts with the current or the previous key.
+func validMAC(mac string, parts ...string) bool {
+	if loadChallengeKeys() != nil || mac == "" {
+		return false
+	}
+	for _, k := range hmacKeys {
+		if hmac.Equal([]byte(mac), []byte(signWith(k, parts...))) {
+			return true
+		}
+	}
+	return false
 }
 
 // newChallenge binds the site, the client address (hashed), the issue time and the difficulty.
@@ -74,7 +148,7 @@ func checkChallenge(c, n, site, ip string, now time.Time) string {
 		return "malformed"
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(enc)
-	if err != nil || !hmac.Equal([]byte(mac), []byte(sign("challenge", string(raw)))) {
+	if err != nil || !validMAC(mac, "challenge", string(raw)) {
 		return "bad signature"
 	}
 	f := strings.Split(string(raw), "|")
@@ -99,9 +173,11 @@ func checkChallenge(c, n, site, ip string, now time.Time) string {
 	return ""
 }
 
-func clearanceMAC(site, ip, ua, exp string) string {
-	return sign("clearance", site, hashKey(ip), hashKey(ua), exp)
+func clearanceParts(site, ip, ua, exp string) []string {
+	return []string{"clearance", site, hashKey(ip), hashKey(ua), exp}
 }
+
+func clearanceMAC(site, ip, ua, exp string) string { return sign(clearanceParts(site, ip, ua, exp)...) }
 
 // cleared reports whether the request carries a valid clearance for this site, address and agent.
 func cleared(r *http.Request, site, ip string, now time.Time) bool {
@@ -117,7 +193,7 @@ func cleared(r *http.Request, site, ip string, now time.Time) bool {
 	if err != nil || now.Unix() >= t {
 		return false
 	}
-	return hmac.Equal([]byte(mac), []byte(clearanceMAC(site, ip, r.UserAgent(), exp)))
+	return validMAC(mac, clearanceParts(site, ip, r.UserAgent(), exp)...)
 }
 
 // stripClearance removes the WAF's cookie before the request reaches the origin.

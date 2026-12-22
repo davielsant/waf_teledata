@@ -62,8 +62,13 @@ func (h *Bot) setup() error {
 		return fmt.Errorf("waf_bot: %w", err)
 	}
 	h.cfg = *p.Bot
+	if h.cfg.Mode == behavior.ModeChallenge {
+		if err := loadChallengeKeys(); err != nil {
+			return fmt.Errorf("waf_bot: %w", err)
+		}
+	}
 	v := float64(h.cfg.VelocityPerTenSeconds)
-	h.velocity = limiterFor(fmt.Sprintf("bot|%s|%d", h.Site, h.cfg.VelocityPerTenSeconds), v, v/10)
+	h.velocity = localLimiterFor(fmt.Sprintf("bot|%s|%d", h.Site, h.cfg.VelocityPerTenSeconds), v, v/10)
 	if h.em, err = newEmitter(h.Site, h.Spool); err != nil {
 		return fmt.Errorf("waf_bot: %w", err)
 	}
@@ -128,6 +133,9 @@ func (h *Bot) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddyhttp.H
 		threshold := h.cfg.Challenge.Score
 		if spiking(h.Site, now) {
 			threshold = h.cfg.Challenge.SpikeScore
+		}
+		if stuffingActive(h.Site, now) && !strings.HasPrefix(strVar(r, varCrawler), "verified:") {
+			threshold = 0 // credential stuffing: every browser proves itself once before logging in
 		}
 		ok := cleared(r, h.Site, ip, now)
 		stripClearance(r) // the WAF's cookie never reaches the origin

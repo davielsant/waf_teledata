@@ -1,6 +1,6 @@
 # PROJECT_STATUS — resume point
 
-Last updated: 2026-12-16. **Phases 0–9 complete** (tags `phase-0-complete` … `phase-9-complete`; CI green). The roadmap's phases are done; next work is Stage 2 (see Residual items).
+Last updated: 2026-12-22. **Phases 0–9 complete** (tags `phase-0-complete` … `phase-9-complete`; CI green). The roadmap's phases are done; next work is Stage 2 (see Residual items).
 
 ## Phase 10 — category A limitations (in progress)
 
@@ -44,7 +44,14 @@ CI of stage 3: green after a dependency fix (run 50308271213).
 
 CI of the soak commit: green (run 50920002110).
 
-**Next: stage 4** (L-035 shared behaviour state, L-036 authentication protection, L-044 challenges).
+**Stage 4, shared behaviour state, login protection, challenges: done 2026-12-22** (`docs/phase10/stage-4.md`, ADR-0018).
+- **Shared state:** rate limits, login and account locks and credential-stuffing mode shared between nodes through `waf-agent` and the API (in memory, every 2 s), and restored after a proxy restart. No per-request call (ADR-0001), no new service (Valkey not adopted).
+- **Login protection:** failure by redirect or response text, per-account locks, distributed stuffing answered with browser checks on every node.
+- **Challenges:** shared HMAC key (`secrets/challenge_key`) with rotation.
+- **Statuses:** L-035, L-036 and L-044 PARCIALMENTE RESUELTA.
+- **Tests:** lab e2e stage 4 36/36 (two nodes); every Go module with `-race`.
+
+**Next: stage 5.**
 
 ## Phase 9 outcome (commercial readiness)
 
@@ -140,7 +147,7 @@ CI of the soak commit: green (run 50920002110).
 | Item | Tracked | Phase |
 |---|---|---|
 | Shared node resources between organizations (no quotas); additional nodes need shared certificates and spool shipping; node tokens without expiry | L-050, L-051 | Stage 2 |
-| Behaviour state per node and lost on proxy restart; login protection by status only; crawlers unverified without range sources | L-035–L-037 | Stage 2 / 7 |
+| Behaviour state shared approximately and only while the API is reachable; slow credential stuffing below the threshold; crawlers unverified without range sources | L-035–L-037 | Phase 10 stage 4 (partly) / 7 |
 | API schema subset, challenges need a browser, no LLM | L-043, L-044, L-046 | — |
 | Learning: FP evaluation on a corpus (no stored allowed traffic); replay from redacted events; single-rule exclusions only; exclusions not monitored after deploy; patches after CRS | L-038–L-042 | 7/8 |
 | Crawler allow ranges disabled until their terms are reviewed; Tor list without published terms | L-034 | Terms review |

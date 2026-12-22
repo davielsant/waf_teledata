@@ -74,6 +74,8 @@ type Agent struct {
 	// Puller, when set, fetches bundles and intel snapshots from the control plane (pull mode,
 	// ADR-0015) instead of relying on a shared bundles volume.
 	Puller *Puller
+	// StateDir is the directory shared with the proxy for behaviour state (WAF_STATE_DIR; state.go).
+	StateDir string
 }
 
 // NewAdminClient returns an HTTP client bound to Caddy's admin Unix socket.

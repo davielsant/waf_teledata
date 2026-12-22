@@ -29,6 +29,9 @@ type Puller struct {
 	URL    string // control plane base URL, e.g. https://waf-control.internal:8443
 	Token  string // node token (enrolled by the platform)
 	Client *http.Client
+	// StateOnly: the node takes its bundles from a shared volume (the control plane's host) and
+	// only exchanges behaviour state and status with the control plane.
+	StateOnly bool
 }
 
 // Limits on what a download may contain.
@@ -168,7 +171,7 @@ func (a *Agent) have(kind, version, current string) bool {
 // Pull fetches what the control plane has and this node lacks; failures are logged, not fatal: the
 // node keeps serving its current configuration.
 func (a *Agent) Pull(ctx context.Context) {
-	if a.Puller == nil {
+	if a.Puller == nil || a.Puller.StateOnly {
 		return
 	}
 	bv, iv, err := a.Puller.latest(ctx)

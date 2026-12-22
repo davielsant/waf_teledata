@@ -1,0 +1,49 @@
+PASS administrator signed in
+PASS platform user signed in
+PASS site with shared limits, account lock and stuffing challenges accepted
+PASS stuffing challenges without bot challenge mode refused -> site s4-963335-x: stuffing_action challenge needs bot mode challenge
+PASS bundle published and applied on node 1 -> 20261222T181632Z-000
+PASS platform enrols both nodes
+PASS node 1 agent enrolled in state-only mode -> Container wafteledata-waf-agent-1 Recreate 
+ Container wafteledata-waf-agent-1 Recreated 
+ Container wafteledata-waf-agent-1 Starting 
+ Container wafteledata-waf-agent-1 Started
+PASS node 2 started -> 1 Creating 
+ Container wafnode2-waf-proxy-1 Created 
+ Container wafnode2-waf-agent-1 Creating 
+ Container wafnode2-waf-agent-1 Created 
+ Container wafnode2-waf-proxy-1 Starting 
+ Container wafnode2-waf-proxy-1 Started 
+ Container wafnode2-waf-agent-1 Starting 
+ Container wafnode2-waf-agent-1 Started
+PASS node 2 applied the latest bundle
+PASS node 1 reports through the API (state-only)
+PASS site served by both nodes
+PASS 10 requests from one address served across the two nodes -> [200, 200, 200, 200, 200, 200, 200, 200, 200, 200]
+PASS the 11th request is refused on both nodes (one limit, not one per node) -> (429, 429)
+PASS another address is not affected
+PASS failed logins answered 200 by the application (text) reach it -> [200, 200, 200]
+PASS the address is locked on node 1 after 3 failures recognised by text
+PASS the address locked on node 1 is refused on node 2
+PASS node 1 back after the restart
+PASS the lock is still in force on node 1 after the restart
+PASS a failed login is a redirect to /login?error (passed to the client) -> (302, '/login?error=1')
+PASS the account is refused from new addresses on both nodes -> (429, 429)
+PASS another account logs in from the same address -> (302, '/home')
+  stuffing bursts: node 1 0.1 s [200, 200, 200, 200, 200, 200, 200, 200, 200], node 2 ended at +10.3 s [200, 200, 200, 403, 403, 403, 403, 403, 403]
+PASS 18 failures from 18 addresses (9 per node, under the threshold of 10 on each): logins without a clearance refused on both nodes -> (403, 403)
+PASS an ordinary browser page load is challenged during stuffing -> 403
+PASS challenge solved on node 1 (clearance issued) -> __waf_clearance=1797966136.b16
+PASS node 2 accepts node 1's clearance: the browser logs in during stuffing -> 200
+PASS node 2 back after a restart
+PASS the clearance is still valid on node 2 after its restart (shared key) -> 200
+PASS stuffing mode still in force on node 2 after its restart
+PASS with the API stopped both nodes serve
+PASS and both nodes still refuse the address over its rate limit
+PASS API back
+PASS node 1's agent reported the failed exchange and its recovery
+PASS events: rate limit, locked address, account locked and refused, stuffing, stuffing challenge -> [101000, 101010, 101011, 101012, 101013, 101020, 101021, 101042, 101043]
+PASS no account name, password or response text in the events
+PASS lab back to one node and the test site retired
+
+36/36 checks passed

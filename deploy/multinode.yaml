@@ -1,0 +1,22 @@
+# Overlay for the control plane's host when additional data-plane nodes serve the same sites
+# (deploy/node/compose.yaml). It enrols this host's waf-agent as a node too, in state-only mode:
+# bundles still come from the shared volume, while behaviour state (rate-limit counters, login locks,
+# credential-stuffing mode) is exchanged with the other nodes through the API every 2 s (ADR-0018).
+#
+#   1. Dashboard → Platform → Nodes → enrol a node for this host; save its token in
+#      deploy/secrets/node_token.
+#   2. docker compose -f compose.yaml -f multinode.yaml up -d
+#
+# The agent reaches the API on the internal "mgmt" network; nothing is published.
+
+services:
+  waf-agent:
+    environment:
+      CONTROL_URL: http://api:8443
+      NODE_TOKEN_FILE: /run/secrets/node_token
+      CONTROL_STATE_ONLY: "true"
+    secrets: [node_token]
+    networks: [edge, mgmt]
+
+secrets:
+  node_token: { file: ./secrets/node_token }

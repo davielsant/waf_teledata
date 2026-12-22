@@ -58,6 +58,43 @@ type LoginRule struct {
 	BlockSeconds              int      `json:"block_seconds"`
 	StuffingFailuresPerMinute int      `json:"stuffing_failures_per_minute,omitempty"`
 	Action                    string   `json:"action,omitempty"`
+	// Failure detection besides the status (Phase 10, L-036): a redirect (3xx) whose Location
+	// contains FailureRedirect, or a response whose first FailureBodyWindow bytes contain FailureBody,
+	// is a failed login. The body is only searched, never stored or logged.
+	FailureRedirect string `json:"failure_redirect,omitempty"`
+	FailureBody     string `json:"failure_body,omitempty"`
+	// UsernameField names the form or top-level JSON field holding the account name. With
+	// AccountMaxFailures, an account is refused for BlockSeconds after that many failed logins within
+	// WindowSeconds, from any number of addresses.
+	UsernameField      string `json:"username_field,omitempty"`
+	AccountMaxFailures int    `json:"account_max_failures,omitempty"`
+	// StuffingAction: log (default) raises the credential-stuffing event; challenge also requires a
+	// solved browser challenge for every login attempt during StuffingBlockSeconds (bot mode challenge).
+	StuffingAction       string `json:"stuffing_action,omitempty"`
+	StuffingBlockSeconds int    `json:"stuffing_block_seconds,omitempty"`
+}
+
+// Login failure detection and credential-stuffing settings.
+const (
+	FailureBodyWindow      = 8 << 10
+	StuffingLog            = "log"
+	StuffingChallenge      = "challenge"
+	DefaultStuffingSeconds = 300
+)
+
+var fieldRE = regexp.MustCompile(`^[A-Za-z0-9_.\[\]-]{1,64}$`)
+
+// printable reports a non-empty ASCII string without control characters, at most n bytes.
+func printable(s string, n int) bool {
+	if s == "" || len(s) > n {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x20 || s[i] > 0x7e {
+			return false
+		}
+	}
+	return true
 }
 
 // Bot configures bot scoring. Mode off disables it, log records scores at or above LogScore, block
@@ -193,6 +230,7 @@ func (p *Policy) Normalize() error {
 		return fmt.Errorf("more than %d behaviour rules", MaxRules)
 	}
 	names := map[string]bool{}
+	challenges := false // a login rule answers credential stuffing with challenges
 	for i := range p.RateLimits {
 		r := &p.RateLimits[i]
 		if !nameRE.MatchString(r.Name) || names[r.Name] {
@@ -261,6 +299,33 @@ func (p *Policy) Normalize() error {
 		if l.Action, err = action(l.Action); err != nil {
 			return fmt.Errorf("login rule %s: %w", l.Name, err)
 		}
+		if l.FailureRedirect != "" && !printable(l.FailureRedirect, 256) || l.FailureBody != "" && !printable(l.FailureBody, 256) {
+			return fmt.Errorf("login rule %s: failure_redirect and failure_body are printable ASCII, at most 256 bytes", l.Name)
+		}
+		if l.UsernameField != "" && !fieldRE.MatchString(l.UsernameField) {
+			return fmt.Errorf("login rule %s: invalid username_field", l.Name)
+		}
+		if l.AccountMaxFailures < 0 || l.AccountMaxFailures > 10000 || l.AccountMaxFailures > 0 && l.UsernameField == "" {
+			return fmt.Errorf("login rule %s: account_max_failures 0-10000, and it needs username_field", l.Name)
+		}
+		switch l.StuffingAction {
+		case "":
+			l.StuffingAction = StuffingLog
+		case StuffingLog:
+		case StuffingChallenge:
+			if l.StuffingFailuresPerMinute == 0 {
+				return fmt.Errorf("login rule %s: stuffing_action challenge needs stuffing_failures_per_minute", l.Name)
+			}
+			challenges = true
+		default:
+			return fmt.Errorf("login rule %s: stuffing_action must be log or challenge", l.Name)
+		}
+		if l.StuffingBlockSeconds == 0 && l.StuffingFailuresPerMinute > 0 {
+			l.StuffingBlockSeconds = DefaultStuffingSeconds
+		}
+		if l.StuffingBlockSeconds < 0 || l.StuffingBlockSeconds > 86400 {
+			return fmt.Errorf("login rule %s: stuffing_block_seconds 0-86400", l.Name)
+		}
 	}
 	if p.Bot == nil {
 		p.Bot = &Bot{Mode: ActionLog}
@@ -276,6 +341,9 @@ func (p *Policy) Normalize() error {
 		}
 	default:
 		return fmt.Errorf("bot mode must be off, log, block or challenge")
+	}
+	if challenges && p.Bot.Mode != ModeChallenge {
+		return fmt.Errorf("stuffing_action challenge needs bot mode challenge")
 	}
 	if p.Bot.LogScore == 0 {
 		p.Bot.LogScore = DefaultLogScore

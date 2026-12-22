@@ -1,10 +1,15 @@
 package wafbehavior
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
+	"mime"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"sync"
@@ -62,9 +67,14 @@ type rateRule struct {
 
 type loginRule struct {
 	behavior.LoginRule
-	lim      *limiter
+	lim      *limiter // failures per address
+	account  *limiter // failures per account (nil without account_max_failures)
+	stuffLim *limiter // failures of the whole rule; its stuffingKey is blocked while stuffing is active
 	stuffing *stuffing
 }
+
+// stuffingKey is the one key of a rule's stuffing limiter.
+const stuffingKey = "site"
 
 // CaddyModule returns the Caddy module information.
 func (RateLimit) CaddyModule() caddy.ModuleInfo {
@@ -101,8 +111,19 @@ func (h *RateLimit) setup() error {
 	}
 	for _, l := range p.LoginProtection {
 		id := fmt.Sprintf("login|%s|%s|%d|%d", h.Site, l.Name, l.MaxFailures, l.WindowSeconds)
-		h.logins = append(h.logins, loginRule{LoginRule: l, lim: limiterFor(id, float64(l.MaxFailures), float64(l.MaxFailures)/float64(l.WindowSeconds)),
-			stuffing: stuffingFor(h.Site + "|" + l.Name)})
+		lr := loginRule{LoginRule: l, lim: limiterFor(id, float64(l.MaxFailures), float64(l.MaxFailures)/float64(l.WindowSeconds)),
+			stuffing: stuffingFor(h.Site + "|" + l.Name)}
+		if l.AccountMaxFailures > 0 {
+			lr.account = limiterFor(fmt.Sprintf("acct|%s|%s|%d|%d", h.Site, l.Name, l.AccountMaxFailures, l.WindowSeconds),
+				float64(l.AccountMaxFailures), float64(l.AccountMaxFailures)/float64(l.WindowSeconds))
+		}
+		if n := l.StuffingFailuresPerMinute; n > 0 {
+			lr.stuffLim = limiterFor(fmt.Sprintf("stuff|%s|%s|%d", h.Site, l.Name, n), float64(n), float64(n)/60)
+			if l.StuffingAction == behavior.StuffingChallenge {
+				registerStuffing(h.Site, lr.stuffLim)
+			}
+		}
+		h.logins = append(h.logins, lr)
 	}
 	if p.Baseline != nil && p.Baseline.Factor > 0 {
 		h.baseline = baselineFor(h.Site, p.Baseline.Factor, p.Baseline.MinPerMinute)
@@ -165,9 +186,40 @@ func (h *RateLimit) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddy
 	}
 
 	var watch []loginRule
+	account := "" // hashed account key of this attempt, "" when unknown
 	for _, lr := range h.logins {
 		if !matchPrefix(r.URL.Path, lr.Path) || lr.Path == "/" || !behavior.MatchMethod(lr.Methods, r.Method) {
 			continue
+		}
+		if lr.StuffingAction == behavior.StuffingChallenge && block {
+			if on, until := lr.stuffLim.blocked(stuffingKey, now); on && !cleared(r, h.Site, ip, now) {
+				h.em.emit(r, ip, now, "stc|"+lr.Name+"|"+ip, time.Minute, event{action: "blocked", status: http.StatusForbidden, severity: "WARNING",
+					rule: RuleStuffingChallenge, category: "credential-stuffing", msg: "Login attempt without a browser check during credential stuffing (" + lr.Name + ")",
+					data: "browser check required until " + until.UTC().Format(time.RFC3339)})
+				refuse(w, http.StatusForbidden, time.Time{}, now)
+				return nil
+			}
+		}
+		if lr.account != nil && account == "" {
+			if u := loginUsername(r, lr.UsernameField); u != "" {
+				account = "u:" + hashKey(strings.ToLower(u))
+			}
+		}
+		if lr.account != nil && account != "" {
+			if locked, until := lr.account.blocked(account, now); locked {
+				enforce := block && lr.Action == behavior.ActionBlock
+				action, status := "detected", 0
+				if enforce {
+					action, status = "blocked", http.StatusTooManyRequests
+				}
+				h.em.emit(r, ip, now, "ar|"+lr.Name+"|"+account, time.Minute, event{action: action, status: status, severity: "WARNING", rule: RuleAccountRefused,
+					category: "brute-force", msg: "Login attempt on a locked account (" + lr.Name + ")",
+					data: "account " + account[2:] + " locked until " + until.UTC().Format(time.RFC3339)})
+				if enforce {
+					refuse(w, http.StatusTooManyRequests, until, now)
+					return nil
+				}
+			}
 		}
 		if locked, until := lr.lim.blocked(ip, now); locked {
 			enforce := block && lr.Action == behavior.ActionBlock
@@ -188,21 +240,52 @@ func (h *RateLimit) ServeHTTP(w http.ResponseWriter, r *http.Request, next caddy
 		return next.ServeHTTP(w, r)
 	}
 
-	rec := &statusRecorder{ResponseWriterWrapper: &caddyhttp.ResponseWriterWrapper{ResponseWriter: w}}
-	err := next.ServeHTTP(rec, r)
-	status := rec.status
-	var he caddyhttp.HandlerError
-	if err != nil && errors.As(err, &he) && status == 0 {
-		status = he.StatusCode
-	}
+	rec := &loginRecorder{ResponseWriterWrapper: &caddyhttp.ResponseWriterWrapper{ResponseWriter: w}}
 	for _, lr := range watch {
-		if !slices.Contains(lr.FailureStatus, status) {
+		if lr.FailureBody != "" {
+			rec.keep = behavior.FailureBodyWindow
+			r.Header.Del("Accept-Encoding") // the failure text is searched in the plain response
+		}
+	}
+	err := next.ServeHTTP(rec, r)
+	if rec.status == 0 {
+		var he caddyhttp.HandlerError
+		if err != nil && errors.As(err, &he) {
+			rec.status = he.StatusCode
+		}
+	}
+	status := rec.status
+	for _, lr := range watch {
+		if !lr.failed(rec) {
 			continue
 		}
 		end := h.now()
-		if n, addrs, alert := lr.stuffing.add(ip, end, lr.StuffingFailuresPerMinute); alert {
-			h.em.emit(r, ip, end, "stuff|"+lr.Name, time.Minute, event{action: "detected", severity: "CRITICAL", rule: RuleStuffing, category: "credential-stuffing",
-				msg: "Credential stuffing suspected on " + lr.Name, data: fmt.Sprintf("%d failed logins from %d addresses in the current minute", n, addrs)})
+		n, addrs, _ := lr.stuffing.add(ip, end, 0)
+		if lr.stuffLim != nil {
+			hold := time.Minute // log: one event per minute at most
+			if lr.StuffingAction == behavior.StuffingChallenge {
+				hold = time.Duration(lr.StuffingBlockSeconds) * time.Second
+			}
+			if on, until := lr.stuffLim.fail(stuffingKey, end, hold); on {
+				data := fmt.Sprintf("%d failed logins from %d addresses in the current minute on this node; threshold %d per minute across nodes",
+					n, addrs, lr.StuffingFailuresPerMinute)
+				if lr.StuffingAction == behavior.StuffingChallenge && block {
+					data += "; login attempts need a browser check until " + until.UTC().Format(time.RFC3339)
+				}
+				h.em.emit(r, ip, end, "stuff|"+lr.Name, time.Minute, event{action: "detected", severity: "CRITICAL", rule: RuleStuffing, category: "credential-stuffing",
+					msg: "Credential stuffing suspected on " + lr.Name, data: data})
+			}
+		}
+		if lr.account != nil && account != "" {
+			if locked, until := lr.account.fail(account, end, time.Duration(lr.BlockSeconds)*time.Second); locked {
+				action := "detected"
+				if block && lr.Action == behavior.ActionBlock {
+					action = "blocked"
+				}
+				h.em.emit(r, ip, end, "al|"+lr.Name+"|"+account, time.Minute, event{action: action, status: status, severity: "CRITICAL", rule: RuleAccountLocked,
+					category: "brute-force", msg: "Failed logins on one account from any address (" + lr.Name + ")",
+					data: fmt.Sprintf("account %s: %d failed logins in %d s; locked until %s", account[2:], lr.AccountMaxFailures, lr.WindowSeconds, until.UTC().Format(time.RFC3339))})
+			}
 		}
 		if locked, until := lr.lim.fail(ip, end, time.Duration(lr.BlockSeconds)*time.Second); locked {
 			action := "detected"
@@ -240,6 +323,111 @@ func stuffingFor(id string) *stuffing {
 	s := &stuffing{addrs: map[string]struct{}{}}
 	stuffingAll[id] = s
 	return s
+}
+
+// loginRecorder captures what decides a failed login: the status, the redirect target and, when a
+// rule looks for a failure text, the start of the body (kept only until the request ends).
+type loginRecorder struct {
+	*caddyhttp.ResponseWriterWrapper
+	status   int
+	location string
+	keep     int
+	body     []byte
+}
+
+func (s *loginRecorder) WriteHeader(code int) {
+	if s.status == 0 {
+		s.status = code
+		s.location = s.Header().Get("Location")
+	}
+	s.ResponseWriterWrapper.WriteHeader(code)
+}
+
+func (s *loginRecorder) Write(b []byte) (int, error) {
+	if s.status == 0 {
+		s.status = http.StatusOK
+	}
+	if n := min(len(b), s.keep-len(s.body)); n > 0 {
+		s.body = append(s.body, b[:n]...)
+	}
+	return s.ResponseWriterWrapper.Write(b)
+}
+
+// failed reports whether the response is a failed login for the rule.
+func (lr *loginRule) failed(rec *loginRecorder) bool {
+	switch {
+	case slices.Contains(lr.FailureStatus, rec.status):
+		return true
+	case lr.FailureRedirect != "" && rec.status >= 300 && rec.status < 400 && strings.Contains(rec.location, lr.FailureRedirect):
+		return true
+	case lr.FailureBody != "" && bytes.Contains(rec.body, []byte(lr.FailureBody)):
+		return true
+	}
+	return false
+}
+
+// maxLoginBody bounds the request body read to find the account name.
+const maxLoginBody = 64 << 10
+
+// loginUsername returns the account name of a login request from a form or JSON body (top-level
+// field), or "" if there is none. The body is put back for the next handlers and never logged.
+func loginUsername(r *http.Request, field string) string {
+	if r.Body == nil || r.Body == http.NoBody {
+		return ""
+	}
+	buf, err := io.ReadAll(io.LimitReader(r.Body, maxLoginBody))
+	r.Body = struct {
+		io.Reader
+		io.Closer
+	}{io.MultiReader(bytes.NewReader(buf), r.Body), r.Body}
+	if err != nil {
+		return ""
+	}
+	ct, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	var u string
+	switch {
+	case ct == "application/x-www-form-urlencoded":
+		if q, err := url.ParseQuery(string(buf)); err == nil {
+			u = q.Get(field)
+		}
+	case ct == "application/json" || strings.HasSuffix(ct, "+json"):
+		var m map[string]any
+		if json.Unmarshal(buf, &m) == nil {
+			u, _ = m[field].(string)
+		}
+	}
+	if len(u) > 256 {
+		u = u[:256]
+	}
+	return strings.TrimSpace(u)
+}
+
+// Sites answering credential stuffing with challenges: waf_bot challenges every page navigation
+// without a clearance while one of the site's stuffing limiters is blocked (also when another node
+// detected it, through the shared state).
+var (
+	stuffingSitesMu sync.Mutex
+	stuffingSites   = map[string][]*limiter{}
+)
+
+func registerStuffing(site string, l *limiter) {
+	stuffingSitesMu.Lock()
+	defer stuffingSitesMu.Unlock()
+	if !slices.Contains(stuffingSites[site], l) {
+		stuffingSites[site] = append(stuffingSites[site], l)
+	}
+}
+
+func stuffingActive(site string, now time.Time) bool {
+	stuffingSitesMu.Lock()
+	ls := slices.Clone(stuffingSites[site])
+	stuffingSitesMu.Unlock()
+	for _, l := range ls {
+		if on, _ := l.blocked(stuffingKey, now); on {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *stuffing) add(ip string, now time.Time, threshold int) (int, int, bool) {

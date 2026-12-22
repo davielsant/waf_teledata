@@ -24,6 +24,7 @@ import (
 
 	"github.com/davielsant/waf_teledata/controlplane/authn"
 	"github.com/davielsant/waf_teledata/controlplane/intel"
+	"github.com/davielsant/waf_teledata/dataplane/behavior"
 	"github.com/davielsant/waf_teledata/dataplane/sitecfg"
 )
 
@@ -53,6 +54,7 @@ type Server struct {
 	Now            func() time.Time
 
 	limiter ipLimiter
+	states  nodeStates
 	pubMu   sync.Mutex
 	intelMu sync.Mutex
 }
@@ -133,6 +135,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("GET /api/node/bundles/{version}", s.nodeAuth(s.nodeDownload("bundles")))
 	mux.Handle("GET /api/node/intel/{version}", s.nodeAuth(s.nodeDownload("intel")))
 	mux.Handle("POST /api/node/status", s.nodeAuth(s.handleNodeStatus))
+	mux.Handle("POST /api/node/state", s.nodeAuth(s.handleNodeState))
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) { writeErr(w, http.StatusNotFound, "not found") })
 	mux.HandleFunc("/", s.handleStatic)
 	return s.securityHeaders(mux)
@@ -158,7 +161,11 @@ func (s *Server) securityHeaders(next http.Handler) http.Handler {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			h.Set("Cache-Control", "no-store")
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, maxBody)
+		limit := int64(maxBody)
+		if r.URL.Path == "/api/node/state" {
+			limit = behavior.MaxStateBytes // a node's behaviour state report (ADR-0018)
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		next.ServeHTTP(w, r)
 	})
 }

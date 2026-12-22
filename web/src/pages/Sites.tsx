@@ -217,6 +217,8 @@ function Editor({ initial, isNew, onSaved, onCancel }: { initial: SiteConfig; is
           placeholder='{"rate_limits": [{"name": "api", "path_prefix": "/api", "requests": 100, "window_seconds": 60, "block_seconds": 60}]}' />
         <span className="muted small">
           Example login protection: {'{"login_protection": [{"name": "login", "path": "/login", "max_failures": 5, "window_seconds": 300, "block_seconds": 900}]}'}.
+          A failed login can also be a redirect (failure_redirect) or a text in the response (failure_body); username_field with account_max_failures locks an account
+          attacked from many addresses; stuffing_action "challenge" (with bot mode challenge) requires a browser check for logins during credential stuffing.
           Without a bot section, bot scoring only logs; detection-mode sites never refuse.
         </span>
       </fieldset>

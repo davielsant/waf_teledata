@@ -77,7 +77,9 @@ func main() {
 			logger.Error("pull mode needs NODE_TOKEN_FILE with the node token", "err", err)
 			os.Exit(1)
 		}
-		a.Puller = &agent.Puller{URL: u, Token: strings.TrimSpace(string(tok))}
+		// CONTROL_STATE_ONLY=true: bundles still come from the shared volume (the control plane's
+		// host); only behaviour state and status go through the API (Phase 10 stage 4).
+		a.Puller = &agent.Puller{URL: u, Token: strings.TrimSpace(string(tok)), StateOnly: os.Getenv("CONTROL_STATE_ONLY") == "true"}
 		// CONTROL_CA_FILE: the control plane's private CA (PEM) for an https CONTROL_URL.
 		if caFile := os.Getenv("CONTROL_CA_FILE"); caFile != "" {
 			pem, err := os.ReadFile(caFile)
@@ -89,10 +91,32 @@ func main() {
 			a.Puller.Client = &http.Client{Timeout: 60 * time.Second,
 				Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}}}
 		}
-		logger.Info("pull mode", "control", u)
+		logger.Info("pull mode", "control", u, "state_only", a.Puller.StateOnly)
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	// Shared behaviour state (ADR-0018): exchanged more often than bundles are checked.
+	if a.StateDir = os.Getenv("WAF_STATE_DIR"); a.StateDir != "" && a.Puller != nil {
+		go func() {
+			t := time.NewTicker(2 * time.Second)
+			defer t.Stop()
+			failing := false
+			for {
+				err := a.SyncState(ctx)
+				if err != nil && !failing {
+					logger.Warn("behaviour state exchange failed; the proxy enforces with its own state", "err", err)
+				} else if err == nil && failing {
+					logger.Info("behaviour state exchange restored")
+				}
+				failing = err != nil
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+				}
+			}
+		}()
+	}
 	logger.Info("waf-agent started", "bundles", *dir, "interval", interval.String())
 	t := time.NewTicker(*interval)
 	defer t.Stop()

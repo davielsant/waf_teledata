@@ -39,6 +39,11 @@ services:
       GOMEMLIMIT: "${WAF_PROXY_GOMEMLIMIT:-1600MiB}"
       # Spool bound for security events (L-024); usage records keep 1 MiB beyond it.
       WAF_SPOOL_MAX_MB: "${WAF_SPOOL_MAX_MB:-512}"
+      # Behaviour state kept across restarts and shared with other nodes through waf-agent (ADR-0018).
+      WAF_STATE_DIR: /state
+      # Challenge/clearance key; give every node the same file (L-044, ADR-0018).
+      WAF_CHALLENGE_KEY_FILE: /run/secrets/challenge_key
+    secrets: [challenge_key]
     ports:
       - "${PUBLIC_IP:?set PUBLIC_IP in .env}:80:80/tcp"
       - "${PUBLIC_IP}:443:443/tcp"
@@ -48,6 +53,7 @@ services:
       - admin_sock:/run/caddy
       - bundles:/bundles:ro
       - spool:/spool
+      - behavior_state:/state
     tmpfs: ["/tmp:size=64m,mode=1777", "/config:size=8m,uid=65532,gid=65532"]
     networks: [edge]
     mem_limit: ${WAF_PROXY_MEM:-2g}
@@ -61,10 +67,13 @@ services:
       CONTROL_URL: ${CONTROL_URL:?set CONTROL_URL in .env}
       NODE_TOKEN_FILE: /run/secrets/node_token
       CONTROL_CA_FILE: ${CONTROL_CA_FILE:-}
+      # Behaviour state exchanged with the other nodes through the control plane (ADR-0018).
+      WAF_STATE_DIR: /state
     secrets: [node_token]
     volumes:
       - bundles:/bundles
       - admin_sock:/run/caddy
+      - behavior_state:/state
       - ./secrets/bundle.pub:/keys/bundle.pub:ro
     tmpfs: ["/tmp:size=16m,mode=1777"]
     networks: [edge]
@@ -74,6 +83,8 @@ services:
 
 secrets:
   node_token: { file: ./secrets/node_token }
+  # The same challenge key as every other node (copy secrets/challenge_key from the first host).
+  challenge_key: { file: ./secrets/challenge_key }
 
 networks:
   edge: {}
@@ -83,3 +94,4 @@ volumes:
   admin_sock: {}
   bundles: {}
   spool: {}
+  behavior_state: {}

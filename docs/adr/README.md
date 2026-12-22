@@ -21,3 +21,4 @@ Format: Context → Decision → Consequences. Status values: Proposed, Accepted
 | [0016](0016-inspection-performance-and-admission.md) | Inspection performance (prefilter, Coraza 3.8.2), split JSON injections, admission bounds per site/organization/node | Accepted (2026-12-16) |
 | [0017](0017-websocket-and-response-inspection.md) | WebSocket message inspection, per-site response inspection, wider OpenAPI coverage | Accepted (2026-12-17) |
 | [0015](0015-commercial-readiness.md) | Commercial readiness: provider and platform role, per-organization publication and intel, pull-mode nodes, usage metering | Accepted (2026-12-16) |
+| [0018](0018-shared-behaviour-state.md) | Shared behaviour state through the agent and control plane, login failure detection and per-account locks, stuffing answered with challenges, shared challenge key | Accepted (2026-12-22) |

@@ -16,7 +16,7 @@ COPY cmd cmd
 RUN CGO_ENABLED=0 go build -trimpath -o /out/waf-agent ./cmd/waf-agent \
  && CGO_ENABLED=0 go build -trimpath -o /out/waf-bundle ./cmd/waf-bundle \
  && CGO_ENABLED=0 go build -trimpath -o /out/lab-origin ./cmd/lab-origin \
- && mkdir -p /out/dirs/bundles /out/dirs/run/caddy
+ && mkdir -p /out/dirs/bundles /out/dirs/run/caddy /out/dirs/state
 
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS agent
 COPY --from=build /out/waf-agent /out/waf-bundle /usr/local/bin/

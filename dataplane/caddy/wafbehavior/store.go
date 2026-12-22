@@ -3,17 +3,24 @@ package wafbehavior
 import (
 	"hash/fnv"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
 // limiter is a sharded set of token buckets (capacity tokens, refilled at rate per second), with an
 // optional block deadline per key. It is bounded: a full shard first forgets idle, unblocked keys;
 // if that is not enough, a new key is not tracked (served) and counted, never an unbounded map.
+//
+// A shared limiter (Phase 10 stage 4, shared.go) also counts what other nodes report for the same
+// key: their consumption lowers the tokens available here and their blocks apply here. That view
+// is a local copy refreshed off the request path; nothing here waits on I/O.
 type limiter struct {
+	id             string
 	capacity, rate float64
 	maxPerShard    int
 	shards         [32]shard
 	untracked      uint64
+	shared         bool
 }
 
 type shard struct {
@@ -91,6 +98,10 @@ func (l *limiter) take(key string, now time.Time, blockFor time.Duration) (bool,
 	s := l.shard(key)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	used, rblock := l.remote(key, now)
+	if now.Before(rblock) {
+		return false, rblock
+	}
 	b := l.get(s, key, now)
 	if b == nil {
 		return true, time.Time{}
@@ -98,11 +109,11 @@ func (l *limiter) take(key string, now time.Time, blockFor time.Duration) (bool,
 	if now.Before(b.blockedUntil) {
 		return false, b.blockedUntil
 	}
-	if b.tokens >= 1 {
+	if b.tokens-used >= 1 {
 		b.tokens--
 		return true, time.Time{}
 	}
-	until := now.Add(time.Duration((1 - b.tokens) / l.rate * float64(time.Second)))
+	until := now.Add(time.Duration((1 - b.tokens + used) / l.rate * float64(time.Second)))
 	if blockFor > 0 {
 		b.blockedUntil = now.Add(blockFor)
 		until = b.blockedUntil
@@ -118,7 +129,20 @@ func (l *limiter) blocked(key string, now time.Time) (bool, time.Time) {
 	if b, ok := s.m[key]; ok && now.Before(b.blockedUntil) {
 		return true, b.blockedUntil
 	}
+	if _, rblock := l.remote(key, now); now.Before(rblock) {
+		return true, rblock
+	}
 	return false, time.Time{}
+}
+
+// block starts (or extends) a block of key until the given time.
+func (l *limiter) block(key string, now, until time.Time) {
+	s := l.shard(key)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if b := l.get(s, key, now); b != nil && until.After(b.blockedUntil) {
+		b.blockedUntil = until
+	}
 }
 
 // Limiters are process-wide, keyed by site, rule and parameters, so a configuration reload (a new
@@ -128,16 +152,51 @@ var (
 	limiters   = map[string]*limiter{}
 )
 
+// limiterFor returns the shared limiter id: its state is exchanged with the other nodes and kept
+// across restarts when WAF_STATE_DIR is set (shared.go).
 func limiterFor(id string, capacity, rate float64) *limiter {
+	return registerLimiter(id, capacity, rate, true)
+}
+
+// localLimiterFor returns a limiter whose state stays in this process (scoring signals).
+func localLimiterFor(id string, capacity, rate float64) *limiter {
+	return registerLimiter(id, capacity, rate, false)
+}
+
+func registerLimiter(id string, capacity, rate float64, shared bool) *limiter {
 	limitersMu.Lock()
 	defer limitersMu.Unlock()
 	if l, ok := limiters[id]; ok {
 		return l
 	}
 	l := newLimiter(capacity, rate)
+	l.id, l.shared = id, shared
+	if shared {
+		state.restore(l, time.Now())
+	}
 	limiters[id] = l
 	return l
 }
+
+// remote returns what other nodes report for key: tokens they consumed (decayed to now at this
+// limiter's refill rate) and their block deadline.
+func (l *limiter) remote(key string, now time.Time) (float64, time.Time) {
+	if !l.shared {
+		return 0, time.Time{}
+	}
+	view := remoteView.Load()
+	if view == nil {
+		return 0, time.Time{}
+	}
+	e, ok := (*view)[l.id][key]
+	if !ok {
+		return 0, time.Time{}
+	}
+	used := e.Used - now.Sub(e.At).Seconds()*l.rate
+	return max(0, used), e.BlockedUntil
+}
+
+var remoteView atomic.Pointer[map[string]map[string]remoteEntry]
 
 // fail records one failure for key: the key is blocked for blockFor once its failures exhaust the
 // bucket (capacity failures within the refill window). It reports whether this failure locked it.
@@ -145,12 +204,13 @@ func (l *limiter) fail(key string, now time.Time, blockFor time.Duration) (bool,
 	s := l.shard(key)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	used, rblock := l.remote(key, now)
 	b := l.get(s, key, now)
-	if b == nil || now.Before(b.blockedUntil) {
+	if b == nil || now.Before(b.blockedUntil) || now.Before(rblock) {
 		return false, time.Time{}
 	}
 	b.tokens = max(0, b.tokens-1)
-	if b.tokens < 1 {
+	if b.tokens-used < 1 {
 		b.blockedUntil = now.Add(blockFor)
 		b.tokens = l.capacity // a new window starts after the block
 		return true, b.blockedUntil

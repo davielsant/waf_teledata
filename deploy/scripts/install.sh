@@ -37,7 +37,7 @@ if [ ! -f secrets/bundle.key ]; then
   echo "install: generated secrets/bundle.key (keep it off the data-plane host in production) and bundle.pub"
 fi
 # Database passwords (Docker secrets; files are bind-mounted one by one, the directory stays 0700).
-for f in pg_superuser_password pg_migrator_password pg_ingestor_password pg_api_password pg_intel_password pg_learning_password mfa_key; do
+for f in pg_superuser_password pg_migrator_password pg_ingestor_password pg_api_password pg_intel_password pg_learning_password mfa_key challenge_key; do
   [ -f "secrets/$f" ] || { openssl rand -hex 32 > "secrets/$f"; chmod 644 "secrets/$f"; }
 done
 # Container users (postgres 999, services 65532) read the secrets through per-file bind mounts; the

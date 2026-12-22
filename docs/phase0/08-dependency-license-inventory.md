@@ -144,6 +144,10 @@ No new component:
 - **goccy/go-yaml v1.19.2** (MIT, licence read from the module): now a direct dependency of `controlplane` for converting OpenAPI YAML documents. It was already linked into the proxy and the learning engine through Coraza. Anchors and aliases are refused before decoding.
 - **WebSocket frames:** handled by the project's own code (standard library). No WebSocket library is added.
 
+## 3.12 Phase 10, stage 4 (verified 2026-12-22)
+
+No new dependency. Shared behaviour state (ADR-0018) uses JSON files, the agent's existing HTTP channel and the API's in-memory store (standard library). Valkey, the Phase 0 candidate for shared state, is **not** adopted. The challenge key is a secret file like the others.
+
 ## 4. Test / dev tools (not shipped)
 
 | Name | License | Note |

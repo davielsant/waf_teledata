@@ -7,9 +7,11 @@ import (
 	"crypto/sha1"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 )
@@ -28,6 +30,8 @@ import (
 //	/lab/encoding       reports the Accept-Encoding the origin received
 //	/lab/close          closes the connection without answering (the proxy answers 502)
 //	/lab/ws             WebSocket echo (text and binary messages echoed; reports the extensions offer)
+//	/lab/login-redirect login form (password "right" succeeds): 302 to /home, or to /login?error=1
+//	/lab/login-text     login form or JSON: always 200, {"ok":true} or {"error":"Invalid credentials"}
 var sqlError = "<html><body>You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '1'' at line 1</body></html>"
 
 func labResponse(w http.ResponseWriter, r *http.Request) bool {
@@ -86,6 +90,19 @@ func labResponse(w http.ResponseWriter, r *http.Request) bool {
 		}
 	case "/lab/ws":
 		wsEcho(w, r)
+	case "/lab/login-redirect":
+		if labPassword(r) == "right" {
+			http.Redirect(w, r, "/home", http.StatusFound)
+		} else {
+			http.Redirect(w, r, "/login?error=1", http.StatusFound)
+		}
+	case "/lab/login-text":
+		w.Header().Set("Content-Type", "application/json")
+		if labPassword(r) == "right" {
+			fmt.Fprint(w, `{"ok":true}`)
+		} else {
+			fmt.Fprint(w, `{"error":"Invalid credentials"}`)
+		}
 	case "/lab/encoding":
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintf(w, "accept-encoding=%q\n", r.Header.Get("Accept-Encoding"))
@@ -93,6 +110,21 @@ func labResponse(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	return true
+}
+
+// labPassword returns the "password" field of a form or JSON body.
+func labPassword(r *http.Request) string {
+	b, _ := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		var m map[string]any
+		if json.Unmarshal(b, &m) == nil {
+			p, _ := m["password"].(string)
+			return p
+		}
+		return ""
+	}
+	q, _ := url.ParseQuery(string(b))
+	return q.Get("password")
 }
 
 // wsEcho answers a WebSocket handshake and echoes data messages; its first message reports the

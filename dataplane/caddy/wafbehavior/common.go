@@ -30,13 +30,17 @@ import (
 
 // Rule IDs of behavioural events (own range 101000-101099) and their categories.
 const (
-	RuleRateLimit     = 101000
-	RuleBruteForce    = 101010
-	RuleLoginRefused  = 101011
-	RuleStuffing      = 101020
-	RuleTrafficSpike  = 101030
-	RuleBotBlocked    = 101040
-	RuleBotSuspicious = 101041
+	RuleRateLimit    = 101000
+	RuleBruteForce   = 101010
+	RuleLoginRefused = 101011
+	// Phase 10 stage 4 (L-036).
+	RuleAccountLocked     = 101012 // failed logins on one account from any address
+	RuleAccountRefused    = 101013 // attempt on a locked account
+	RuleStuffing          = 101020
+	RuleStuffingChallenge = 101021 // login attempt without clearance while stuffing is answered with challenges
+	RuleTrafficSpike      = 101030
+	RuleBotBlocked        = 101040
+	RuleBotSuspicious     = 101041
 	// Phase 7 (ADR-0014).
 	RuleChallengeIssued = 101042
 	RuleChallengePassed = 101043
@@ -209,26 +213,6 @@ func (e *emitter) emit(r *http.Request, ip string, now time.Time, dedupe string,
 	out.Action, out.Engine, out.Severity, out.Status = ev.action, "waf_behavior", ev.severity, ev.status
 	out.Rules = []wafevents.Rule{wafevents.RuleFor(ev.rule, ev.msg, ev.severity, ev.data, []string{"attack-" + ev.category, "teledata/behavior"})}
 	_ = e.spool.EnqueueEvent(out)
-}
-
-// statusRecorder captures the response status for login-failure counting.
-type statusRecorder struct {
-	*caddyhttp.ResponseWriterWrapper
-	status int
-}
-
-func (s *statusRecorder) WriteHeader(code int) {
-	if s.status == 0 {
-		s.status = code
-	}
-	s.ResponseWriterWrapper.WriteHeader(code)
-}
-
-func (s *statusRecorder) Write(b []byte) (int, error) {
-	if s.status == 0 {
-		s.status = http.StatusOK
-	}
-	return s.ResponseWriterWrapper.Write(b)
 }
 
 func refuse(w http.ResponseWriter, status int, until, now time.Time) {

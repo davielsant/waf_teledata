@@ -1,0 +1,13 @@
+# Lab overlay (never in production), Phase 10 stage 4 (tests/phase10/e2e_stage4.py): node 2's proxy is
+# also attached to the first node's edge network at 10.231.250.20, so one client address can reach
+# both nodes and the shared behaviour state can be observed. Used together with node2.lab.yaml.
+
+services:
+  waf-proxy:
+    networks:
+      edge: {}
+      origin: {}
+      lab_edge: { ipv4_address: 10.231.250.20 }
+
+networks:
+  lab_edge: { external: true, name: wafteledata_edge }

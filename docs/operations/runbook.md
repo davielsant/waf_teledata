@@ -66,6 +66,7 @@ The restore verifies the checksums first. The proxy starts fail-closed and serve
 
 1. Read the release notes and `docs/KNOWN_LIMITATIONS.md`. Take a backup.
 2. Run `bash scripts/upgrade-roles.sh`. It creates database roles added by later phases, idempotently.
+   - From Phase 10 stage 4 the proxy needs `secrets/challenge_key`: create it once with `openssl rand -hex 32 > secrets/challenge_key && chmod 644 secrets/challenge_key` (fresh installs get it from `install.sh`). Additional nodes need a copy of the same file (§5).
 3. Run `docker compose build && docker compose up -d`. `migrate` applies the new migrations once.
 4. Check health (§1). Then publish from the dashboard so the bundle is rendered by the new version.
 
@@ -77,6 +78,8 @@ The restore verifies the checksums first. The proxy starts fail-closed and serve
   - **Rotation:** generate a new pair, place `bundle.pub`, restart `waf-agent`, then restart `api` with the new `bundle.key` and publish.
   - **During rotation the agent refuses bundles signed with the other key:** it keeps the bundle in force (fail closed), so rotate in a maintenance window.
 - **Database passwords** (`secrets/pg_*_password`). Change them in PostgreSQL (`ALTER ROLE ... PASSWORD`), update the file, restart the service using it.
+- **Challenge key** (`secrets/challenge_key`, Phase 10 stage 4): signs browser challenges and clearance cookies. Every node must have the same file, or a client cleared on one node is challenged again on another.
+  - **Rotation without re-challenging everyone:** put the new key on the first line and the old one on the second (`{ openssl rand -hex 32; head -1 secrets/challenge_key; } > k && mv k secrets/challenge_key`), copy the file to every node, restart `waf-proxy` on each. After the clearance lifetime (`ttl_minutes`, default 30) remove the second line and restart again.
 - **Node tokens** (Phase 9): no expiry. Rotate by enrolling a new node entry, replacing `secrets/node_token` on the node, restarting its `waf-agent`, and disabling the old entry.
 - **Dashboard users.** An administrator disables a user, or re-creates the account (L-028). Sessions expire after 30 minutes idle or 12 hours.
 
