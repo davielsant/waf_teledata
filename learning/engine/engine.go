@@ -190,6 +190,7 @@ type snapshot struct {
 	sites    map[string]sitecfg.Site
 	ruleIDs  map[string]int        // fingerprint -> SecLang id of an approved rule
 	cands    map[string][]existing // fingerprint -> candidates
+	analyze  analyze.Config        // the engine's defaults with the organization's thresholds (ADR-0019)
 }
 
 func (e *Engine) load(ctx context.Context, org string) (*snapshot, error) {
@@ -200,7 +201,7 @@ func (e *Engine) load(ctx context.Context, org string) (*snapshot, error) {
 	if max <= 0 {
 		max = 100000
 	}
-	sn := &snapshot{reported: map[string]bool{}, ruleIDs: map[string]int{}, cands: map[string][]existing{}}
+	sn := &snapshot{reported: map[string]bool{}, ruleIDs: map[string]int{}, cands: map[string][]existing{}, analyze: e.Analyze}
 	since := e.now().Add(-window)
 	err := e.withOrg(ctx, org, func(tx pgx.Tx) error {
 		var err error
@@ -208,6 +209,9 @@ func (e *Engine) load(ctx context.Context, org string) (*snapshot, error) {
 			return err
 		}
 		if sn.sites, err = LoadSites(ctx, tx); err != nil {
+			return err
+		}
+		if err := loadThresholds(ctx, tx, &sn.analyze); err != nil {
 			return err
 		}
 		rows, err := tx.Query(ctx, `SELECT event_id FROM false_positive_reports WHERE event_ts >= $1`, since)
@@ -253,6 +257,38 @@ func (e *Engine) load(ctx context.Context, org string) (*snapshot, error) {
 	return sn, err
 }
 
+// loadThresholds applies the organization's exclusion thresholds and its per-site overrides
+// (learning_settings, learning_site_thresholds; ADR-0019) on top of the engine's defaults.
+func loadThresholds(ctx context.Context, tx pgx.Tx, cfg *analyze.Config) error {
+	var minSources, minValues, maxFlagged int
+	err := tx.QueryRow(ctx, `SELECT min_sources, min_values, max_flagged_pct FROM learning_settings`).Scan(&minSources, &minValues, &maxFlagged)
+	switch {
+	case errors.Is(err, pgx.ErrNoRows):
+	case err != nil:
+		return err
+	default:
+		cfg.MinSources, cfg.MinValues, cfg.MaxFlaggedShare = minSources, minValues, float64(maxFlagged)/100
+	}
+	rows, err := tx.Query(ctx, `SELECT site_name, coalesce(min_sources, 0), coalesce(min_values, 0), coalesce(max_flagged_pct, 0)
+		FROM learning_site_thresholds`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	cfg.Sites = map[string]analyze.Thresholds{}
+	for rows.Next() {
+		var site string
+		var t analyze.Thresholds
+		var pct int
+		if err := rows.Scan(&site, &t.MinSources, &t.MinValues, &pct); err != nil {
+			return err
+		}
+		t.MaxFlaggedShare = float64(pct) / 100
+		cfg.Sites[site] = t
+	}
+	return rows.Err()
+}
+
 func sha(s string) string {
 	h := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(h[:])
@@ -278,7 +314,7 @@ func (e *Engine) Run(ctx context.Context, org string, job int64) (Summary, error
 	for n := range sn.sites {
 		inspecting[n] = true
 	}
-	cands := analyze.Analyze(sn.events, sn.reported, inspecting, e.Analyze)
+	cands := analyze.Analyze(sn.events, sn.reported, inspecting, sn.analyze)
 	sum.Candidates = len(cands)
 	for _, c := range cands {
 		if err := ctx.Err(); err != nil {
@@ -425,7 +461,7 @@ func (e *Engine) Reproduce(ctx context.Context, org string, candidate int64) (St
 		for _, ev := range evs {
 			byID[ev.ID] = ev
 		}
-		c.Kind, c.Site, c.Target, c.RuleID, c.Category = sc.Kind, sc.Site, c.Evidence.Target, c.Evidence.RuleID, c.Evidence.Category
+		c.Kind, c.Site, c.Target, c.RuleID, c.RuleIDs, c.Category = sc.Kind, sc.Site, c.Evidence.Target, c.Evidence.RuleID, c.Evidence.RuleIDs, c.Evidence.Category
 		analyze.Rebuild(&c, byID)
 		sites, err := LoadSites(ctx, tx)
 		if err != nil {

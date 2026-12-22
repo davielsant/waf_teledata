@@ -115,6 +115,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /api/learning/candidates/{id}/decision", s.auth(stageFull, PermRulesApprove, s.handleCandidateDecision))
 	mux.Handle("GET /api/learning/rules", s.auth(stageFull, PermLearningRead, s.handleRules))
 	mux.Handle("POST /api/learning/rules/{id}/rollback", s.auth(stageFull, PermRulesApprove, s.handleRuleRollback))
+	mux.Handle("POST /api/learning/rules/{id}/promote", s.auth(stageFull, PermRulesApprove, s.handleRulePromote))
 	mux.Handle("GET /api/response/status", s.auth(stageFull, PermResponseRead, s.handleResponseStatus))
 	mux.Handle("PUT /api/response/settings", s.auth(stageFull, PermResponseSettings, s.handleResponseSettings))
 	mux.Handle("POST /api/response/run", s.auth(stageFull, PermResponseManage, s.handleResponseRun))

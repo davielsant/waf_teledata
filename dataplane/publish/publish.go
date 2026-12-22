@@ -33,13 +33,23 @@ type Input struct {
 type GeneratedRule struct {
 	Site    string
 	ID      int    // SecLang rule id, 1,100,000-1,199,999
-	Kind    string // rulelint.KindExclusion (loaded before CRS) or rulelint.KindVirtualPatch (after CRS)
+	Kind    string // rulelint.KindExclusion or rulelint.KindVirtualPatch, both loaded before CRS (ADR-0019)
 	Version int
 	SecLang string
+	Mode    string // ModeEnforce ("" means enforce) or ModeShadow
 }
+
+// Modes of a generated rule version (ADR-0019).
+const (
+	ModeEnforce = "enforce"
+	ModeShadow  = "shadow"
+)
 
 // SiteRuleFiles renders rules/sites/<site>/{before,after}-crs.conf for every site that inspects
 // traffic. Both files always exist (possibly only a comment), so the Coraza includes stay valid.
+// Every generated rule goes before CRS: exclusions at phase 1, virtual patches at the start of
+// phase 2, so a patch decides (and is recorded) before CRS's own blocking (ADR-0019, L-042). In
+// shadow a patch is loaded in its log-only form and an exclusion is not loaded at all.
 func SiteRuleFiles(cfg *sitecfg.Config, gen []GeneratedRule) (map[string][]byte, error) {
 	bySite := map[string][]GeneratedRule{}
 	for _, g := range gen {
@@ -47,6 +57,22 @@ func SiteRuleFiles(cfg *sitecfg.Config, gen []GeneratedRule) (map[string][]byte,
 		// however it reached the database.
 		if errs := rulelint.Lint(g.Kind, g.SecLang, g.ID); len(errs) > 0 {
 			return nil, fmt.Errorf("generated rule %d refused: %s", g.ID, strings.Join(errs, "; "))
+		}
+		switch g.Mode {
+		case "", ModeEnforce:
+			g.Mode = ModeEnforce
+		case ModeShadow:
+			if g.Kind == rulelint.KindVirtualPatch {
+				text, err := rulelint.Shadow(g.SecLang, g.ID)
+				if err != nil {
+					return nil, fmt.Errorf("generated rule %d: %w", g.ID, err)
+				}
+				g.SecLang = text
+			} else {
+				g.SecLang = fmt.Sprintf("# shadow stage (ADR-0019): exclusion %d is not loaded; its effect is measured from events", g.ID)
+			}
+		default:
+			return nil, fmt.Errorf("generated rule %d: unknown mode %q", g.ID, g.Mode)
 		}
 		bySite[g.Site] = append(bySite[g.Site], g)
 	}
@@ -62,10 +88,10 @@ func SiteRuleFiles(cfg *sitecfg.Config, gen []GeneratedRule) (map[string][]byte,
 			name      string
 			beforeCRS bool
 		}{{before, true}, {after, false}} {
-			b := []byte(fmt.Sprintf("# Approved learning-generated rules for site %s (ADR-0013). Do not edit.\n", s.Name))
+			b := []byte(fmt.Sprintf("# Approved learning-generated rules for site %s (ADR-0013, ADR-0019). Do not edit.\n", s.Name))
 			for _, g := range rules {
-				if (g.Kind == rulelint.KindExclusion) == f.beforeCRS {
-					b = append(b, fmt.Sprintf("\n# rule %d version %d\n%s\n", g.ID, g.Version, g.SecLang)...)
+				if f.beforeCRS {
+					b = append(b, fmt.Sprintf("\n# rule %d version %d (%s)\n%s\n", g.ID, g.Version, g.Mode, g.SecLang)...)
 				}
 			}
 			files[f.name] = b

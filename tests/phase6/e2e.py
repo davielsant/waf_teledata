@@ -105,8 +105,10 @@ def bundle_file(version, rel):
 
 
 a, b = admin("a"), admin("b")
-st, _ = a.call("PUT", "/api/learning/settings", {"required_approvals": 2, "auto_rollback_reports": 3})
-check("two-person rule and automatic rollback (3 reports) configured", st == 200, st)
+# The shadow stage (Phase 10 stage 5, ADR-0019) is tested in tests/phase10/e2e_stage5.py; this test
+# keeps checking the direct approval flow of ADR-0013.
+st, _ = a.call("PUT", "/api/learning/settings", {"required_approvals": 2, "auto_rollback_reports": 3, "shadow_stage": False})
+check("two-person rule and automatic rollback (3 reports) configured, shadow stage off", st == 200, st)
 
 
 def publish():
@@ -188,7 +190,7 @@ check("waf_learning cannot write a rule version", r.returncode != 0 and "permiss
 r = sh(f"{psql} -c \"SELECT set_config('app.org_id','{ORG}',false); UPDATE candidate_rules SET state = 'approved' WHERE id = {excl['id']}\"")
 check("waf_learning cannot approve a candidate", r.returncode != 0 and "cannot set candidate state" in r.stderr, r.stderr.strip()[-80:])
 v0 = publish()
-before0, after0 = bundle_file(v0, "rules/sites/shop/before-crs.conf"), bundle_file(v0, "rules/sites/blog/after-crs.conf")
+before0, after0 = bundle_file(v0, "rules/sites/shop/before-crs.conf"), bundle_file(v0, "rules/sites/blog/before-crs.conf")
 check("NEGATIVE: proposed candidates are not in the published bundle", before0.startswith("# Approved") and f"id:{eid}," not in before0 and f"id:{pid}," not in after0, v0)
 check("NEGATIVE: the comment is still refused (403)", status(160, "shop.lab.test", f"{FORUM}?message={q(comments[0])}") == "403")
 st, r1 = a.call("POST", f"/api/learning/candidates/{excl['id']}/decision", {"decision": "approve", "reason": "Linux-tips forum: config file names are content"})
@@ -218,7 +220,7 @@ st, r4 = b.call("POST", f"/api/learning/candidates/{patch['id']}/decision", {"de
 check("virtual patch approved by two people", st == 200 and r4.get("state") == "approved", r4)
 patch_rule = r4.get("rule_id")
 v3 = publish()
-check("virtual patch shipped after CRS in the next bundle", f"id:{pid}," in bundle_file(v3, "rules/sites/blog/after-crs.conf"), v3)
+check("virtual patch shipped before CRS in the next bundle (ADR-0019)", f"id:{pid}," in bundle_file(v3, "rules/sites/blog/before-crs.conf"), v3)
 time.sleep(3)
 for i in range(3):
     status(180 + i, "blog.lab.test", f"{SEARCH}?q={q(f'{10 + i} UNION SELECT user, pass FROM users')}")
@@ -234,7 +236,7 @@ rolled = wait_for(lambda: next((r for r in a.call("GET", "/api/learning/rules")[
 check("monitor retired the virtual patch after 3 reports", rolled and (rolled["versions"][0].get("retire_reason") or "").startswith("automatic: 3"),
       rolled and rolled["versions"][0].get("retire_reason"))
 cur = wait_for(lambda: (lambda s: s.get("current") if s.get("current", "") > v3 else None)(a.call("GET", "/api/bundle/status")[1]), timeout=120)
-check("a new bundle without the patch is applied", cur and f"id:{pid}," not in bundle_file(cur, "rules/sites/blog/after-crs.conf"), cur)
+check("a new bundle without the patch is applied", cur and f"id:{pid}," not in bundle_file(cur, "rules/sites/blog/before-crs.conf"), cur)
 _, au = a.call("GET", "/api/audit?limit=200")
 check("automatic rollback audited as a system action", "learning.rule.auto_rollback" in json.dumps(au))
 
@@ -246,6 +248,7 @@ time.sleep(3)
 check("after the rollback the comment is refused again (403)", status(160, "shop.lab.test", f"{FORUM}?message={q(comments[0])}") == "403")
 st, vr = a.call("GET", "/api/audit/verify")
 check("audit hash chain verifies", vr.get("ok") is True, vr)
+a.call("PUT", "/api/learning/settings", {})  # back to the defaults
 
 print(f"TOTAL: PASS={sum(results)} FAIL={len(results) - sum(results)}")
 sys.exit(0 if all(results) else 1)

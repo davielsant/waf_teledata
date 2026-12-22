@@ -484,7 +484,7 @@ func (s *Server) publishBundle(ctx context.Context, tx pgx.Tx, orgID, userID str
 	if err != nil {
 		return res, err
 	}
-	rows, err = tx.Query(ctx, `SELECT version_id, site_name, seclang_id, version, kind, seclang FROM node_generated_rules($1)`, orgID)
+	rows, err = tx.Query(ctx, `SELECT version_id, site_name, seclang_id, version, kind, seclang, mode FROM node_generated_rules($1)`, orgID)
 	if err != nil {
 		return res, err
 	}
@@ -493,7 +493,7 @@ func (s *Server) publishBundle(ctx context.Context, tx pgx.Tx, orgID, userID str
 	for rows.Next() {
 		var g publish.GeneratedRule
 		var vid int64
-		if err := rows.Scan(&vid, &g.Site, &g.ID, &g.Version, &g.Kind, &g.SecLang); err != nil {
+		if err := rows.Scan(&vid, &g.Site, &g.ID, &g.Version, &g.Kind, &g.SecLang, &g.Mode); err != nil {
 			return res, err
 		}
 		generated = append(generated, g)

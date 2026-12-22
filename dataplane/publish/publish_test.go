@@ -27,11 +27,13 @@ func TestSiteRuleFiles(t *testing.T) {
 	if len(files) != 2 {
 		t.Fatalf("files = %v", files)
 	}
+	// Both kinds go before CRS (ADR-0019): the exclusion at phase 1, the patch first in phase 2.
 	before, after := string(files["rules/sites/blog/before-crs.conf"]), string(files["rules/sites/blog/after-crs.conf"])
-	if !strings.Contains(before, "# rule 1100001 version 1") || strings.Contains(before, "1100002") {
+	if !strings.Contains(before, "# rule 1100001 version 1 (enforce)") || !strings.Contains(before, "# rule 1100002 version 3 (enforce)") ||
+		strings.Index(before, "1100001") > strings.Index(before, "1100002") {
 		t.Fatalf("before-crs:\n%s", before)
 	}
-	if !strings.Contains(after, "# rule 1100002 version 3") || strings.Contains(after, "1100001") {
+	if strings.Contains(after, "1100001") || strings.Contains(after, "1100002") {
 		t.Fatalf("after-crs:\n%s", after)
 	}
 	if _, err := SiteRuleFiles(cfg, []GeneratedRule{{Site: "blog", ID: 942100, Kind: rulelint.KindExclusion, SecLang: exclusion}}); err == nil {
@@ -41,5 +43,28 @@ func TestSiteRuleFiles(t *testing.T) {
 	evil := `SecRule REQUEST_FILENAME "@streq /a" "id:1100001,phase:1,pass,nolog,t:none,ctl:ruleEngine=Off"`
 	if _, err := SiteRuleFiles(cfg, []GeneratedRule{{Site: "blog", ID: 1100001, Kind: rulelint.KindExclusion, SecLang: evil}}); err == nil {
 		t.Fatal("rule disabling the engine accepted")
+	}
+}
+
+// In shadow (ADR-0019) a virtual patch is loaded log-only and an exclusion is not loaded at all.
+func TestShadowRules(t *testing.T) {
+	cfg := &sitecfg.Config{Sites: []sitecfg.Site{{Name: "blog", Mode: sitecfg.ModeBlock}}}
+	files, err := SiteRuleFiles(cfg, []GeneratedRule{
+		{Site: "blog", ID: 1100002, Kind: rulelint.KindVirtualPatch, Version: 1, SecLang: patch, Mode: ModeShadow},
+		{Site: "blog", ID: 1100001, Kind: rulelint.KindExclusion, Version: 1, SecLang: exclusion, Mode: ModeShadow},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := string(files["rules/sites/blog/before-crs.conf"])
+	if strings.Contains(before, "ruleRemoveTargetById") || !strings.Contains(before, "exclusion 1100001 is not loaded") {
+		t.Fatalf("shadow exclusion loaded:\n%s", before)
+	}
+	if strings.Contains(before, "deny") || !strings.Contains(before, "id:1100002,phase:2,pass,log") ||
+		!strings.Contains(before, "ctl:auditEngine=On") || !strings.Contains(before, "(shadow)") {
+		t.Fatalf("shadow patch:\n%s", before)
+	}
+	if _, err := SiteRuleFiles(cfg, []GeneratedRule{{Site: "blog", ID: 1100001, Kind: rulelint.KindExclusion, SecLang: exclusion, Mode: "audit"}}); err == nil {
+		t.Fatal("unknown mode accepted")
 	}
 }

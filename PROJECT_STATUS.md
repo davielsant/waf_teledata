@@ -53,7 +53,15 @@ CI of the soak commit: green (run 50920002110).
 
 CI of stage 4: green (run 51140040093).
 
-**Next: stage 5.**
+**Stage 5, continuous learning: done 2026-12-22** (`docs/phase10/stage-5.md`, ADR-0019).
+- **Shadow stage:** approved rules are observed on real traffic (patches log, exclusions stay off) until a person promotes them; figures per rule in the dashboard.
+- **Virtual patches before CRS:** they refuse first and their events are their own.
+- **Exclusion watch:** attack-like traffic at an excluded argument from 3 sources retires the exclusion automatically (fail-safe).
+- **Thresholds:** per organization and per site; multi-rule false positives become exclusions after an operator report.
+- **Statuses:** L-038 and L-040 PARCIALMENTE RESUELTA; L-041 MITIGADA; L-042 RESUELTA.
+- **Tests:** lab e2e stage 5 38/38; Phase 6 regression 39/39; DB 55 (migration 000010); every Go module with `-race`.
+
+**Next: stage 6.**
 
 ## Phase 9 outcome (commercial readiness)
 
@@ -151,7 +159,7 @@ CI of stage 4: green (run 51140040093).
 | Shared node resources between organizations (no quotas); additional nodes need shared certificates and spool shipping; node tokens without expiry | L-050, L-051 | Stage 2 |
 | Behaviour state shared approximately and only while the API is reachable; slow credential stuffing below the threshold; crawlers unverified without range sources | L-035–L-037 | Phase 10 stage 4 (partly) / 7 |
 | API schema subset, challenges need a browser, no LLM | L-043, L-044, L-046 | — |
-| Learning: FP evaluation on a corpus (no stored allowed traffic); replay from redacted events; single-rule exclusions only; exclusions not monitored after deploy; patches after CRS | L-038–L-042 | 7/8 |
+| Learning: shadow measures only requests that produce events; replay from redacted events; multi-rule false positives need a report; an attack seen only by an excluded rule stays unseen | L-038–L-041 | Phase 10 stage 5 (partly) |
 | Crawler allow ranges disabled until their terms are reviewed; Tor list without published terms | L-034 | Terms review |
 | Management over HTTP + SSH tunnel; TOTP only; per-instance login limiter | L-027–L-029 | Stage 2 |
 | 0.5 KB JSON p95 overhead +11 to +13 ms vs ≤ 10 ms; 904-field JSON far above | PERFORMANCE_AUDIT, R17 | 8 |

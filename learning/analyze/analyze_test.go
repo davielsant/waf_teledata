@@ -215,3 +215,91 @@ func TestLintRefuses(t *testing.T) {
 		t.Error("a virtual patch that does not deny was accepted")
 	}
 }
+
+// Thresholds are settings (ADR-0019): an organization or one site can ask for more sources.
+func TestThresholdsPerSite(t *testing.T) {
+	evs := benignEvents() // six sources
+	if cs := Analyze(evs, nil, sites, Config{MinSources: 7}); len(cs) != 0 {
+		t.Fatalf("organization threshold 7 ignored: %+v", cs)
+	}
+	if cs := Analyze(evs, nil, sites, Config{MinSources: 7, Sites: map[string]Thresholds{"blog": {MinSources: 6}}}); len(cs) != 1 {
+		t.Fatalf("site override to 6 ignored: %d candidates", len(cs))
+	}
+	if cs := Analyze(evs, nil, sites, Config{Sites: map[string]Thresholds{"blog": {MinValues: 7}}}); len(cs) != 0 {
+		t.Fatalf("site minimum of 7 values ignored: %+v", cs)
+	}
+	if cs := Analyze(evs, nil, sites, Config{Sites: map[string]Thresholds{"other": {MinSources: 50}}}); len(cs) != 1 {
+		t.Fatalf("another site's override applied: %d candidates", len(cs))
+	}
+}
+
+// A value that trips two CRS rules on one target: six sources, e.g. a product name with a quote.
+func multiEvents() []Event {
+	var out []Event
+	for i := 0; i < 6; i++ {
+		v := fmt.Sprintf("o'reilly select box %d", i)
+		out = append(out, ev(fmt.Sprintf("m%02d", i), i, fmt.Sprintf("203.0.113.%d", i+1),
+			"/shop/search?q="+strings.ReplaceAll(v, " ", "+"), 10,
+			crs(942100, "ARGS:q", v, "attack-sqli"), crs(942190, "ARGS:q", v, "attack-sqli")))
+	}
+	return out
+}
+
+func TestMultiRuleFalsePositive(t *testing.T) {
+	evs := multiEvents()
+	// Without a human judgement two rules on one value look like an attack: no exclusion.
+	for _, c := range Analyze(evs, nil, sites, Config{}) {
+		if c.Kind == KindExclusion {
+			t.Fatalf("exclusion without a report: %+v", c)
+		}
+	}
+	// An operator reported one event: one exclusion removing both rules from that target only.
+	cs := Analyze(evs, map[string]bool{"m03": true}, sites, Config{})
+	var got []Candidate
+	for _, c := range cs {
+		if c.Kind == KindExclusion {
+			got = append(got, c)
+		} else {
+			t.Errorf("a reported false positive fed a virtual patch: %+v", c.Title)
+		}
+	}
+	if len(got) != 1 {
+		t.Fatalf("exclusions = %d, want 1: %+v", len(got), got)
+	}
+	c := got[0]
+	if c.RuleID != 942100 || fmt.Sprint(c.RuleIDs) != "[942100 942190]" || c.Target != "ARGS:q" || c.Evidence.BenignSources != 6 ||
+		c.Evidence.FlaggedSources != 0 || c.Evidence.Reports != 1 {
+		t.Fatalf("candidate = %+v / %+v", c, c.Evidence)
+	}
+	text := c.SecLang(1100009)
+	if !strings.Contains(text, "ctl:ruleRemoveTargetById=942100;ARGS:q,ctl:ruleRemoveTargetById=942190;ARGS:q") {
+		t.Fatalf("seclang:\n%s", text)
+	}
+	if errs := Lint(c.Kind, text, 1100009); len(errs) > 0 {
+		t.Fatalf("lint: %v", errs)
+	}
+	single := Candidate{Kind: KindExclusion, Site: "blog", RuleID: 942100, Target: "ARGS:q", Evidence: c.Evidence}
+	if c.Fingerprint() == single.Fingerprint() {
+		t.Fatal("multi-rule and single-rule exclusions share a fingerprint")
+	}
+	// Rebuilt from stored events, the samples come back.
+	byID := map[string]Event{}
+	for _, e := range evs {
+		byID[e.ID] = e
+	}
+	r := c
+	Rebuild(&r, byID)
+	if len(r.Samples) != len(c.Samples) {
+		t.Fatalf("rebuilt %d samples, want %d", len(r.Samples), len(c.Samples))
+	}
+	// Rules on different targets are never merged into one exclusion.
+	mixed := multiEvents()
+	for i := range mixed {
+		mixed[i].Rules[1] = crs(942190, "ARGS:other", "x", "attack-sqli")
+	}
+	for _, c := range Analyze(mixed, map[string]bool{"m03": true}, sites, Config{}) {
+		if c.Kind == KindExclusion && len(c.RuleIDs) > 0 {
+			t.Fatalf("multi-rule exclusion across targets: %+v", c)
+		}
+	}
+}

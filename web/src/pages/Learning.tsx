@@ -68,6 +68,43 @@ interface Version {
   retired_by: string | null;
   retire_reason: string | null;
   last_bundle: string | null;
+  mode: 'shadow' | 'enforce';
+  enforced_at: string | null;
+  promoted_by: string | null;
+}
+
+// What real traffic says about the effective version since it was shadowed or enforced (ADR-0019).
+interface Observation {
+  mode: 'shadow' | 'enforce';
+  since: string;
+  events: number;
+  truncated: boolean;
+  sources: number;
+  matches?: number;
+  added?: number;
+  added_unflagged?: number;
+  hits?: number;
+  unblocked?: number;
+  attack_like?: number;
+  attack_sources?: number;
+}
+
+interface SiteThresholds {
+  site: string;
+  min_sources: number | null;
+  min_values: number | null;
+  max_flagged_pct: number | null;
+}
+
+interface Settings {
+  required_approvals: number;
+  auto_rollback_reports: number;
+  shadow_stage: boolean;
+  exclusion_watch_sources: number;
+  min_sources: number;
+  min_values: number;
+  max_flagged_pct: number;
+  site_thresholds: SiteThresholds[];
 }
 
 interface RuleRow {
@@ -80,15 +117,33 @@ interface RuleRow {
   effective_version: number | null;
   fp_reports: number;
   versions: Version[];
+  observation: Observation | null;
+  observation_error?: string;
 }
 
 interface Status {
-  settings: { required_approvals: number; auto_rollback_reports: number };
+  settings: Settings;
   jobs: { id: number; kind: string; state: string; created_at: string; finished_at: string | null; error: string | null; summary: Record<string, number> }[];
   candidates: Record<string, number>;
 }
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+function observed(r: RuleRow) {
+  const o = r.observation;
+  if (r.observation_error) return `not observed: ${r.observation_error}`;
+  if (!o) return '—';
+  const since = `since ${fmtTime(o.since)}${o.truncated ? ` (newest ${o.events} events)` : ''}`;
+  if (r.kind === 'exclusion') {
+    const attack = `attack-like at the target ${o.attack_like ?? 0} from ${o.attack_sources ?? 0} sources`;
+    return o.mode === 'shadow'
+      ? `would unblock ${o.unblocked ?? 0} of ${o.hits ?? 0} matches from ${o.sources} sources; ${attack} · ${since}`
+      : `${attack} · ${since}`;
+  }
+  return o.mode === 'shadow'
+    ? `matched ${o.matches ?? 0} requests from ${o.sources} sources; would newly block ${o.added ?? 0}, ${o.added_unflagged ?? 0} of them from sources not flagged elsewhere · ${since}`
+    : `blocked ${o.matches ?? 0} requests from ${o.sources} sources · ${since}`;
+}
 
 function replaySummary(m: Metrics) {
   if (!m.cluster) return '—';
@@ -107,7 +162,17 @@ export default function LearningPage({ me }: { me: Me }) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [settings, setSettings] = useState({ required_approvals: 1, auto_rollback_reports: 3 });
+  const [settings, setSettings] = useState<Settings>({
+    required_approvals: 1,
+    auto_rollback_reports: 3,
+    shadow_stage: true,
+    exclusion_watch_sources: 3,
+    min_sources: 5,
+    min_values: 3,
+    max_flagged_pct: 10,
+    site_thresholds: [],
+  });
+  const [skipShadow, setSkipShadow] = useState(false);
   const approve = can(me, 'rules:approve');
 
   const load = async (st = state) => {
@@ -148,13 +213,17 @@ export default function LearningPage({ me }: { me: Me }) {
   const decide = (decision: 'approve' | 'reject') =>
     run(async () => {
       if (!detail) return '';
-      const r = await api<{ state: string; approvals?: number; required_approvals?: number; version?: number }>(
+      const r = await api<{ state: string; approvals?: number; required_approvals?: number; version?: number; mode?: string }>(
         'POST',
         `/api/learning/candidates/${detail.candidate.id}/decision`,
-        { decision, reason },
+        { decision, reason, skip_shadow: decision === 'approve' && skipShadow },
       );
       await open(detail.candidate.id);
-      if (r.state === 'approved') return `Approved: rule ${detail.candidate.seclang_id} version ${r.version}. It ships with the next publication.`;
+      setSkipShadow(false);
+      if (r.state === 'approved')
+        return r.mode === 'shadow'
+          ? `Approved: rule ${detail.candidate.seclang_id} version ${r.version} starts in shadow with the next publication; promote it under Generated rules.`
+          : `Approved: rule ${detail.candidate.seclang_id} version ${r.version} is enforced with the next publication.`;
       if (r.state === 'rejected') return 'Rejected.';
       return `Approval recorded (${r.approvals} of ${r.required_approvals}).`;
     });
@@ -164,6 +233,18 @@ export default function LearningPage({ me }: { me: Me }) {
       const x = await api<{ retired_version: number; bundle: string }>('POST', `/api/learning/rules/${r.id}/rollback`, { reason });
       return `Rule ${r.seclang_id} version ${x.retired_version} retired; bundle ${x.bundle} published.`;
     });
+
+  const promote = (r: RuleRow) =>
+    run(async () => {
+      const x = await api<{ version: number; bundle: string }>('POST', `/api/learning/rules/${r.id}/promote`, { reason });
+      return `Rule ${r.seclang_id} version ${x.version} enforced; bundle ${x.bundle} published.`;
+    });
+
+  const setSite = (i: number, field: keyof Omit<SiteThresholds, 'site'>, value: string) => {
+    const list = settings.site_thresholds.slice();
+    list[i] = { ...list[i], [field]: value === '' ? null : Number(value) };
+    setSettings({ ...settings, site_thresholds: list });
+  };
 
   const queue = () =>
     run(async () => {
@@ -189,6 +270,7 @@ export default function LearningPage({ me }: { me: Me }) {
       <p className="muted">
         The learning engine proposes rules from recorded events after lint and replay. Nothing it proposes reaches the WAF until{' '}
         {status?.settings.required_approvals === 2 ? 'two people approve it' : 'a person approves it'} and the configuration is published.
+        {status?.settings.shadow_stage && ' Approved rules start in shadow: they are measured on real traffic until a person promotes them.'}
       </p>
       {error && <div className="error">{error}</div>}
       {notice && <div className="notice">{notice}</div>}
@@ -313,6 +395,11 @@ export default function LearningPage({ me }: { me: Me }) {
           {approve && c.state === 'proposed' && (
             <div className="filters">
               <input placeholder="Reason (required)" value={reason} onChange={(e) => setReason(e.target.value)} />
+              {c.kind === 'virtual-patch' && status?.settings.shadow_stage && (
+                <label>
+                  <input type="checkbox" checked={skipShadow} onChange={(e) => setSkipShadow(e.target.checked)} /> Enforce at once (skip shadow)
+                </label>
+              )}
               <button onClick={() => decide('approve')}>Approve</button>
               <button className="ghost danger" onClick={() => decide('reject')}>
                 Reject
@@ -359,7 +446,7 @@ export default function LearningPage({ me }: { me: Me }) {
           <>
             {approve && can(me, 'bundle:publish') && (
               <div className="filters">
-                <input placeholder="Reason for a rollback (required)" value={reason} onChange={(e) => setReason(e.target.value)} />
+                <input placeholder="Reason for a promotion or rollback (required)" value={reason} onChange={(e) => setReason(e.target.value)} />
               </div>
             )}
             <div className="table-wrap">
@@ -371,6 +458,7 @@ export default function LearningPage({ me }: { me: Me }) {
                     <th>Kind</th>
                     <th>Title</th>
                     <th>Effective</th>
+                    <th>Observed in traffic</th>
                     <th>FP reports</th>
                     <th>Versions</th>
                     <th />
@@ -383,18 +471,25 @@ export default function LearningPage({ me }: { me: Me }) {
                       <td>{r.site}</td>
                       <td>{r.kind}</td>
                       <td>{r.title}</td>
-                      <td>{r.effective_version ? `v${r.effective_version}` : 'none (retired)'}</td>
+                      <td>
+                        {r.effective_version ? `v${r.effective_version} ${r.observation?.mode ?? ''}` : 'none (retired)'}
+                      </td>
+                      <td>{r.effective_version ? observed(r) : '—'}</td>
                       <td>{r.fp_reports}</td>
                       <td>
                         {r.versions.map((v) => (
                           <div key={v.id}>
-                            v{v.version} {v.state} · approved by {v.approved_by.join(', ')} · {fmtTime(v.created_at)}
+                            v{v.version} {v.state} {v.mode} · approved by {v.approved_by.join(', ')} · {fmtTime(v.created_at)}
+                            {v.enforced_at && ` · enforced ${fmtTime(v.enforced_at)}${v.promoted_by ? ` by ${v.promoted_by}` : ''}`}
                             {v.last_bundle && ` · bundle ${v.last_bundle}`}
                             {v.retire_reason && ` · retired by ${v.retired_by ?? 'system'}: ${v.retire_reason}`}
                           </div>
                         ))}
                       </td>
                       <td>
+                        {approve && can(me, 'bundle:publish') && r.effective_version && r.observation?.mode === 'shadow' && (
+                          <button onClick={() => promote(r)}>Promote v{r.effective_version}</button>
+                        )}
                         {approve && can(me, 'bundle:publish') && r.effective_version && (
                           <button className="ghost danger" onClick={() => rollback(r)}>
                             Roll back v{r.effective_version}
@@ -431,6 +526,69 @@ export default function LearningPage({ me }: { me: Me }) {
             />{' '}
             false-positive reports (0 = never)
           </label>
+          <label>
+            <input type="checkbox" checked={settings.shadow_stage} onChange={(e) => setSettings({ ...settings, shadow_stage: e.target.checked })} />{' '}
+            Shadow stage: approved rules are observed (patches log, exclusions stay off) until promoted
+          </label>
+          <label>
+            Retire an enforced exclusion when{' '}
+            <input
+              type="number"
+              min={0}
+              max={1000}
+              value={settings.exclusion_watch_sources}
+              onChange={(e) => setSettings({ ...settings, exclusion_watch_sources: Number(e.target.value) })}
+            />{' '}
+            sources send attack-like requests at its target (0 = never)
+          </label>
+          <label>
+            Exclusions need{' '}
+            <input type="number" min={1} max={1000} value={settings.min_sources} onChange={(e) => setSettings({ ...settings, min_sources: Number(e.target.value) })} />{' '}
+            sources,{' '}
+            <input type="number" min={1} max={1000} value={settings.min_values} onChange={(e) => setSettings({ ...settings, min_values: Number(e.target.value) })} />{' '}
+            distinct values, at most{' '}
+            <input
+              type="number"
+              min={1}
+              max={100}
+              value={settings.max_flagged_pct}
+              onChange={(e) => setSettings({ ...settings, max_flagged_pct: Number(e.target.value) })}
+            />{' '}
+            % flagged sources
+          </label>
+          <h3>Per-site thresholds (empty = the values above)</h3>
+          {settings.site_thresholds.map((t, i) => (
+            <div key={i}>
+              <input
+                placeholder="site"
+                value={t.site}
+                onChange={(e) => {
+                  const list = settings.site_thresholds.slice();
+                  list[i] = { ...t, site: e.target.value };
+                  setSettings({ ...settings, site_thresholds: list });
+                }}
+              />{' '}
+              <input type="number" placeholder="sources" value={t.min_sources ?? ''} onChange={(e) => setSite(i, 'min_sources', e.target.value)} />{' '}
+              <input type="number" placeholder="values" value={t.min_values ?? ''} onChange={(e) => setSite(i, 'min_values', e.target.value)} />{' '}
+              <input type="number" placeholder="% flagged" value={t.max_flagged_pct ?? ''} onChange={(e) => setSite(i, 'max_flagged_pct', e.target.value)} />{' '}
+              <button
+                type="button"
+                className="ghost danger"
+                onClick={() => setSettings({ ...settings, site_thresholds: settings.site_thresholds.filter((_, j) => j !== i) })}
+              >
+                Remove
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="ghost"
+            onClick={() =>
+              setSettings({ ...settings, site_thresholds: [...settings.site_thresholds, { site: '', min_sources: null, min_values: null, max_flagged_pct: null }] })
+            }
+          >
+            Add a site
+          </button>
           <button>Save</button>
         </form>
       )}

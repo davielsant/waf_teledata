@@ -22,7 +22,9 @@ docker run -d --name "$net-pg" --network "$net" \
   -e POSTGRES_DB=waf -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD_FILE=/run/secrets/pg_superuser_password \
   -v "$sec:/run/secrets:ro" -v "$PWD/deploy/postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro" \
   "$PG" >/dev/null
-for _ in $(seq 60); do docker exec "$net-pg" pg_isready -U postgres -d waf -q && break; sleep 1; done
+# Over TCP: the image's temporary init server listens on the Unix socket only, so a socket check
+# can pass before the real server is up.
+for _ in $(seq 60); do docker exec "$net-pg" pg_isready -h 127.0.0.1 -U postgres -d waf -q && break; sleep 1; done
 sleep 2
 mig="postgres://waf_migrator:$(cat "$sec/pg_migrator_password")@$net-pg:5432/waf?sslmode=disable"
 ing="postgres://waf_ingestor:$(cat "$sec/pg_ingestor_password")@$net-pg:5432/waf?sslmode=disable"

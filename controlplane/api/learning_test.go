@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -90,7 +91,8 @@ func TestLearningApprovalWorkflow(t *testing.T) {
 	if st, b, _ := admin.do("POST", "/api/sites", site(name, name+".lab.test"), nil); st != 200 {
 		t.Fatalf("site: %d %v", st, b)
 	}
-	if st, b, _ := admin.do("PUT", "/api/learning/settings", map[string]any{"required_approvals": 2, "auto_rollback_reports": 3}, nil); st != 200 {
+	if st, b, _ := admin.do("PUT", "/api/learning/settings", map[string]any{"required_approvals": 2, "auto_rollback_reports": 3,
+		"shadow_stage": false}, nil); st != 200 {
 		t.Fatalf("settings: %d %v", st, b)
 	}
 	t.Cleanup(func() {
@@ -204,8 +206,8 @@ func TestLearningApprovalWorkflow(t *testing.T) {
 			RETURNING id`, orgA, name, hex.EncodeToString(fp[:]), idE).Scan(&evilRule); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO rule_versions (org_id, rule_id, version, seclang, author_kind, approved_by)
-			SELECT $1, $2, 1, $3, 'human', ARRAY[id] FROM users WHERE org_id = $1 LIMIT 1`, orgA, evilRule, evil)
+		_, err := tx.Exec(ctx, `INSERT INTO rule_versions (org_id, rule_id, version, seclang, author_kind, approved_by, mode, enforced_at)
+			SELECT $1, $2, 1, $3, 'human', ARRAY[id], 'enforce', now() FROM users WHERE org_id = $1 LIMIT 1`, orgA, evilRule, evil)
 		return err
 	})
 	if st, b, _ := admin.do("POST", "/api/publish", nil, nil); st != 422 || !strings.Contains(fmt.Sprint(b["error"]), "refused") {
@@ -226,8 +228,12 @@ func TestLearningApprovalWorkflow(t *testing.T) {
 	}
 	patchRule := int64(b["rule_id"].(float64))
 	v = admin.publish(t)
-	if f := e.bundleFile(v, afterFile); !strings.Contains(f, fmt.Sprintf("id:%d,", idP)) {
-		t.Fatalf("virtual patch missing from after-crs:\n%s", f)
+	// Virtual patches run before CRS (ADR-0019, L-042).
+	if f := e.bundleFile(v, beforeFile); !strings.Contains(f, fmt.Sprintf("id:%d,phase:2,deny", idP)) {
+		t.Fatalf("virtual patch missing from before-crs:\n%s", f)
+	}
+	if f := e.bundleFile(v, afterFile); strings.Contains(f, fmt.Sprintf("id:%d,", idP)) {
+		t.Fatalf("virtual patch still after CRS:\n%s", f)
 	}
 	for i := 0; i < 3; i++ {
 		ev := fmt.Sprintf("%s-fp-%d", e.prefix, i)
@@ -286,5 +292,190 @@ func TestAPICannotRewriteCandidates(t *testing.T) {
 	})
 	if err == nil || !strings.Contains(err.Error(), "permission denied") {
 		t.Fatalf("waf_api may update candidate SecLang: %v", err)
+	}
+}
+
+// seedEvent writes a Coraza event as the ingestor would: rules is a list of (id, target) matches.
+func (e *env) seedEvent(site, id, ip, uri, action, source string, rules ...[2]string) {
+	e.t.Helper()
+	var ids []int32
+	var detail []map[string]any
+	for _, r := range rules {
+		var n int
+		fmt.Sscan(r[0], &n)
+		ids = append(ids, int32(n))
+		detail = append(detail, map[string]any{"id": n, "msg": "rule", "data": "Matched Data: x found within " + r[1] + ": value"})
+	}
+	b, _ := json.Marshal(map[string]any{"rules": detail})
+	e.asOrg(orgA, func(tx pgx.Tx) error {
+		_, err := tx.Exec(context.Background(), `INSERT INTO security_events (org_id, site_name, ts, event_id, src_ip, action, engine, uri, rule_ids,
+			status_source, detail) VALUES ($1,$2,now(),$3,$4,$5,'On',$6,$7,nullif($8, ''),$9)`, orgA, site, e.prefix+"-"+id, ip, action, uri, ids, source, b)
+		return err
+	})
+}
+
+func ruleObservation(t *testing.T, c *client, ruleID int64) map[string]any {
+	t.Helper()
+	st, b, _ := c.do("GET", "/api/learning/rules", nil, nil)
+	if st != 200 {
+		t.Fatalf("rules: %d %v", st, b)
+	}
+	for _, r := range b["rules"].([]any) {
+		if m := r.(map[string]any); int64(m["id"].(float64)) == ruleID {
+			if o, ok := m["observation"].(map[string]any); ok {
+				return o
+			}
+			t.Fatalf("rule %d without observation: %v", ruleID, m)
+		}
+	}
+	t.Fatalf("rule %d not listed", ruleID)
+	return nil
+}
+
+// ADR-0019: approved rules start in shadow; shadow figures come from real events; a person promotes;
+// an enforced exclusion with attack-like traffic at its target retires itself.
+func TestShadowStageAndExclusionWatch(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	admin, _ := e.user(orgA, "admin")
+	operator, _ := e.user(orgA, "operator")
+	analyst, _ := e.user(orgA, "analyst")
+	name := e.prefix + "-shadow"
+	if st, b, _ := admin.do("POST", "/api/sites", site(name, name+".lab.test"), nil); st != 200 {
+		t.Fatalf("site: %d %v", st, b)
+	}
+	// Settings: defaults (shadow on, watch 3 sources); per-site thresholds are validated.
+	st, b, _ := admin.do("GET", "/api/learning/status", nil, nil)
+	if set := b["settings"].(map[string]any); st != 200 || set["shadow_stage"] != true || set["exclusion_watch_sources"] != float64(3) ||
+		set["min_sources"] != float64(5) {
+		t.Fatalf("default settings: %d %v", st, b["settings"])
+	}
+	for _, bad := range []map[string]any{
+		{"site_thresholds": []map[string]any{{"site": "no-such-site", "min_sources": 2}}},
+		{"site_thresholds": []map[string]any{{"site": name, "max_flagged_pct": 0}}},
+		{"min_sources": 0},
+		{"exclusion_watch_sources": -1},
+	} {
+		if st, _, _ := admin.do("PUT", "/api/learning/settings", bad, nil); st != 400 {
+			t.Fatalf("invalid settings %v accepted: %d", bad, st)
+		}
+	}
+	if st, b, _ := admin.do("PUT", "/api/learning/settings", map[string]any{"site_thresholds": []map[string]any{{"site": name, "min_sources": 8}}}, nil); st != 200 {
+		t.Fatalf("site thresholds: %d %v", st, b)
+	}
+	_, b, _ = admin.do("GET", "/api/learning/status", nil, nil)
+	if th := b["settings"].(map[string]any)["site_thresholds"].([]any); len(th) != 1 || th[0].(map[string]any)["min_sources"] != float64(8) {
+		t.Fatalf("site thresholds not stored: %v", th)
+	}
+	t.Cleanup(func() { admin.do("PUT", "/api/learning/settings", map[string]any{}, nil) })
+	beforeFile := "rules/sites/" + name + "/before-crs.conf"
+
+	// An approved exclusion starts in shadow: not loaded; skip_shadow is for virtual patches only.
+	idX := e.nextRuleID()
+	cX := e.seedCandidate(name, "exclusion", "shadow-excl", exclusionText(idX, "comment"), idX)
+	if st, _, _ := operator.do("POST", fmt.Sprintf("/api/learning/candidates/%d/decision", cX),
+		map[string]any{"decision": "approve", "reason": "reviewed in test", "skip_shadow": true}, nil); st != 400 {
+		t.Fatalf("skip_shadow on an exclusion: %d", st)
+	}
+	st, b = decide(operator, cX, "approve")
+	if st != 200 || b["state"] != "approved" || b["mode"] != "shadow" {
+		t.Fatalf("approve: %d %v", st, b)
+	}
+	ruleX := int64(b["rule_id"].(float64))
+	v := admin.publish(t)
+	if f := e.bundleFile(v, beforeFile); strings.Contains(f, fmt.Sprintf("id:%d,", idX)) || !strings.Contains(f, "is not loaded") {
+		t.Fatalf("shadow exclusion loaded:\n%s", f)
+	}
+	// Real traffic during shadow: CRS 942100 refused three comments at /p, the only match each time.
+	for i := 1; i <= 3; i++ {
+		e.seedEvent(name, fmt.Sprintf("x%d", i), fmt.Sprintf("198.51.100.%d", i), "/p?comment=v", "blocked", "waf", [2]string{"942100", "ARGS:comment"})
+	}
+	e.seedEvent(name, "x-out", "198.51.100.9", "/other?comment=v", "blocked", "waf", [2]string{"942100", "ARGS:comment"}) // out of scope
+	o := ruleObservation(t, analyst, ruleX)
+	if o["mode"] != "shadow" || o["hits"] != float64(3) || o["unblocked"] != float64(3) || o["sources"] != float64(3) || o["attack_like"] != nil {
+		t.Fatalf("shadow exclusion observation: %v", o)
+	}
+	// Promotion: a person with publish rights, with a reason; enforced and published at once.
+	pr := fmt.Sprintf("/api/learning/rules/%d/promote", ruleX)
+	if st, _, _ := analyst.do("POST", pr, map[string]any{"reason": "looks fine"}, nil); st != 403 {
+		t.Fatalf("analyst promotion: %d", st)
+	}
+	if st, _, _ := operator.do("POST", pr, map[string]any{"reason": ""}, nil); st != 400 {
+		t.Fatalf("promotion without a reason: %d", st)
+	}
+	st, b, _ = operator.do("POST", pr, map[string]any{"reason": "three legitimate comments unblocked, no attack-like traffic"}, nil)
+	if st != 200 || b["mode"] != "enforce" {
+		t.Fatalf("promote: %d %v", st, b)
+	}
+	if f := e.bundleFile(b["bundle"].(string), beforeFile); !strings.Contains(f, fmt.Sprintf("id:%d,phase:1,pass,nolog,t:none,ctl:ruleRemoveTargetById", idX)) {
+		t.Fatalf("promoted exclusion not loaded:\n%s", f)
+	}
+	if st, _, _ := operator.do("POST", pr, map[string]any{"reason": "again please"}, nil); st != 409 {
+		t.Fatalf("second promotion: %d", st)
+	}
+	var audited int
+	e.asOrg(orgA, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE action = 'learning.rule.promote' AND object_id = $1`, fmt.Sprint(ruleX)).Scan(&audited)
+	})
+	if audited != 1 {
+		t.Fatalf("promotion not audited: %d", audited)
+	}
+
+	// Watch: attack-like requests at the excluded target (another CRS rule on ARGS:comment, or a
+	// flagged source) from three sources retire the exclusion.
+	e.seedEvent(name, "w1", "203.0.113.1", "/p?comment=x", "blocked", "waf", [2]string{"942190", "ARGS:comment"})
+	e.seedEvent(name, "w2", "203.0.113.2", "/p?comment=x", "blocked", "waf", [2]string{"942190", "ARGS:comment"})
+	e.seedEvent(name, "w-other", "203.0.113.5", "/p?other=x", "blocked", "waf", [2]string{"942190", "ARGS:other"}) // another target
+	if n, err := e.s.MonitorRules(ctx); err != nil || n != 0 {
+		t.Fatalf("monitor with two attack sources: %d %v", n, err)
+	}
+	e.seedEvent(name, "w3", "203.0.113.3", "/p?comment=x", "detected", "origin", [2]string{"941100", "ARGS:comment"})
+	if n, err := e.s.MonitorRules(ctx); err != nil || n != 1 {
+		t.Fatalf("monitor with three attack sources: %d %v", n, err)
+	}
+	var state, reason string
+	e.asOrg(orgA, func(tx pgx.Tx) error {
+		return tx.QueryRow(ctx, `SELECT state, retire_reason FROM rule_versions WHERE rule_id = $1`, ruleX).Scan(&state, &reason)
+	})
+	if state != "retired" || !strings.HasPrefix(reason, "automatic: attack-like requests at the excluded target from 3 sources") {
+		t.Fatalf("exclusion watch: %s %q", state, reason)
+	}
+
+	// A virtual patch in shadow: loaded log-only, before CRS; its figures tell what it would add.
+	idP := e.nextRuleID()
+	cP := e.seedCandidate(name, "virtual-patch", "shadow-patch", patchText(idP), idP)
+	if st, b = decide(operator, cP, "approve"); st != 200 || b["mode"] != "shadow" {
+		t.Fatalf("approve patch: %d %v", st, b)
+	}
+	ruleP := int64(b["rule_id"].(float64))
+	v = admin.publish(t)
+	if f := e.bundleFile(v, beforeFile); !strings.Contains(f, fmt.Sprintf("id:%d,phase:2,pass,log", idP)) || !strings.Contains(f, "ctl:auditEngine=On") ||
+		strings.Contains(f, fmt.Sprintf("id:%d,phase:2,deny", idP)) {
+		t.Fatalf("shadow patch:\n%s", f)
+	}
+	p := fmt.Sprint(idP)
+	e.seedEvent(name, "p1", "192.0.2.1", "/s?q=x", "detected", "origin", [2]string{p, "ARGS:q"})                            // nothing else refused it
+	e.seedEvent(name, "p2", "192.0.2.2", "/s?q=x", "detected", "origin", [2]string{p, "ARGS:q"})                            // same, flagged source
+	e.seedEvent(name, "p3", "192.0.2.3", "/s?q=x", "blocked", "waf", [2]string{p, "ARGS:q"}, [2]string{"942100", "ARGS:q"}) // CRS refused it
+	e.asOrg(orgA, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO security_events (org_id, site_name, ts, event_id, src_ip, action, engine, uri)
+			VALUES ($1,$2,now(),$3,'192.0.2.2','blocked','waf_intel','/')`, orgA, name, e.prefix+"-intel")
+		return err
+	})
+	o = ruleObservation(t, analyst, ruleP)
+	if o["matches"] != float64(3) || o["sources"] != float64(3) || o["added"] != float64(2) || o["added_unflagged"] != float64(1) {
+		t.Fatalf("shadow patch observation: %v", o)
+	}
+	// An approver may enforce a patch at once.
+	idQ := e.nextRuleID()
+	cQ := e.seedCandidate(name, "virtual-patch", "urgent-patch", strings.Replace(patchText(idQ), "@streq /s", "@streq /u", 1), idQ)
+	st, b, _ = operator.do("POST", fmt.Sprintf("/api/learning/candidates/%d/decision", cQ),
+		map[string]any{"decision": "approve", "reason": "campaign in progress", "skip_shadow": true}, nil)
+	if st != 200 || b["mode"] != "enforce" {
+		t.Fatalf("skip_shadow: %d %v", st, b)
+	}
+	v = admin.publish(t)
+	if f := e.bundleFile(v, beforeFile); !strings.Contains(f, fmt.Sprintf("id:%d,phase:2,deny", idQ)) {
+		t.Fatalf("enforced patch:\n%s", f)
 	}
 }

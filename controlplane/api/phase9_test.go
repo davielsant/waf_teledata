@@ -189,7 +189,8 @@ func TestCrossTenantNegativeSuite(t *testing.T) {
 	if st, x := decide(b, candB, "approve"); st != 200 || x["state"] != "approved" {
 		t.Fatalf("B approval: %d %v", st, x)
 	}
-	tagB, ruleFile := fmt.Sprintf("id:%d,", idB), "rules/sites/"+siteB+"/before-crs.conf"
+	// The version starts in shadow (ADR-0019): its header line ships with the publication either way.
+	tagB, ruleFile := fmt.Sprintf("# rule %d version 1", idB), "rules/sites/"+siteB+"/before-crs.conf"
 	e.advance(time.Second)
 	if strings.Contains(e.bundleFile(a.publish(t), ruleFile), tagB) {
 		t.Fatal("A's publication shipped B's rule before B published")

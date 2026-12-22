@@ -2,6 +2,7 @@ package analyze
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/davielsant/waf_teledata/dataplane/rulelint"
 )
@@ -24,9 +25,17 @@ func (c Candidate) SecLang(id int) string {
 		op = "@streq"
 	}
 	if c.Kind == KindExclusion {
-		return fmt.Sprintf("# Generated exclusion (ADR-0013): CRS rule %d does not inspect %s under %s.\n"+
-			`SecRule REQUEST_FILENAME "%s %s" "id:%d,phase:1,pass,nolog,t:none,ctl:ruleRemoveTargetById=%d;%s"`,
-			c.RuleID, c.Target, c.Scope, op, c.Scope, id, c.RuleID, c.Target)
+		ctls := make([]string, 0, len(c.Removes()))
+		for _, r := range c.Removes() {
+			ctls = append(ctls, fmt.Sprintf("ctl:ruleRemoveTargetById=%d;%s", r, c.Target))
+		}
+		what := fmt.Sprintf("CRS rule %d does", c.RuleID)
+		if len(c.RuleIDs) > 1 {
+			what = "CRS rules " + ruleKey(0, c.RuleIDs) + " do"
+		}
+		return fmt.Sprintf("# Generated exclusion (ADR-0013): %s not inspect %s under %s.\n"+
+			`SecRule REQUEST_FILENAME "%s %s" "id:%d,phase:1,pass,nolog,t:none,%s"`,
+			what, c.Target, c.Scope, op, c.Scope, id, strings.Join(ctls, ","))
 	}
 	return fmt.Sprintf("# Generated virtual patch (ADR-0013): %s at %s under %s.\n"+
 		`SecRule REQUEST_FILENAME "%s %s" "id:%d,phase:2,deny,status:403,log,t:none,msg:'Generated virtual patch: %s at %s',`+

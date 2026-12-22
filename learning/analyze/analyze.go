@@ -10,6 +10,7 @@ import (
 	"math"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -57,10 +58,37 @@ type Config struct {
 	MinSources      int     // distinct benign sources for an exclusion (default 5)
 	MinValues       int     // distinct matched values for an exclusion (default 3)
 	MaxFlaggedShare float64 // flagged sources among all sources of an exclusion cluster (default 0.10)
+	// Sites overrides the three exclusion thresholds above per site (learning_site_thresholds,
+	// ADR-0019); a zero field keeps the organization's value.
+	Sites           map[string]Thresholds
 	PatchMinSources int     // distinct attack sources for a virtual patch (default 3)
 	PatchCoverage   float64 // share of samples containing the word sequence (default 0.80)
 	MaxSamples      int     // samples kept per candidate (default 50)
 	MaxCandidates   int     // candidates per analysis (default 50)
+}
+
+// Thresholds are the exclusion thresholds of one site.
+type Thresholds struct {
+	MinSources      int
+	MinValues       int
+	MaxFlaggedShare float64
+}
+
+// thresholds returns the exclusion thresholds that apply to site.
+func (c Config) thresholds(site string) Thresholds {
+	t := Thresholds{MinSources: c.MinSources, MinValues: c.MinValues, MaxFlaggedShare: c.MaxFlaggedShare}
+	if o, ok := c.Sites[site]; ok {
+		if o.MinSources > 0 {
+			t.MinSources = o.MinSources
+		}
+		if o.MinValues > 0 {
+			t.MinValues = o.MinValues
+		}
+		if o.MaxFlaggedShare > 0 {
+			t.MaxFlaggedShare = o.MaxFlaggedShare
+		}
+	}
+	return t
 }
 
 // Normalize fills defaults.
@@ -102,7 +130,8 @@ type Sample struct {
 // Evidence summarises a cluster for reviewers (stored as candidate_rules.evidence).
 type Evidence struct {
 	Target         string    `json:"target"`
-	RuleID         int       `json:"rule_id,omitempty"`  // exclusion
+	RuleID         int       `json:"rule_id,omitempty"`  // exclusion: the (lowest) CRS rule
+	RuleIDs        []int     `json:"rule_ids,omitempty"` // exclusion of a multi-rule false positive: every rule removed
 	Category       string    `json:"category,omitempty"` // virtual patch
 	PathTemplate   string    `json:"path_template"`
 	RuleMsg        string    `json:"rule_msg,omitempty"`
@@ -126,7 +155,8 @@ type Candidate struct {
 	Site       string
 	Scope      string // literal path or path prefix
 	Exact      bool   // Scope is a whole path (@streq), otherwise a prefix (@beginsWith)
-	RuleID     int    // exclusion: the CRS rule
+	RuleID     int    // exclusion: the CRS rule (the lowest one when RuleIDs is set)
+	RuleIDs    []int  // exclusion of a multi-rule false positive (ADR-0019): 2-3 rules on one target, ascending
 	Target     string // ARGS:name or ARGS_NAMES:name
 	Category   string // virtual patch: attack family (CRS attack-* tag)
 	Words      []string
@@ -140,8 +170,28 @@ type Candidate struct {
 // Fingerprint identifies what a candidate is about (not its exact SecLang): kind, site, path
 // template, rule and target. Rules keep their ID and gain versions under one fingerprint.
 func (c Candidate) Fingerprint() string {
-	h := sha256.Sum256([]byte(strings.Join([]string{c.Kind, c.Site, c.Evidence.PathTemplate, fmt.Sprint(c.RuleID), c.Target, c.Category}, "\x1f")))
+	h := sha256.Sum256([]byte(strings.Join([]string{c.Kind, c.Site, c.Evidence.PathTemplate, ruleKey(c.RuleID, c.RuleIDs), c.Target, c.Category}, "\x1f")))
 	return hex.EncodeToString(h[:])
+}
+
+// ruleKey names the excluded rules: "942100" (as before ADR-0019) or "942100+942190".
+func ruleKey(id int, ids []int) string {
+	if len(ids) < 2 {
+		return fmt.Sprint(id)
+	}
+	parts := make([]string, len(ids))
+	for i, r := range ids {
+		parts[i] = fmt.Sprint(r)
+	}
+	return strings.Join(parts, "+")
+}
+
+// Removes lists the CRS rules an exclusion removes from its target.
+func (c Candidate) Removes() []int {
+	if len(c.RuleIDs) > 0 {
+		return c.RuleIDs
+	}
+	return []int{c.RuleID}
 }
 
 // Pattern is the virtual patch's regular expression (applied after urlDecodeUni and lowercase).
@@ -150,7 +200,6 @@ func (c Candidate) Pattern() string {
 }
 
 var (
-	dataRE     = regexp.MustCompile(`(?s)^Matched Data: .*? found within (ARGS|ARGS_GET|ARGS_POST|ARGS_NAMES|ARGS_GET_NAMES|ARGS_POST_NAMES):([A-Za-z0-9_.-]{1,64}): (.*)$`)
 	pathRE     = regexp.MustCompile(`^/[A-Za-z0-9._~/-]*$`)
 	numSeg     = regexp.MustCompile(`^[0-9]+$`)
 	hexSeg     = regexp.MustCompile(`^[0-9a-fA-F]{12,}$`)
@@ -182,15 +231,15 @@ func parseMatch(r Rule) (match, bool) {
 	if r.ID < DetectionMin || r.ID > DetectionMax {
 		return match{}, false
 	}
-	sm := dataRE.FindStringSubmatch(r.Data)
-	if sm == nil {
+	coll, name, value, ok := rulelint.MatchedData(r.Data)
+	if !ok {
 		return match{}, false
 	}
-	m := match{rule: r.ID, msg: r.Msg, name: sm[2], value: sm[3], names: strings.HasSuffix(sm[1], "_NAMES")}
+	m := match{rule: r.ID, msg: r.Msg, name: name, value: value, names: strings.HasSuffix(coll, "_NAMES")}
 	switch {
-	case strings.HasPrefix(sm[1], "ARGS_GET"):
+	case strings.HasPrefix(coll, "ARGS_GET"):
 		m.location = "query"
-	case strings.HasPrefix(sm[1], "ARGS_POST"):
+	case strings.HasPrefix(coll, "ARGS_POST"):
 		m.location = "body"
 	}
 	for _, t := range r.Tags {
@@ -216,11 +265,15 @@ func detectionRules(e *Event) int {
 
 // FlaggedSources are addresses with reputation, bot, rate-limit or brute-force events, or with
 // attack-like Coraza events (two or more detection rules, or an anomaly score of 10 or more).
-func FlaggedSources(events []Event) map[string]bool {
+func FlaggedSources(events []Event) map[string]bool { return flaggedSources(events, nil) }
+
+// flaggedSources is FlaggedSources ignoring the Coraza events skip accepts: multi-rule matches in a
+// cluster an operator reported as a false positive (ADR-0019) do not make their sources attackers.
+func flaggedSources(events []Event, skip func(*Event) bool) map[string]bool {
 	f := map[string]bool{}
 	for i := range events {
 		e := &events[i]
-		if e.SrcIP == "" {
+		if e.SrcIP == "" || (skip != nil && isCoraza(e) && skip(e)) {
 			continue
 		}
 		if !isCoraza(e) || detectionRules(e) >= 2 || e.Anomaly >= 10 {
@@ -286,7 +339,41 @@ type entry struct {
 type bucket struct {
 	site, tmpl, target, category string
 	rule                         int
+	rules                        []int // multi-rule exclusion bucket (ADR-0019)
 	entries                      []entry
+}
+
+// sameTarget returns the detection rules of an event when there are 2-3 of them and all matched one
+// target: the shape of a multi-rule false positive (ADR-0019). Otherwise it returns nil.
+func sameTarget(e *Event) ([]int, match, bool) {
+	var first match
+	ids := map[int]bool{}
+	for _, r := range e.Rules {
+		if r.ID < DetectionMin || r.ID > DetectionMax {
+			continue
+		}
+		m, ok := parseMatch(r)
+		if !ok || (len(ids) > 0 && m.target() != first.target()) {
+			return nil, match{}, false
+		}
+		if len(ids) == 0 {
+			first = m
+		}
+		ids[m.rule] = true
+	}
+	if len(ids) < 2 || len(ids) > rulelint.MaxExclusionRules {
+		return nil, match{}, false
+	}
+	out := make([]int, 0, len(ids))
+	for id := range ids {
+		out = append(out, id)
+	}
+	sort.Ints(out)
+	return out, first, true
+}
+
+func multiKey(site, tmpl string, rules []int, target string) string {
+	return strings.Join([]string{site, tmpl, ruleKey(0, rules), target}, "\x1f")
 }
 
 // Analyze clusters events into candidates. reported holds event IDs operators reported as false
@@ -300,7 +387,29 @@ func Analyze(events []Event, reported map[string]bool, sites map[string]bool, cf
 		}
 		return sorted[i].ID < sorted[j].ID
 	})
-	flagged := FlaggedSources(sorted)
+	// Multi-rule clusters with an operator false-positive report (ADR-0019): their events do not
+	// flag their sources, and they may become exclusions of all their rules on that target.
+	reportedMulti := map[string]bool{}
+	multiOf := func(e *Event) (string, []int, match, bool) {
+		if !isCoraza(e) || !sites[e.Site] {
+			return "", nil, match{}, false
+		}
+		ids, m, ok := sameTarget(e)
+		if !ok {
+			return "", nil, match{}, false
+		}
+		path, _, _ := strings.Cut(e.URI, "?")
+		return multiKey(e.Site, Template(path), ids, m.target()), ids, m, true
+	}
+	for i := range sorted {
+		if k, _, _, ok := multiOf(&sorted[i]); ok && reported[sorted[i].ID] {
+			reportedMulti[k] = true
+		}
+	}
+	flagged := flaggedSources(sorted, func(e *Event) bool {
+		k, _, _, ok := multiOf(e)
+		return ok && reportedMulti[k]
+	})
 	excl := map[string]*bucket{}
 	patch := map[string]*bucket{}
 	add := func(m map[string]*bucket, key string, b bucket, en entry) {
@@ -322,6 +431,15 @@ func Analyze(events []Event, reported map[string]bool, sites map[string]bool, cf
 		tmpl := Template(path)
 		det := detectionRules(e)
 		attackLike := det >= 2 || e.Anomaly >= 10 || flagged[e.SrcIP]
+		k, ids, m, ok := multiOf(e)
+		reportedFP := ok && reportedMulti[k]
+		if reportedFP {
+			// A reported multi-rule shape: one entry for the bucket of all its rules on the target.
+			if s, loc, ok := buildSample(e, m); ok {
+				add(excl, "multi\x1f"+k, bucket{site: e.Site, tmpl: tmpl, rule: ids[0], rules: ids, target: m.target()},
+					entry{ev: e, sample: s, location: loc, benign: !flagged[e.SrcIP], msg: m.msg})
+			}
+		}
 		patched := map[string]bool{}
 		for _, r := range e.Rules {
 			m, ok := parseMatch(r)
@@ -336,7 +454,7 @@ func Analyze(events []Event, reported map[string]bool, sites map[string]bool, cf
 			add(excl, strings.Join([]string{e.Site, tmpl, fmt.Sprint(m.rule), m.target()}, "\x1f"),
 				bucket{site: e.Site, tmpl: tmpl, rule: m.rule, target: m.target()}, en)
 			pk := strings.Join([]string{e.Site, tmpl, m.target(), m.category}, "\x1f")
-			if attackLike && !m.names && m.category != "" && !patched[pk] {
+			if attackLike && !reportedFP && !m.names && m.category != "" && !patched[pk] {
 				patched[pk] = true
 				add(patch, pk, bucket{site: e.Site, tmpl: tmpl, target: m.target(), category: m.category}, en)
 			}
@@ -371,7 +489,7 @@ func clamp01(f float64) float64 { return math.Max(0, math.Min(1, f)) }
 
 // common fills the evidence shared by both kinds from the chosen entries.
 func common(b *bucket, chosen []entry, cfg Config) (Evidence, []Sample) {
-	ev := Evidence{Target: b.target, RuleID: b.rule, Category: b.category, PathTemplate: b.tmpl, Events: len(chosen)}
+	ev := Evidence{Target: b.target, RuleID: b.rule, RuleIDs: b.rules, Category: b.category, PathTemplate: b.tmpl, Events: len(chosen)}
 	srcs, vals, locs := map[string]bool{}, map[string]bool{}, map[string]int{}
 	for i, en := range chosen {
 		srcs[en.ev.SrcIP] = true
@@ -433,11 +551,15 @@ func exclusionCandidate(b *bucket, flagged, reported map[string]bool, cfg Config
 	ev.BenignSources, ev.FlaggedSources, ev.Reports = ev.Sources, len(flaggedSrc), reports
 	ev.Sources = len(all)
 	ev.RuleMsg = benign[0].msg
-	minSources, minValues := cfg.MinSources, cfg.MinValues
+	th := cfg.thresholds(b.site)
+	minSources, minValues := th.MinSources, th.MinValues
 	if reports > 0 { // an operator already judged one of these events
 		minSources, minValues = 1, 1
 	}
-	if ev.BenignSources < minSources || ev.DistinctValues < minValues || share > cfg.MaxFlaggedShare {
+	if len(b.rules) > 0 && reports == 0 { // multi-rule: only with a human judgement (ADR-0019)
+		return Candidate{}, false
+	}
+	if ev.BenignSources < minSources || ev.DistinctValues < minValues || share > th.MaxFlaggedShare {
 		return Candidate{}, false
 	}
 	sc, exact := scope(b.tmpl)
@@ -445,8 +567,16 @@ func exclusionCandidate(b *bucket, flagged, reported map[string]bool, cfg Config
 	if reports > 0 {
 		conf += 0.1
 	}
-	c := Candidate{Kind: KindExclusion, Site: b.site, Scope: sc, Exact: exact, RuleID: b.rule, Target: b.target,
+	c := Candidate{Kind: KindExclusion, Site: b.site, Scope: sc, Exact: exact, RuleID: b.rule, RuleIDs: b.rules, Target: b.target,
 		Samples: samples, Evidence: ev, Confidence: round2(clamp01(conf))}
+	if len(b.rules) > 0 {
+		c.Title = fmt.Sprintf("Exclude %s from CRS rules %s under %s", b.target, ruleKey(0, b.rules), b.tmpl)
+		c.Rationale = fmt.Sprintf("CRS rules %s all matched %s, and only it, under %s in %d requests from %d sources. An operator "+
+			"reported %d of these events as false positives, so this multi-rule match is treated as benign (ADR-0019). "+
+			"%d of %d sources at this target are flagged elsewhere; %d distinct values.",
+			ruleKey(0, b.rules), b.target, b.tmpl, ev.Events, ev.BenignSources, reports, ev.FlaggedSources, ev.Sources, ev.DistinctValues)
+		return c, true
+	}
 	c.Title = fmt.Sprintf("Exclude %s from CRS rule %d under %s", b.target, b.rule, b.tmpl)
 	c.Rationale = fmt.Sprintf("CRS rule %d (%s) matched %s under %s in %d requests from %d sources. In those requests it was the only "+
 		"detection rule, and none of the sources were flagged elsewhere (%d of %d sources at this target are flagged). "+
@@ -543,7 +673,7 @@ func Rebuild(c *Candidate, events map[string]Event) {
 		}
 		for _, r := range e.Rules {
 			m, ok := parseMatch(r)
-			if !ok || m.target() != c.Target || (c.RuleID != 0 && m.rule != c.RuleID) || (c.Category != "" && m.category != c.Category) {
+			if !ok || m.target() != c.Target || (c.RuleID != 0 && !slices.Contains(c.Removes(), m.rule)) || (c.Category != "" && m.category != c.Category) {
 				continue
 			}
 			if s, _, ok := buildSample(&e, m); ok {

@@ -148,6 +148,10 @@ No new component:
 
 No new dependency. Shared behaviour state (ADR-0018) uses JSON files, the agent's existing HTTP channel and the API's in-memory store (standard library). Valkey, the Phase 0 candidate for shared state, is **not** adopted. The challenge key is a secret file like the others.
 
+## 3.13 Phase 10, stage 5 (verified 2026-12-22)
+
+No new dependency. The shadow stage, exclusion watch and per-site thresholds (ADR-0019) use the existing Go modules (pgx, Coraza) and the standard library; the dashboard changes use React 18.3.1, already listed.
+
 ## 4. Test / dev tools (not shipped)
 
 | Name | License | Note |

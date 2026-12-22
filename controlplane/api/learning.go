@@ -23,19 +23,49 @@ import (
 var (
 	reasonRE     = regexp.MustCompile(`^[^\x00-\x1f\x7f]{3,500}$`)
 	candStateRE  = regexp.MustCompile(`^(proposed|failed|superseded|approved|rejected)$`)
-	learnDefault = learningSettings{RequiredApprovals: 1, AutoRollbackReports: 3}
+	learnDefault = learningSettings{RequiredApprovals: 1, AutoRollbackReports: 3, ShadowStage: true, ExclusionWatchSources: 3,
+		MinSources: 5, MinValues: 3, MaxFlaggedPct: 10}
 )
 
 type learningSettings struct {
 	RequiredApprovals   int `json:"required_approvals"`
 	AutoRollbackReports int `json:"auto_rollback_reports"`
+	// ADR-0019: approved versions start in shadow; enforced exclusions retire themselves when this
+	// many sources send attack-like requests at their target (0 = never); exclusion thresholds.
+	ShadowStage           bool             `json:"shadow_stage"`
+	ExclusionWatchSources int              `json:"exclusion_watch_sources"`
+	MinSources            int              `json:"min_sources"`
+	MinValues             int              `json:"min_values"`
+	MaxFlaggedPct         int              `json:"max_flagged_pct"`
+	SiteThresholds        []siteThresholds `json:"site_thresholds"`
+}
+
+// siteThresholds overrides the organization's exclusion thresholds for one site (nil keeps them).
+type siteThresholds struct {
+	Site          string `json:"site"`
+	MinSources    *int   `json:"min_sources"`
+	MinValues     *int   `json:"min_values"`
+	MaxFlaggedPct *int   `json:"max_flagged_pct"`
 }
 
 func loadSettings(ctx context.Context, tx pgx.Tx) (learningSettings, error) {
 	st := learnDefault
-	err := tx.QueryRow(ctx, `SELECT required_approvals, auto_rollback_reports FROM learning_settings`).Scan(&st.RequiredApprovals, &st.AutoRollbackReports)
+	err := tx.QueryRow(ctx, `SELECT required_approvals, auto_rollback_reports, shadow_stage, exclusion_watch_sources, min_sources, min_values,
+		max_flagged_pct FROM learning_settings`).Scan(&st.RequiredApprovals, &st.AutoRollbackReports, &st.ShadowStage, &st.ExclusionWatchSources,
+		&st.MinSources, &st.MinValues, &st.MaxFlaggedPct)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return learnDefault, nil
+		st, err = learnDefault, nil
+	}
+	if err != nil {
+		return st, err
+	}
+	rows, err := tx.Query(ctx, `SELECT site_name, min_sources, min_values, max_flagged_pct FROM learning_site_thresholds ORDER BY site_name`)
+	if err != nil {
+		return st, err
+	}
+	st.SiteThresholds, err = pgx.CollectRows(rows, pgx.RowToStructByPos[siteThresholds])
+	if st.SiteThresholds == nil {
+		st.SiteThresholds = []siteThresholds{}
 	}
 	return st, err
 }
@@ -263,6 +293,9 @@ func (s *Server) handleCandidateDecision(w http.ResponseWriter, r *http.Request)
 	var req struct {
 		Decision string `json:"decision"`
 		Reason   string `json:"reason"`
+		// SkipShadow enforces an approved virtual patch at once (an attack campaign that must be
+		// stopped now); exclusions always go through shadow when the stage is on (ADR-0019).
+		SkipShadow bool `json:"skip_shadow"`
 	}
 	if err := decode(r, &req); err != nil {
 		s.fail(w, r, err)
@@ -293,6 +326,9 @@ func (s *Server) handleCandidateDecision(w http.ResponseWriter, r *http.Request)
 		}
 		if state != "proposed" {
 			return errf(http.StatusConflict, "candidate is %s: only proposed candidates can be decided", state)
+		}
+		if req.SkipShadow && (req.Decision != "approve" || kind != rulelint.KindVirtualPatch) {
+			return errf(http.StatusBadRequest, "skip_shadow applies to approving a virtual patch only")
 		}
 		var m struct {
 			GatePassed bool `json:"gate_passed"`
@@ -351,10 +387,15 @@ func (s *Server) handleCandidateDecision(w http.ResponseWriter, r *http.Request)
 		case ruleSecID != secID:
 			return errf(http.StatusConflict, "candidate rule id %d differs from the rule's id %d", secID, ruleSecID)
 		}
+		mode := "enforce"
+		if st.ShadowStage && !req.SkipShadow {
+			mode = "shadow"
+		}
 		var version int
-		if err := tx.QueryRow(r.Context(), `INSERT INTO rule_versions (org_id, rule_id, version, seclang, author_kind, candidate_id, approved_by)
-			SELECT $1, $2, coalesce(max(version), 0) + 1, $3, 'learning', $4, $5::uuid[] FROM rule_versions WHERE rule_id = $2 RETURNING version`,
-			sess.OrgID, ruleID, seclang, id, approvers).Scan(&version); err != nil {
+		if err := tx.QueryRow(r.Context(), `INSERT INTO rule_versions (org_id, rule_id, version, seclang, author_kind, candidate_id, approved_by, mode, enforced_at)
+			SELECT $1, $2, coalesce(max(version), 0) + 1, $3, 'learning', $4, $5::uuid[], $6, CASE WHEN $6 = 'enforce' THEN now() END
+			FROM rule_versions WHERE rule_id = $2 RETURNING version`,
+			sess.OrgID, ruleID, seclang, id, approvers, mode).Scan(&version); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(r.Context(), `UPDATE candidate_rules SET state = 'approved', decided_at = now(), updated_at = now() WHERE id = $1`, id); err != nil {
@@ -366,9 +407,10 @@ func (s *Server) handleCandidateDecision(w http.ResponseWriter, r *http.Request)
 			return err
 		}
 		out = map[string]any{"state": "approved", "approvals": len(approvers), "required_approvals": st.RequiredApprovals,
-			"rule_id": ruleID, "seclang_id": secID, "version": version, "deployed": false}
+			"rule_id": ruleID, "seclang_id": secID, "version": version, "mode": mode, "deployed": false}
 		return s.record(r.Context(), tx, sess, "learning.candidate.approve", "candidate_rule", obj,
-			map[string]any{"reason": req.Reason, "approvals": len(approvers), "rule_id": ruleID, "seclang_id": secID, "version": version})
+			map[string]any{"reason": req.Reason, "approvals": len(approvers), "rule_id": ruleID, "seclang_id": secID, "version": version,
+				"mode": mode, "skip_shadow": req.SkipShadow})
 	})
 	if err != nil {
 		s.fail(w, r, err)
@@ -391,17 +433,22 @@ func (s *Server) handleRules(w http.ResponseWriter, r *http.Request) {
 		RetiredBy    *string    `json:"retired_by"`
 		RetireReason *string    `json:"retire_reason"`
 		LastBundle   *string    `json:"last_bundle"`
+		Mode         string     `json:"mode"`
+		EnforcedAt   *time.Time `json:"enforced_at"`
+		PromotedBy   *string    `json:"promoted_by"`
 	}
 	type rule struct {
-		ID        int64     `json:"id"`
-		Site      string    `json:"site"`
-		SecLangID int       `json:"seclang_id"`
-		Kind      string    `json:"kind"`
-		Title     string    `json:"title"`
-		CreatedAt time.Time `json:"created_at"`
-		Effective *int      `json:"effective_version"`
-		Reports   int       `json:"fp_reports"`
-		Versions  []version `json:"versions"`
+		ID        int64        `json:"id"`
+		Site      string       `json:"site"`
+		SecLangID int          `json:"seclang_id"`
+		Kind      string       `json:"kind"`
+		Title     string       `json:"title"`
+		CreatedAt time.Time    `json:"created_at"`
+		Effective *int         `json:"effective_version"`
+		Reports   int          `json:"fp_reports"`
+		Versions  []version    `json:"versions"`
+		Observed  *observation `json:"observation"` // real traffic since the effective version was shadowed or enforced
+		ObsError  string       `json:"observation_error,omitempty"`
 	}
 	var list []rule
 	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
@@ -424,13 +471,35 @@ func (s *Server) handleRules(w http.ResponseWriter, r *http.Request) {
 			rows, err := tx.Query(r.Context(), `SELECT v.id, v.version, v.state, v.seclang, v.candidate_id,
 				ARRAY(SELECT u.email FROM users u WHERE u.id = ANY(v.approved_by) ORDER BY u.email),
 				v.created_at, v.retired_at, (SELECT email FROM users WHERE id = v.retired_by), v.retire_reason,
-				(SELECT bundle_version FROM rule_deployments d WHERE d.rule_version_id = v.id ORDER BY d.id DESC LIMIT 1)
+				(SELECT bundle_version FROM rule_deployments d WHERE d.rule_version_id = v.id ORDER BY d.id DESC LIMIT 1),
+				v.mode, v.enforced_at, (SELECT email FROM users WHERE id = v.promoted_by)
 				FROM rule_versions v WHERE v.rule_id = $1 ORDER BY v.version DESC`, list[i].ID)
 			if err != nil {
 				return err
 			}
 			if list[i].Versions, err = pgx.CollectRows(rows, pgx.RowToStructByPos[version]); err != nil {
 				return err
+			}
+		}
+		rows, err = tx.Query(r.Context(), effectiveQuery+` ORDER BY r.id DESC LIMIT 200`)
+		if err != nil {
+			return err
+		}
+		eff, err := pgx.CollectRows(rows, scanEffective)
+		if err != nil {
+			return err
+		}
+		for _, v := range eff {
+			for i := range list {
+				if list[i].ID != v.RuleID {
+					continue
+				}
+				obs, err := observe(r.Context(), tx, v)
+				if err != nil { // a rule that no longer passes the policy: shown, not fatal for the page
+					list[i].ObsError = err.Error()
+					break
+				}
+				list[i].Observed = &obs
 			}
 		}
 		return nil
@@ -518,7 +587,7 @@ func (s *Server) handleRuleRollback(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleLearningSettings(w http.ResponseWriter, r *http.Request) {
 	sess := sessionFrom(r)
-	var req learningSettings
+	req := learnDefault // fields a client leaves out take their defaults
 	if err := decode(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
@@ -531,15 +600,59 @@ func (s *Server) handleLearningSettings(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, http.StatusBadRequest, "auto_rollback_reports must be 0-1000 (0 = off)")
 		return
 	}
+	if req.ExclusionWatchSources < 0 || req.ExclusionWatchSources > 1000 {
+		writeErr(w, http.StatusBadRequest, "exclusion_watch_sources must be 0-1000 (0 = off)")
+		return
+	}
+	inRange := func(v *int, lo, hi int) bool { return v == nil || (*v >= lo && *v <= hi) }
+	if !inRange(&req.MinSources, 1, 1000) || !inRange(&req.MinValues, 1, 1000) || !inRange(&req.MaxFlaggedPct, 1, 100) {
+		writeErr(w, http.StatusBadRequest, "min_sources and min_values must be 1-1000, max_flagged_pct 1-100")
+		return
+	}
+	if len(req.SiteThresholds) > 500 {
+		writeErr(w, http.StatusBadRequest, "too many site thresholds")
+		return
+	}
+	seen := map[string]bool{}
+	for _, t := range req.SiteThresholds {
+		if !inRange(t.MinSources, 1, 1000) || !inRange(t.MinValues, 1, 1000) || !inRange(t.MaxFlaggedPct, 1, 100) || seen[t.Site] {
+			writeErr(w, http.StatusBadRequest, "site thresholds: one entry per site; min_sources and min_values 1-1000, max_flagged_pct 1-100")
+			return
+		}
+		seen[t.Site] = true
+	}
 	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
 		before, err := loadSettings(r.Context(), tx)
 		if err != nil {
 			return err
 		}
-		if _, err := tx.Exec(r.Context(), `INSERT INTO learning_settings (org_id, required_approvals, auto_rollback_reports, updated_by)
-			VALUES ($1,$2,$3,$4) ON CONFLICT (org_id) DO UPDATE SET required_approvals = $2, auto_rollback_reports = $3, updated_by = $4, updated_at = now()`,
-			sess.OrgID, req.RequiredApprovals, req.AutoRollbackReports, sess.UserID); err != nil {
+		if _, err := tx.Exec(r.Context(), `INSERT INTO learning_settings (org_id, required_approvals, auto_rollback_reports, updated_by,
+				shadow_stage, exclusion_watch_sources, min_sources, min_values, max_flagged_pct)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (org_id) DO UPDATE SET required_approvals = $2, auto_rollback_reports = $3,
+				updated_by = $4, updated_at = now(), shadow_stage = $5, exclusion_watch_sources = $6, min_sources = $7, min_values = $8,
+				max_flagged_pct = $9`,
+			sess.OrgID, req.RequiredApprovals, req.AutoRollbackReports, sess.UserID, req.ShadowStage, req.ExclusionWatchSources,
+			req.MinSources, req.MinValues, req.MaxFlaggedPct); err != nil {
 			return err
+		}
+		if _, err := tx.Exec(r.Context(), `DELETE FROM learning_site_thresholds`); err != nil {
+			return err
+		}
+		for _, t := range req.SiteThresholds {
+			var known bool
+			if err := tx.QueryRow(r.Context(), `SELECT EXISTS (SELECT 1 FROM sites WHERE name = $1)`, t.Site).Scan(&known); err != nil {
+				return err
+			}
+			if !known {
+				return errf(http.StatusBadRequest, "site thresholds: unknown site %q", t.Site)
+			}
+			if t.MinSources == nil && t.MinValues == nil && t.MaxFlaggedPct == nil {
+				continue
+			}
+			if _, err := tx.Exec(r.Context(), `INSERT INTO learning_site_thresholds (org_id, site_name, min_sources, min_values, max_flagged_pct, updated_by)
+				VALUES ($1,$2,$3,$4,$5,$6)`, sess.OrgID, t.Site, t.MinSources, t.MinValues, t.MaxFlaggedPct, sess.UserID); err != nil {
+				return err
+			}
 		}
 		return s.record(r.Context(), tx, sess, "learning.settings.update", "learning_settings", sess.OrgID,
 			map[string]any{"before": before, "after": req})
@@ -547,6 +660,9 @@ func (s *Server) handleLearningSettings(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		s.fail(w, r, err)
 		return
+	}
+	if req.SiteThresholds == nil {
+		req.SiteThresholds = []siteThresholds{}
 	}
 	writeJSON(w, http.StatusOK, req)
 }
@@ -602,7 +718,8 @@ func (s *Server) handleFalsePositive(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, map[string]any{"reported": true})
 }
 
-// MonitorRules retires deployed virtual patches whose events collected at least the organization's
+// MonitorRules retires enforced exclusions with attack-like traffic at their target (ADR-0019 §3)
+// and deployed virtual patches whose events collected at least the organization's
 // auto_rollback_reports false-positive reports since their version was approved, and publishes
 // (ADR-0013 §9). Every rollback is an audited system action.
 func (s *Server) MonitorRules(ctx context.Context) (int, error) {
@@ -623,8 +740,18 @@ func (s *Server) MonitorRules(ctx context.Context) (int, error) {
 	for _, org := range orgs {
 		err := s.withOrg(ctx, org, func(tx pgx.Tx) error {
 			st, err := loadSettings(ctx, tx)
-			if err != nil || st.AutoRollbackReports == 0 {
+			if err != nil {
 				return err
+			}
+			if st.ExclusionWatchSources > 0 {
+				n, err := s.watchExclusions(ctx, tx, org, st.ExclusionWatchSources)
+				total += n
+				if err != nil {
+					return err
+				}
+			}
+			if st.AutoRollbackReports == 0 {
+				return nil
 			}
 			type due struct {
 				RuleID    int64

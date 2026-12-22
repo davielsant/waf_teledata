@@ -1,0 +1,48 @@
+PASS two-person rule and automatic rollback (3 reports) configured, shadow stage off -> 200
+PASS six legitimate forum comments are refused by CRS on the blocking site (403) -> ['403', '403', '403', '403', '403', '403']
+PASS attack campaign logged by the detection-mode site (served, detected) -> ['200', '200', '200', '200']
+PASS the comments and attacks are recorded as events
+PASS each comment matched a single CRS detection rule (930120) plus the anomaly evaluation -> [(930120, 949110)]
+PASS analysis queued from the dashboard -> {'id': 490, 'state': 'queued'}
+PASS analysis finished -> {'id': 490, 'kind': 'manual', 'state': 'done', 'created_at': '2026-12-22T20:22:00.518706Z', 'started_at': '2026-12-22T20:22:00.979505Z', 'finished_at': '2026-12-22T20:22:07.282267Z', 'error': None, 'summary': {'new': 3, 'events': 100000, 'failed': 0, 'updated': 1, 'proposed': 4, 'unchanged': 6, 'candidates': 10}}
+PASS exclusion candidate proposed for the forum comments -> ('Exclude ARGS:message from CRS rule 930120 under /forum70675/reply', 'proposed', None)
+PASS virtual-patch candidate proposed for the attack campaign -> ('Virtual patch: sqli at ARGS:q under /search70675', 'proposed', None)
+PASS replay (real CRS 4.25.2, RE2): the exclusion unblocks every observed comment -> {'after': 0, 'total': 6, 'before': 6, 'failed': 0, 'passed': 6}
+PASS replay reports the exclusion's security cost (corpus attacks no longer blocked at that target) -> 0 of 27: no corpus attack stops being blocked at this target
+PASS replay: the virtual patch matches every observed attack and no legitimate corpus request -> cluster {'after': 4, 'total': 4, 'before': 4, 'failed': 0, 'passed': 4}, legit {'after': 0, 'total': 40, 'before': 1, 'failed': 0, 'passed': 40}
+exclusion SecLang:
+# Generated exclusion (ADR-0013): CRS rule 930120 does not inspect ARGS:message under /forum70675/reply.
+SecRule REQUEST_FILENAME "@streq /forum70675/reply" "id:1100011,phase:1,pass,nolog,t:none,ctl:ruleRemoveTargetById=930120;ARGS:message"
+virtual patch SecLang:
+# Generated virtual patch (ADR-0013): sqli at ARGS:q under /search70675.
+SecRule REQUEST_FILENAME "@streq /search70675" "id:1100012,phase:2,deny,status:403,log,t:none,msg:'Generated virtual patch: sqli at ARGS:q',tag:'attack-sqli',tag:'teledata/generated',severity:'CRITICAL',chain"
+    SecRule ARGS:q "@rx union[^a-z0-9]{1,10}select[^a-z0-9]{1,10}user[^a-z0-9]{1,10}pass" "t:none,t:urlDecodeUni,t:lowercase"
+PASS candidate 12 (exclusion): two replays from the database reproduce the stored metrics -> [True, True]
+PASS candidate 13 (virtual-patch): two replays from the database reproduce the stored metrics -> [True, True]
+PASS learning container: no bundles volume and no signing key mounted -> ['/run/secrets/pg_learning_password']
+PASS learning container: control network only (no edge, no Internet egress) -> ['wafteledata_ctrl']
+PASS waf_learning cannot write a rule version -> ERROR:  permission denied for table rule_versions
+PASS waf_learning cannot approve a candidate -> ved
+CONTEXT:  PL/pgSQL function candidate_rules_learning_guard() line 5 at RAISE
+PASS NEGATIVE: proposed candidates are not in the published bundle -> 20261222T202217Z-000
+PASS NEGATIVE: the comment is still refused (403)
+PASS first approval recorded, candidate still proposed (1 of 2) -> {'approvals': 1, 'required_approvals': 2, 'state': 'proposed'}
+PASS NEGATIVE: the same person cannot approve twice (409) -> {'error': 'you already decided on this candidate'}
+PASS NEGATIVE: with one of two approvals the rule is still not shipped -> 20261222T202331Z-000
+PASS second person approves: rule version 1 created (not yet deployed) -> {'approvals': 2, 'deployed': False, 'mode': 'enforce', 'required_approvals': 2, 'rule_id': 9, 'seclang_id': 1100011, 'state': 'approved', 'version': 1}
+PASS approved exclusion shipped before CRS in the next bundle -> 20261222T202356Z-000
+PASS the forum comment is now served (200)
+PASS a new comment of the same kind is served (200)
+PASS scope: the same text in another argument is still refused (403)
+PASS scope: the same text on another path is still refused (403)
+PASS scope: path traversal in the excluded argument is still refused (403)
+PASS virtual patch approved by two people -> {'approvals': 2, 'deployed': False, 'mode': 'enforce', 'required_approvals': 2, 'rule_id': 10, 'seclang_id': 1100012, 'state': 'approved', 'version': 1}
+PASS virtual patch shipped before CRS in the next bundle (ADR-0019) -> 20261222T202627Z-000
+PASS the deployed virtual patch matches new requests in the live WAF (events carry its rule id) -> 3
+PASS monitor retired the virtual patch after 3 reports -> automatic: 3 false-positive reports (threshold 3)
+PASS a new bundle without the patch is applied -> 20261222T202828Z-000
+PASS automatic rollback audited as a system action
+PASS manual rollback retires version 1 and publishes -> {'bundle': '20261222T202852Z-000', 'generated_rules': 0, 'retired_version': 1}
+PASS after the rollback the comment is refused again (403)
+PASS audit hash chain verifies -> {'records': 1103, 'ok': True}
+TOTAL: PASS=39 FAIL=0

@@ -92,6 +92,8 @@ The restore verifies the checksums first. The proxy starts fail-closed and serve
 | Attack in progress | Dashboard → Threat intelligence → manual block (address or prefix, with expiry). Automatic response in `enforce` mode handles bursts within its limits. Watch Automatic response for pending actions. |
 | A bad automatic block | Automatic response → Revoke (immediate; not re-proposed for one block period). Add the range to the protected ranges if it must never be blocked. |
 | A generated rule misbehaves | Learning → Generated rules → Roll back (publishes at once). |
+| A generated rule is in shadow (Phase 10 stage 5) | Learning → Generated rules → "Observed in traffic". Exclusion: promote only if it would unblock real requests and shows no attack-like traffic at its target. Virtual patch: "would newly block" from sources not flagged elsewhere are possible false positives. Promote with a reason (publishes at once). |
+| An exclusion was retired automatically | Attack-like requests reached its target from several sources (audit: `learning.rule.auto_rollback`). Look at those events before approving a new candidate for the same target; the false positive is refused again meanwhile. |
 | Bundle refused or rolled back | `docker compose logs waf-agent` shows the failing probe. The node keeps the last good bundle. Fix the configuration and publish again. |
 | Database or dashboard down | Traffic keeps being inspected (§1). Restore the service, or restore from backup (§3). |
 | A customer must be stopped (abuse, unpaid) | Platform → Suspend (with a reason), then Publish: sessions end at once, its sites leave the nodes with the publication. Reactivate and publish to restore. |
