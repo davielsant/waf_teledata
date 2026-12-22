@@ -1,0 +1,39 @@
+PASS settings: shadow stage, exclusion watch (3 sources), site threshold shop = 4 sources -> {'required_approvals': 1, 'auto_rollback_reports': 3, 'shadow_stage': True, 'exclusion_watch_sources': 3, 'min_sources': 5, 'min_values': 3, 'max_flagged_pct': 10, 'site_thresholds': [{'site': 'shop', 'min_sources': 4, 'min_values': None, 'max_flagged_pct': None}]}
+PASS four forum comments refused on shop (403), detected on blog (200) -> (['403', '403', '403', '403'], ['200', '200', '200', '200'])
+PASS five posts about a union election refused on shop (403) -> ['403', '403', '403', '403', '403']
+PASS UNION campaign from four addresses refused by CRS on shop (403) -> ['403', '403', '403', '403']
+PASS the traffic is recorded as events
+PASS each union post matched two CRS rules on the same argument (942190, 942270) -> [(942190, 942270, 949110)]
+PASS analysis 1 finished -> {'id': 505, 'kind': 'manual', 'state': 'done', 'created_at': '2026-12-22T21:55:48.887694Z', 'started_at': '2026-12-22T21:55:57.20165Z', 'finished_at': '2026-12-22T21:56:29.253258Z', 'error': None, 'summary': {'new': 1, 'events': 100000, 'failed': 0, 'updated': 4, 'proposed': 5, 'unchanged': 6, 'candidates': 11}}
+PASS L-040: shop exclusion proposed with 4 sources (site threshold 4) -> ('Exclude ARGS:message from CRS rule 930120 under /forum76164/reply', 'proposed', None)
+PASS L-040: no blog exclusion with 4 sources (organization threshold 5) -> None
+PASS L-040: no exclusion for the two-rule posts without a false-positive report -> None
+PASS virtual-patch candidate proposed for the UNION campaign -> ('Virtual patch: sqli at ARGS:q under /search76164', 'proposed', None)
+PASS false-positive report on one union post -> 201
+PASS analysis 2 finished -> {'id': 508, 'kind': 'manual', 'state': 'done', 'created_at': '2026-12-22T21:56:33.657506Z', 'started_at': '2026-12-22T21:56:43.922449Z', 'finished_at': '2026-12-22T21:56:49.291579Z', 'error': None, 'summary': {'new': 1, 'events': 100000, 'failed': 0, 'updated': 4, 'proposed': 5, 'unchanged': 8, 'candidates': 13}}
+PASS L-040: multi-rule exclusion proposed (942190+942270 on ARGS:message) -> ('Exclude ARGS:message from CRS rules 942190+942270 under /union76164/post', 'proposed', None)
+PASS replay: the multi-rule exclusion unblocks every observed post -> {'after': 0, 'total': 5, 'before': 5, 'failed': 0, 'passed': 5}
+PASS skip_shadow refused for an exclusion -> {'error': 'skip_shadow applies to approving a virtual patch only'}
+PASS exclusion approved in shadow -> {'approvals': 1, 'deployed': False, 'mode': 'shadow', 'required_approvals': 1, 'rule_id': 11, 'seclang_id': 1100015, 'state': 'approved', 'version': 1}
+PASS shadow exclusion not loaded in the bundle -> 20261222T215659Z-000
+PASS in shadow the comment is still refused (403)
+PASS shadow figures from real traffic: the refused comment counts as a match it would unblock -> {'mode': 'shadow', 'since': '2026-12-22T21:56:55.527775Z', 'events': 1, 'truncated': False, 'hits': 1, 'unblocked': 1, 'sources': 1}
+PASS exclusion promoted (enforced, published) -> {'bundle': '20261222T215755Z-000', 'mode': 'enforce', 'version': 1}
+PASS the comment is now served (200)
+PASS SQL injection at the excluded argument from three sources is still refused by other CRS rules (403) -> ['403', '403', '403']
+PASS L-041: the monitor retired the exclusion (attack-like requests from 3 sources) -> automatic: attack-like requests at the excluded target from 3 sources (threshold 3)
+PASS after the automatic rollback the comment is refused again (403) -> 20261222T220011Z-000
+PASS promotion and automatic rollback audited
+PASS virtual patch approved in shadow -> {'approvals': 1, 'deployed': False, 'mode': 'shadow', 'required_approvals': 1, 'rule_id': 12, 'seclang_id': 1100016, 'state': 'approved', 'version': 1}
+PASS shadow patch loaded before CRS, log-only -> 20261222T220051Z-000
+PASS in shadow the attacks are refused by CRS as before (403) -> ['403', '403']
+PASS shadow figures: the patch matched both, adds nothing CRS did not already refuse -> {'mode': 'shadow', 'since': '2026-12-22T22:00:50.548638Z', 'events': 2, 'truncated': False, 'matches': 2, 'sources': 2}
+PASS virtual patch promoted -> {'bundle': '20261222T220203Z-000', 'mode': 'enforce', 'version': 1}
+PASS an attack of the campaign is refused (403)
+PASS L-042: the refusal is the patch's own event, ahead of CRS (only the patch's rule id) -> ([1100016, 1100016], 403, 'waf')
+PASS multi-rule exclusion approved and promoted -> {'bundle': '20261222T220235Z-000', 'mode': 'enforce', 'version': 1}
+PASS a new union post is served (200)
+PASS SQL injection at that argument is still refused (403)
+PASS lab back to the default settings, generated rules of this run retired -> {'required_approvals': 1, 'auto_rollback_reports': 3, 'shadow_stage': True, 'exclusion_watch_sources': 3, 'min_sources': 5, 'min_values': 3, 'max_flagged_pct': 10, 'site_thresholds': []}
+PASS audit hash chain verifies -> {'records': 1237, 'ok': True}
+38/38 checks passed

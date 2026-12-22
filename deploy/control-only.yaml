@@ -1,0 +1,20 @@
+# Overlay for a management host that serves no traffic (ADR-0020, L-020): the control plane alone,
+# with the bundle signing key, and every data-plane node elsewhere in pull mode
+# (deploy/node/compose.yaml). Nodes download signed bundles and intel snapshots from the API, upload
+# their events and usage records, and exchange behaviour state through it.
+#
+#   docker compose -f compose.yaml -f control-only.yaml up -d
+#
+# The nodes reach the API over https: set TLS_CERT_FILE / TLS_KEY_FILE and API_SECURE_COOKIES=true,
+# and bind MGMT_IP to the address the nodes use (L-027). Certificates for the protected hosts are the
+# nodes' own (each answers its ACME challenges, or they share storage; L-051).
+
+services:
+  # Not started on this host: the profile is never enabled.
+  waf-proxy:
+    profiles: ["data-plane-on-this-host"]
+  waf-agent:
+    profiles: ["data-plane-on-this-host"]
+  api:
+    environment:
+      CONTROL_ONLY: "true"

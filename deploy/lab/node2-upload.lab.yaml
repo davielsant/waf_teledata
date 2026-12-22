@@ -1,0 +1,7 @@
+# Lab overlay, with node2.lab.yaml (never in production): node 2 keeps its own spool volume and its
+# agent uploads the completed files to the control plane (ADR-0020), instead of writing into the
+# first node's spool. Used by tests/phase10/e2e_stage6.py.
+services:
+  waf-proxy:
+    volumes:
+      - spool:/spool

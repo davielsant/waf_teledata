@@ -14,10 +14,12 @@ FROM ${GO_IMAGE} AS build
 WORKDIR /repo
 COPY dataplane/ dataplane/
 COPY controlplane/ controlplane/
-RUN cd controlplane && CGO_ENABLED=0 go build -trimpath -o /out/api ./cmd/api
+RUN cd controlplane && CGO_ENABLED=0 go build -trimpath -o /out/api ./cmd/api && mkdir -p /out/dirs/spool
 
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5
 COPY --from=build /out/api /usr/local/bin/api
+# Mount point of the ingestor spool, owned by the service user (pull-mode nodes upload into it).
+COPY --from=build --chown=65532:65532 /out/dirs/ /
 COPY --from=web /web/dist /web
 COPY rules/custom /rules
 ENV STATIC_DIR=/web RULES_DIR=/rules BUNDLES_DIR=/bundles LISTEN=:8443

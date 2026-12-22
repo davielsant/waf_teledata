@@ -66,6 +66,7 @@ The restore verifies the checksums first. The proxy starts fail-closed and serve
 
 1. Read the release notes and `docs/KNOWN_LIMITATIONS.md`. Take a backup.
 2. Run `bash scripts/upgrade-roles.sh`. It creates database roles added by later phases, idempotently.
+   - From Phase 10 stage 6 PostgreSQL accepts TLS only (ADR-0020): run `bash scripts/pg-tls.sh` once before `up` (it creates `secrets/pg_ca.crt`, `pg_server.crt`, `pg_server.key`; fresh installs get them from `install.sh`). Every service then connects with `verify-full`; the superuser is reachable only through `docker compose exec postgres`.
    - From Phase 10 stage 4 the proxy needs `secrets/challenge_key`: create it once with `openssl rand -hex 32 > secrets/challenge_key && chmod 644 secrets/challenge_key` (fresh installs get it from `install.sh`). Additional nodes need a copy of the same file (§5).
 3. Run `docker compose build && docker compose up -d`. `migrate` applies the new migrations once.
 4. Check health (§1). Then publish from the dashboard so the bundle is rendered by the new version.
@@ -80,6 +81,8 @@ The restore verifies the checksums first. The proxy starts fail-closed and serve
 - **Database passwords** (`secrets/pg_*_password`). Change them in PostgreSQL (`ALTER ROLE ... PASSWORD`), update the file, restart the service using it.
 - **Challenge key** (`secrets/challenge_key`, Phase 10 stage 4): signs browser challenges and clearance cookies. Every node must have the same file, or a client cleared on one node is challenged again on another.
   - **Rotation without re-challenging everyone:** put the new key on the first line and the old one on the second (`{ openssl rand -hex 32; head -1 secrets/challenge_key; } > k && mv k secrets/challenge_key`), copy the file to every node, restart `waf-proxy` on each. After the clearance lifetime (`ttl_minutes`, default 30) remove the second line and restart again.
+- **Database TLS certificate** (`secrets/pg_server.crt`, CA `pg_ca.crt`, ten years by default): `RENEW=1 bash scripts/pg-tls.sh`, then `docker compose up -d --force-recreate postgres`. Keep `secrets/pg_ca.key` with the backups; without it a new CA (and a restart of every service) is needed.
+- **Security keys** (Phase 10 stage 6): users add and remove their own keys under My account. The relying party is `WEBAUTHN_RP_ID` (default `localhost`, matching the SSH tunnel); if the dashboard moves to another host name, set it and `WEBAUTHN_ORIGINS` before users enrol keys there (keys are bound to the name).
 - **Node tokens** (Phase 9): no expiry. Rotate by enrolling a new node entry, replacing `secrets/node_token` on the node, restarting its `waf-agent`, and disabling the old entry.
 - **Dashboard users.** An administrator disables a user, or re-creates the account (L-028). Sessions expire after 30 minutes idle or 12 hours.
 
@@ -97,6 +100,8 @@ The restore verifies the checksums first. The proxy starts fail-closed and serve
 | Bundle refused or rolled back | `docker compose logs waf-agent` shows the failing probe. The node keeps the last good bundle. Fix the configuration and publish again. |
 | Database or dashboard down | Traffic keeps being inspected (§1). Restore the service, or restore from backup (§3). |
 | A customer must be stopped (abuse, unpaid) | Platform → Suspend (with a reason), then Publish: sessions end at once, its sites leave the nodes with the publication. Reactivate and publish to restore. |
+| A user lost their password or second factor | Users → Reset password and/or Reset second factors (with a reason). Every session of the user ends; the temporary password is shown once; the user enrols a factor again at the next sign-in. An administrator cannot reset their own account: ask another administrator. |
+| Many failed logins from one address | 30 attempts in 5 minutes per address are refused (429), counted in PostgreSQL for every API instance; accounts lock after repeated failures. `docker compose exec postgres psql -U postgres -d waf -c 'select * from login_throttle'` shows the counts. |
 | A node is lost or its token leaked | Platform → Nodes → Disable (the token stops working at once), then enrol a replacement. A disabled node keeps serving its last bundle until stopped. |
 | Disk filling | `docker system df`. Event retention (`EVENT_RETENTION_DAYS`, default 90) drops old partitions daily. Check the `spool` volume if the ingestor is down. |
 

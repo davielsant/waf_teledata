@@ -1,0 +1,166 @@
+1/u security_events (565.9903ms)
+2/u dashboard (1.35585353s)
+3/u intel (1.593804355s)
+4/u learning (1.882235199s)
+5/u response (2.280129646s)
+6/u retention (3.096521045s)
+7/u commercial (4.31679001s)
+8/u inspection_load (5.046315334s)
+9/u event_pipeline (6.21441924s)
+10/u learning_shadow (6.50860685s)
+11/u platform_security (6.697435704s)
+11/d platform_security (905.872998ms)
+10/d learning_shadow (1.254750342s)
+9/d event_pipeline (1.684691292s)
+8/d inspection_load (1.862857031s)
+7/d commercial (2.062873196s)
+6/d retention (2.318437879s)
+5/d response (2.60034137s)
+4/d learning (3.90763853s)
+3/d intel (5.015698601s)
+2/d dashboard (5.586108484s)
+1/d security_events (6.686851195s)
+1/u security_events (615.044342ms)
+2/u dashboard (1.109292271s)
+3/u intel (1.292617259s)
+4/u learning (2.027959578s)
+5/u response (2.328824013s)
+6/u retention (2.501550955s)
+7/u commercial (2.734821064s)
+8/u inspection_load (2.967971659s)
+9/u event_pipeline (3.300871227s)
+10/u learning_shadow (3.600681863s)
+11/u platform_security (3.823122151s)
+MIGRATIONS up/down/up: OK
+=== RUN   TestAuthenticationLockoutMFAAndSessions
+--- PASS: TestAuthenticationLockoutMFAAndSessions (26.26s)
+=== RUN   TestPasswordChangeRequired
+--- PASS: TestPasswordChangeRequired (3.72s)
+=== RUN   TestCSRFProtection
+--- PASS: TestCSRFProtection (4.65s)
+=== RUN   TestRBACMatrix
+--- PASS: TestRBACMatrix (40.72s)
+=== RUN   TestTenantIsolation
+--- PASS: TestTenantIsolation (5.58s)
+=== RUN   TestAuditChainVerificationDetectsTampering
+--- PASS: TestAuditChainVerificationDetectsTampering (2.57s)
+=== RUN   TestXSSResistanceAndHeaders
+--- PASS: TestXSSResistanceAndHeaders (2.12s)
+=== RUN   TestPublishSignedBundle
+--- PASS: TestPublishSignedBundle (3.84s)
+=== RUN   TestIntelSnapshotCorroborationExpiryAndAudit
+--- PASS: TestIntelSnapshotCorroborationExpiryAndAudit (10.03s)
+=== RUN   TestLearningApprovalWorkflow
+--- PASS: TestLearningApprovalWorkflow (23.03s)
+=== RUN   TestAPICannotRewriteCandidates
+--- PASS: TestAPICannotRewriteCandidates (0.34s)
+=== RUN   TestShadowStageAndExclusionWatch
+--- PASS: TestShadowStageAndExclusionWatch (16.05s)
+=== RUN   TestOrganizationInspectionShareAndLoad
+--- PASS: TestOrganizationInspectionShareAndLoad (9.61s)
+=== RUN   TestNodeEventsUpload
+--- PASS: TestNodeEventsUpload (2.61s)
+=== RUN   TestOpenAPIYAMLConversion
+--- PASS: TestOpenAPIYAMLConversion (0.00s)
+=== RUN   TestCrossTenantNegativeSuite
+--- PASS: TestCrossTenantNegativeSuite (16.10s)
+=== RUN   TestResponseEngineLimits
+--- PASS: TestResponseEngineLimits (13.56s)
+=== RUN   TestNodeStateExchange
+--- PASS: TestNodeStateExchange (0.00s)
+=== RUN   TestNodeStateNeedsNodeToken
+--- PASS: TestNodeStateNeedsNodeToken (0.00s)
+=== RUN   TestSecurityKeysAndAdminReset
+--- PASS: TestSecurityKeysAndAdminReset (16.39s)
+=== RUN   TestLoginThrottleShared
+--- PASS: TestLoginThrottleShared (22.06s)
+PASS
+ok  	github.com/davielsant/waf_teledata/controlplane/api	220.935s
+=== RUN   TestPasswordHashAndVerify
+--- PASS: TestPasswordHashAndVerify (1.42s)
+=== RUN   TestPasswordPolicy
+--- PASS: TestPasswordPolicy (0.00s)
+=== RUN   TestTOTPVectorsAndReplay
+--- PASS: TestTOTPVectorsAndReplay (0.00s)
+=== RUN   TestSealerBindsUser
+--- PASS: TestSealerBindsUser (0.00s)
+PASS
+ok  	github.com/davielsant/waf_teledata/controlplane/authn	2.862s
+=== RUN   TestParseFileSkipsMalformed
+--- PASS: TestParseFileSkipsMalformed (0.00s)
+=== RUN   TestIngestIdempotentAndIsolated
+--- PASS: TestIngestIdempotentAndIsolated (4.93s)
+=== RUN   TestSanitizeRemovesNUL
+--- PASS: TestSanitizeRemovesNUL (0.00s)
+=== RUN   TestRetentionDropsOldPartitions
+--- PASS: TestRetentionDropsOldPartitions (9.78s)
+=== RUN   TestIngestUsageLoad
+--- PASS: TestIngestUsageLoad (3.73s)
+=== RUN   TestIngestNewSiteAttribution
+--- PASS: TestIngestNewSiteAttribution (3.64s)
+=== RUN   TestIngestStatusSource
+--- PASS: TestIngestStatusSource (0.26s)
+PASS
+ok  	github.com/davielsant/waf_teledata/controlplane/ingest	23.377s
+=== RUN   TestCorroborationRule
+--- PASS: TestCorroborationRule (0.00s)
+=== RUN   TestParseFeeds
+--- PASS: TestParseFeeds (0.00s)
+=== RUN   TestFetcherRefusesNonPublicDestinations
+--- PASS: TestFetcherRefusesNonPublicDestinations (0.00s)
+=== RUN   TestWorkerOutageRemovalAndPrivileges
+--- PASS: TestWorkerOutageRemovalAndPrivileges (21.15s)
+PASS
+ok  	github.com/davielsant/waf_teledata/controlplane/intel	22.179s
+=== RUN   TestNeverWiderThanSlash24
+--- PASS: TestNeverWiderThanSlash24 (0.02s)
+=== RUN   TestHourlyCapMakesActionsPending
+--- PASS: TestHourlyCapMakesActionsPending (0.00s)
+=== RUN   TestProtectedRangesNeverBlocked
+--- PASS: TestProtectedRangesNeverBlocked (0.00s)
+=== RUN   TestModesExpiryAndRepeats
+--- PASS: TestModesExpiryAndRepeats (0.00s)
+PASS
+ok  	github.com/davielsant/waf_teledata/controlplane/response	1.054s
+=== RUN   TestExclusionCandidate
+--- PASS: TestExclusionCandidate (0.00s)
+=== RUN   TestAnalyzeIsDeterministic
+--- PASS: TestAnalyzeIsDeterministic (0.03s)
+=== RUN   TestFlaggedSourcesPreventExclusion
+--- PASS: TestFlaggedSourcesPreventExclusion (0.00s)
+=== RUN   TestReportLowersThreshold
+--- PASS: TestReportLowersThreshold (0.00s)
+=== RUN   TestUnknownOrMaintenanceSiteIgnored
+--- PASS: TestUnknownOrMaintenanceSiteIgnored (0.00s)
+=== RUN   TestVirtualPatchCandidate
+--- PASS: TestVirtualPatchCandidate (0.00s)
+=== RUN   TestTemplateAndScope
+--- PASS: TestTemplateAndScope (0.00s)
+=== RUN   TestBodySamples
+--- PASS: TestBodySamples (0.00s)
+=== RUN   TestRebuild
+--- PASS: TestRebuild (0.00s)
+=== RUN   TestLintRefuses
+--- PASS: TestLintRefuses (0.00s)
+=== RUN   TestThresholdsPerSite
+--- PASS: TestThresholdsPerSite (0.00s)
+=== RUN   TestMultiRuleFalsePositive
+--- PASS: TestMultiRuleFalsePositive (0.01s)
+PASS
+ok  	github.com/davielsant/waf_teledata/learning/analyze	1.076s
+=== RUN   TestLearningRolePrivileges
+--- PASS: TestLearningRolePrivileges (0.85s)
+=== RUN   TestPipelineProposesAndReproduces
+--- PASS: TestPipelineProposesAndReproduces (21.76s)
+PASS
+ok  	github.com/davielsant/waf_teledata/learning/engine	23.703s
+=== RUN   TestExclusionReplay
+--- PASS: TestExclusionReplay (0.09s)
+=== RUN   TestExclusionThatDoesNotHelpFails
+--- PASS: TestExclusionThatDoesNotHelpFails (0.04s)
+=== RUN   TestVirtualPatchReplay
+--- PASS: TestVirtualPatchReplay (0.04s)
+=== RUN   TestRuleCorazaRefusesFailsGate
+--- PASS: TestRuleCorazaRefusesFailsGate (0.01s)
+PASS
+ok  	github.com/davielsant/waf_teledata/learning/replay	1.258s

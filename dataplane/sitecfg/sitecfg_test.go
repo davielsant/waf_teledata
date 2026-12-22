@@ -450,3 +450,59 @@ func TestWebSocketRendering(t *testing.T) {
 		t.Error("invalid websocket policy accepted")
 	}
 }
+
+// Per-site response header policy (L-048, ADR-0020): allow-listed headers with checked values,
+// rendered as a deferred header block; nothing can reach the Caddyfile unchecked.
+func TestResponseHeaderPolicy(t *testing.T) {
+	base := `{"acme":{"email":"ops@example.org"},"sites":[{"name":"a","hosts":["a.lab.test"],"origin":{"url":"http://o:80"},"mode":"block","tls":"internal"%s}]}`
+	render := func(extra string) (string, error) {
+		c, err := Parse([]byte(fmt.Sprintf(base, extra)))
+		if err != nil {
+			return "", err
+		}
+		out, err := Render(RenderInput{Version: "v", BundleDir: "/bundles/releases/v", Config: c})
+		return string(out), err
+	}
+	none, err := render("")
+	if err != nil || strings.Contains(none, "\theader {") {
+		t.Fatalf("header block without a policy: %v", err)
+	}
+	out, err := render(`,"response_headers":{"set":{"strict-transport-security":"max-age=31536000; includeSubDomains","x-content-type-options":"nosniff",` +
+		`"Content-Security-Policy":"default-src 'self'; img-src 'self' data:"},"remove":["server","X-Powered-By"]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "\theader {\n\t\t?Content-Security-Policy `default-src 'self'; img-src 'self' data:`\n\t\t?Strict-Transport-Security `max-age=31536000; includeSubDomains`\n" +
+		"\t\t?X-Content-Type-Options `nosniff`\n\t\t-Server\n\t\t-X-Powered-By\n\t\tdefer\n\t}\n"
+	if !strings.Contains(out, want) {
+		t.Fatalf("header block:\n%s", out[strings.Index(out, "a.lab.test {"):])
+	}
+	// The WAF's own refusals (handler errors) carry the policy too.
+	if !strings.Contains(out, "\thandle_errors {\n\t\theader {\n\t\t\t?Content-Security-Policy") || strings.Count(out, "defer") != 1 {
+		t.Fatalf("error path:\n%s", out[strings.Index(out, "a.lab.test {"):])
+	}
+	over, err := render(`,"response_headers":{"set":{"X-Frame-Options":"DENY"},"override":true}`)
+	if err != nil || !strings.Contains(over, "\t\tX-Frame-Options `DENY`\n") {
+		t.Fatalf("override: %v", err)
+	}
+	rec := RecommendedHeaders()
+	if err := rec.validate(); err != nil {
+		t.Fatalf("recommended policy invalid: %v", err)
+	}
+	for _, bad := range []string{
+		`{}`,
+		`{"set":{"Set-Cookie":"a=b"}}`, // not a security header
+		`{"set":{"X-Frame-Options":"ALLOW-FROM x"}}`,                            // value outside the list
+		`{"set":{"Strict-Transport-Security":"max-age=1; x"}}`,                  // malformed
+		`{"set":{"Content-Security-Policy":"default-src {http.request.host}"}}`, // placeholder
+		"{\"set\":{\"Content-Security-Policy\":\"a`\n}\nrespond 200\"}}",        // breaks out of the block
+		`{"set":{"Content-Security-Policy":"a\"b"}}`,
+		`{"remove":["Content-Security-Policy"]}`, // the origin's own security headers stay
+		`{"remove":["Set-Cookie"]}`,
+		`{"set":{"X-Content-Type-Options":"nosniff"},"remove":["Server","server"]}`,
+	} {
+		if _, err := render(`,"response_headers":` + bad); err == nil {
+			t.Errorf("accepted %s", bad)
+		}
+	}
+}

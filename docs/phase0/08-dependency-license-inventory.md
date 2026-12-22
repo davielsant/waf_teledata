@@ -152,6 +152,25 @@ No new dependency. Shared behaviour state (ADR-0018) uses JSON files, the agent'
 
 No new dependency. The shadow stage, exclusion watch and per-site thresholds (ADR-0019) use the existing Go modules (pgx, Coraza) and the standard library; the dashboard changes use React 18.3.1, already listed.
 
+## 3.14 Phase 10, stage 6 (verified 2026-12-22)
+
+New dependency of `controlplane` (security keys and passkeys, ADR-0020). Licences read from each module's licence file:
+
+| Module | Version | Licence |
+|---|---|---|
+| github.com/go-webauthn/webauthn | v0.18.2 | BSD-3-Clause |
+| github.com/go-webauthn/x | v0.3.1 | BSD-3-Clause |
+| github.com/fxamacker/cbor/v2 | v2.9.4 | MIT |
+| github.com/x448/float16 | v0.8.4 | MIT |
+| github.com/go-viper/mapstructure/v2 | v2.5.0 | MIT |
+| github.com/golang-jwt/jwt/v5 | v5.3.1 | MIT |
+| github.com/google/go-tpm | v0.9.8 | Apache-2.0 |
+| github.com/google/uuid | v1.6.0 | BSD-3-Clause |
+| github.com/tinylib/msgp | v1.6.4 | MIT |
+| github.com/philhofer/fwd | v1.2.0 | MIT |
+
+All permissive, compatible with commercial distribution; no service is contacted (attestation is not verified against the FIDO metadata service). PostgreSQL TLS uses the image's OpenSSL and `openssl` on the host for the private CA (already required by `install.sh`). The lab's software authenticator (`tests/phase10/softkey`) uses the standard library only.
+
 ## 4. Test / dev tools (not shipped)
 
 | Name | License | Note |

@@ -76,6 +76,9 @@ type Agent struct {
 	Puller *Puller
 	// StateDir is the directory shared with the proxy for behaviour state (WAF_STATE_DIR; state.go).
 	StateDir string
+	// SpoolDir is the proxy's event spool, uploaded to the control plane in pull mode (SPOOL_DIR;
+	// events.go).
+	SpoolDir string
 }
 
 // NewAdminClient returns an HTTP client bound to Caddy's admin Unix socket.

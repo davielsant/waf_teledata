@@ -21,5 +21,6 @@ Format: Context → Decision → Consequences. Status values: Proposed, Accepted
 | [0016](0016-inspection-performance-and-admission.md) | Inspection performance (prefilter, Coraza 3.8.2), split JSON injections, admission bounds per site/organization/node | Accepted (2026-12-16) |
 | [0017](0017-websocket-and-response-inspection.md) | WebSocket message inspection, per-site response inspection, wider OpenAPI coverage | Accepted (2026-12-17) |
 | [0015](0015-commercial-readiness.md) | Commercial readiness: provider and platform role, per-organization publication and intel, pull-mode nodes, usage metering | Accepted (2026-12-16) |
+| [0020](0020-platform-security.md) | Security keys and administrator recovery, login throttle in PostgreSQL, per-site response header policies, PostgreSQL TLS only, control-only management host with node event upload | Accepted (2026-12-22) |
 | [0019](0019-learning-shadow-and-monitoring.md) | Shadow stage and promotion of generated rules, virtual patches before CRS, exclusion watch with automatic retirement, per-site thresholds and multi-rule false positives | Accepted (2026-12-22) |
 | [0018](0018-shared-behaviour-state.md) | Shared behaviour state through the agent and control plane, login failure detection and per-account locks, stuffing answered with challenges, shared challenge key | Accepted (2026-12-22) |

@@ -33,6 +33,20 @@ export default function UsersPage({ me }: { me: Me }) {
     }
   };
 
+  // Administrator recovery (ADR-0020): new temporary password and/or second factors removed.
+  const reset = async (u: UserRow, what: { password: boolean; mfa: boolean }) => {
+    const reason = window.prompt(`Reason for resetting ${u.email} (recorded in the audit log)`);
+    if (!reason) return;
+    setError('');
+    try {
+      const r = await api<{ temporary_password?: string }>('POST', `/api/users/${u.id}/reset`, { ...what, reason });
+      if (r.temporary_password) setCreated({ email: u.email, password: r.temporary_password });
+      load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const update = async (u: UserRow, patch: Partial<Pick<UserRow, 'roles' | 'status'>>) => {
     setError('');
     try {
@@ -111,6 +125,16 @@ export default function UsersPage({ me }: { me: Me }) {
                       <button className="ghost" onClick={() => update(u, { status: u.status === 'active' ? 'disabled' : 'active' })}>
                         {u.status === 'active' ? 'Disable' : 'Enable'}
                       </button>
+                    )}
+                    {u.id !== me.user_id && (
+                      <>
+                        <button className="ghost" onClick={() => reset(u, { password: true, mfa: false })}>
+                          Reset password
+                        </button>
+                        <button className="ghost" onClick={() => reset(u, { password: false, mfa: true })}>
+                          Reset second factors
+                        </button>
+                      </>
                     )}
                   </td>
                 </tr>

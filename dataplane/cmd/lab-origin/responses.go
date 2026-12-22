@@ -32,6 +32,7 @@ import (
 //	/lab/ws             WebSocket echo (text and binary messages echoed; reports the extensions offer)
 //	/lab/login-redirect login form (password "right" succeeds): 302 to /home, or to /login?error=1
 //	/lab/login-text     login form or JSON: always 200, {"ok":true} or {"error":"Invalid credentials"}
+//	/lab/headers        an application's own headers: X-Powered-By, Server and its own X-Frame-Options DENY
 var sqlError = "<html><body>You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '1'' at line 1</body></html>"
 
 func labResponse(w http.ResponseWriter, r *http.Request) bool {
@@ -103,6 +104,12 @@ func labResponse(w http.ResponseWriter, r *http.Request) bool {
 		} else {
 			fmt.Fprint(w, `{"error":"Invalid credentials"}`)
 		}
+	case "/lab/headers":
+		w.Header().Set("X-Powered-By", "PHP/8.3.0")
+		w.Header().Set("Server", "Apache/2.4.62")
+		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		fmt.Fprint(w, "headers\n")
 	case "/lab/encoding":
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		fmt.Fprintf(w, "accept-encoding=%q\n", r.Header.Get("Accept-Encoding"))

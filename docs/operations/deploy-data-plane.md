@@ -219,7 +219,7 @@ See ADR-0015. The organization created at installation is the **provider**; the 
 1. Dashboard → Platform → Nodes → Enrol node. Copy the token (shown once) to `secrets/node_token` on the new host; copy `secrets/bundle.pub` from the first node.
 2. `.env`: `PUBLIC_IP` (the node's public address), `CONTROL_URL` (the dashboard API, `https://...` outside a private network; `CONTROL_CA_FILE` for a private CA).
 3. `docker compose -f compose.yaml up -d`. The node starts fail-closed, pulls the latest signed bundle and intel snapshot, verifies and applies them like the first node, and reports its versions (Nodes shows *in sync* or *behind*).
-4. Certificates and events: share the Caddy certificate storage between nodes, or let each node answer ACME challenges; ship the node's `spool` volume to the control plane's ingestor (L-051).
+4. Certificates: share the Caddy certificate storage between nodes, or let each node answer ACME challenges (L-051). Events and usage records: the node's agent uploads its completed spool files to the API (`POST /api/node/events`, Phase 10 stage 6) and deletes them; nothing to ship by hand.
 5. Put a load balancer or DNS in front of the nodes (not part of the product). Disable a node's token to stop it receiving configuration; it keeps serving its last bundle.
 
 **Usage.** Every inspected request is counted per site and minute by the proxy and stored by the ingestor (`usage_records`, no request data). Dashboard → Usage shows requests, blocked and detected per day and site; Platform shows totals per organization (billing input, L-050).
@@ -285,6 +285,17 @@ Start with `log`, watch the events, then switch to `block`.
   - **Platform** shows them per organization.
 
   Traffic is never slowed by the event pipeline.
+
+## 3.12 Platform security (Phase 10 stage 6, ADR-0020)
+
+- **Second factors.** Users choose an authenticator app (TOTP) or a security key / passkey at their first sign-in, and add or remove keys under My account. Keys need a secure context: the dashboard as `http://localhost:8443` through the SSH tunnel (default `WEBAUTHN_RP_ID=localhost`), or HTTPS with `WEBAUTHN_RP_ID=<host name>` and `WEBAUTHN_ORIGINS=https://<host name>[:port]`. `WEBAUTHN_RP_ID=off` disables keys.
+- **Recovery.** Administrators reset another user's password and/or second factors (Users), with a reason; the user's sessions end.
+- **Response headers.** A site's `response_headers` adds security headers to every response (the origin's own value wins unless `override` is true) and removes fingerprinting headers (`Server`, `X-Powered-By`, `X-AspNet-Version`, `X-AspNetMvc-Version`, `X-Generator`). Sites → "Use recommended headers" fills a starting policy: HSTS one year, `nosniff`, `SAMEORIGIN`, `strict-origin-when-cross-origin`, CORP `same-site`.
+- **Database.** PostgreSQL accepts TLS 1.3 only on the network (`scripts/pg-tls.sh` creates the private CA and certificate); services verify it (`verify-full`). The superuser is refused on the network.
+- **Management host without traffic** (`deploy/control-only.yaml`). Run the control plane alone so the bundle signing key is on a host that serves no traffic:
+  1. On the management host: `docker compose -f compose.yaml -f control-only.yaml up -d` (no `waf-proxy`, no `waf-agent`; publications are only archived for the nodes). Serve the API over HTTPS on an address the nodes reach (`TLS_CERT_FILE`, `TLS_KEY_FILE`, `API_SECURE_COOKIES=true`, `MGMT_IP`).
+  2. Every data-plane node runs `deploy/node/compose.yaml` (pull mode, above). Nodes upload their events, so the management host's ingestor stores everything.
+  3. Bundle status per node: Platform → Nodes (the Overview's local bundle status shows the last local node, if any).
 
 ## 4. Backup and restore
 

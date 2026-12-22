@@ -49,6 +49,8 @@ export interface Me {
   mfa_passed: boolean;
   must_change_password: boolean;
   csrf_token: string;
+  // Second factors of the user (ADR-0020): TOTP, security keys, and whether keys are configured.
+  factors?: { totp: boolean; security_keys: number; webauthn: boolean };
 }
 
 export interface Count {
@@ -138,6 +140,8 @@ export interface SiteConfig {
   json_cross_field?: 'log' | 'block' | 'off';
   // Response body inspection (CRS 950-956, L-014): off unless enabled.
   response_inspection?: { enabled: boolean; max_bytes?: number; mime_types?: string[] };
+  // Security headers added to every response, fingerprinting headers removed (L-048).
+  response_headers?: { set?: Record<string, string>; override?: boolean; remove?: string[] };
   // Behavioural policy (Phase 5): validated by the server.
   rate_limits?: unknown[];
   login_protection?: unknown[];

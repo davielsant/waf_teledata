@@ -24,12 +24,25 @@ const blank: SiteConfig = {
   exclusions: [],
 };
 
+// The policy the server also documents as a starting point (sitecfg.RecommendedHeaders).
+const RECOMMENDED_HEADERS = {
+  set: {
+    'Strict-Transport-Security': 'max-age=31536000',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'SAMEORIGIN',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Cross-Origin-Resource-Policy': 'same-site',
+  },
+  remove: ['Server', 'X-Powered-By'],
+};
+
 function Editor({ initial, isNew, onSaved, onCancel }: { initial: SiteConfig; isNew: boolean; onSaved: () => void; onCancel: () => void }) {
   const [s, setS] = useState<SiteConfig>({ ...blank, ...initial, origin: { ...initial.origin } });
   const [hosts, setHosts] = useState(initial.hosts.join(', '));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [behaviour, setBehaviour] = useState(behaviourOf(initial));
+  const [headers, setHeaders] = useState(initial.response_headers ? JSON.stringify(initial.response_headers, null, 2) : '');
   const upd = (patch: Partial<SiteConfig>) => setS({ ...s, ...patch });
   const exclusions = s.exclusions ?? [];
   const setExcl = (i: number, patch: Partial<Exclusion>) => upd({ exclusions: exclusions.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
@@ -46,6 +59,13 @@ function Editor({ initial, isNew, onSaved, onCancel }: { initial: SiteConfig; is
       setError(`Behaviour policy: ${err instanceof Error ? err.message : String(err)}`);
       return;
     }
+    let responseHeaders: SiteConfig['response_headers'];
+    try {
+      responseHeaders = headers.trim() ? JSON.parse(headers) : undefined;
+    } catch (err) {
+      setError(`Security headers: ${err instanceof Error ? err.message : String(err)}`);
+      return;
+    }
     setBusy(true);
     const base: SiteConfig = { ...s };
     for (const k of BEHAVIOUR_KEYS) delete base[k];
@@ -54,6 +74,7 @@ function Editor({ initial, isNew, onSaved, onCancel }: { initial: SiteConfig; is
       ...policy,
       ...s,
       hosts: hosts.split(',').map((h) => h.trim()).filter(Boolean),
+      response_headers: responseHeaders,
       allowed_methods: s.allowed_methods && s.allowed_methods.length ? s.allowed_methods : undefined,
       exclusions: exclusions.length
         ? exclusions.map((x) => ({ rule_id: Number(x.rule_id), note: x.note, ...(x.target ? { target: x.target } : {}), ...(x.path_prefix ? { path_prefix: x.path_prefix } : {}) }))
@@ -211,6 +232,21 @@ function Editor({ initial, isNew, onSaved, onCancel }: { initial: SiteConfig; is
           }
         }}
       />
+      <fieldset className="stack">
+        <legend>Security headers on responses (empty = the origin's headers unchanged) — JSON, validated on save</legend>
+        <textarea className="mono" rows={6} value={headers} onChange={(e) => setHeaders(e.target.value)} spellCheck={false}
+          placeholder='{"set": {"X-Content-Type-Options": "nosniff"}, "remove": ["Server"]}' />
+        <p className="muted">
+          set: Strict-Transport-Security, X-Content-Type-Options, X-Frame-Options, Referrer-Policy, Content-Security-Policy (and -Report-Only),
+          Permissions-Policy, Cross-Origin-Resource/Opener/Embedder-Policy. A header the origin already sends is kept unless override is true.
+          remove: only Server, X-Powered-By, X-AspNet-Version, X-AspNetMvc-Version, X-Generator.
+        </p>
+        <div>
+          <button type="button" className="ghost" onClick={() => setHeaders(JSON.stringify(RECOMMENDED_HEADERS, null, 2))}>
+            Use recommended headers
+          </button>
+        </div>
+      </fieldset>
       <fieldset className="stack">
         <legend>Behaviour policy (rate_limits, login_protection, bot incl. challenge, traffic_baseline, api_security with OpenAPI documents, websocket for message inspection) — JSON, validated on save</legend>
         <textarea className="mono" rows={10} value={behaviour} onChange={(e) => setBehaviour(e.target.value)} spellCheck={false}

@@ -529,8 +529,13 @@ func (s *Server) publishBundle(ctx context.Context, tx pgx.Tx, orgID, userID str
 	if err := archiveBundle(staged, s.archiveDir("bundles"), res.Version); err != nil {
 		return res, err
 	}
-	// Only now does the local agent see it (an atomic rename on the same volume).
-	if err := os.Rename(staged, filepath.Join(s.BundlesDir, "inbox", res.Version)); err != nil {
+	if s.ControlOnly {
+		// No local agent (control-only host, ADR-0020): the nodes pull the archive.
+		if err := os.RemoveAll(staged); err != nil {
+			return res, err
+		}
+	} else if err := os.Rename(staged, filepath.Join(s.BundlesDir, "inbox", res.Version)); err != nil {
+		// Only now does the local agent see it (an atomic rename on the same volume).
 		return res, err
 	}
 	res.Sites, res.Generated = len(sites), len(generated)

@@ -40,6 +40,8 @@ fi
 for f in pg_superuser_password pg_migrator_password pg_ingestor_password pg_api_password pg_intel_password pg_learning_password mfa_key challenge_key; do
   [ -f "secrets/$f" ] || { openssl rand -hex 32 > "secrets/$f"; chmod 644 "secrets/$f"; }
 done
+# PostgreSQL serves TLS only (ADR-0020): private CA and server certificate, created once.
+bash scripts/pg-tls.sh
 # Container users (postgres 999, services 65532) read the secrets through per-file bind mounts; the
 # secrets/ directory itself stays 0700 on the host. The signing key is mounted only into the api.
 chmod 644 secrets/bundle.key

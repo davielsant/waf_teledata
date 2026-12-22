@@ -1,13 +1,14 @@
 import { FormEvent, useState } from 'react';
 import { api, Me, setCsrf } from '../api';
+import { enrolKey, signInWithKey, webAuthnAvailable } from '../webauthn';
 
 interface Props {
   me: Me | null;
   onDone: () => void;
 }
 
-// Three steps: password, then TOTP (with enrollment on first use), then a forced password change
-// when the account still has its temporary password.
+// Three steps: password, then the second factor (TOTP or a security key, with enrollment on first
+// use), then a forced password change when the account still has its temporary password.
 export default function Login({ me, onDone }: Props) {
   const [org, setOrg] = useState('teledata');
   const [email, setEmail] = useState('');
@@ -57,6 +58,18 @@ export default function Login({ me, onDone }: Props) {
     });
   };
 
+  const keys = webAuthnAvailable() && !!me?.factors?.webauthn;
+  const useKey = () =>
+    run(async () => {
+      await signInWithKey();
+      onDone();
+    });
+  const enrolFirstKey = () =>
+    run(async () => {
+      await enrolKey('security key');
+      onDone();
+    });
+
   const submitChange = (e: FormEvent) => {
     e.preventDefault();
     run(async () => {
@@ -94,11 +107,21 @@ export default function Login({ me, onDone }: Props) {
             <h2>Two-factor authentication</h2>
             {!me?.mfa_enrolled && !enroll && (
               <>
-                <p className="muted">Every account must use an authenticator app (TOTP). Set it up now.</p>
+                <p className="muted">Every account must use a second factor: an authenticator app (TOTP) or a security key. Set one up now.</p>
                 <button type="button" onClick={startEnroll} disabled={busy}>
                   Set up authenticator
                 </button>
+                {keys && (
+                  <button type="button" className="ghost" onClick={enrolFirstKey} disabled={busy}>
+                    Use a security key instead
+                  </button>
+                )}
               </>
+            )}
+            {me?.mfa_enrolled && keys && (me.factors?.security_keys ?? 0) > 0 && (
+              <button type="button" onClick={useKey} disabled={busy}>
+                Use my security key
+              </button>
             )}
             {enroll && (
               <div className="enroll">
@@ -110,7 +133,7 @@ export default function Login({ me, onDone }: Props) {
                 </details>
               </div>
             )}
-            {(me?.mfa_enrolled || enroll) && (
+            {((me?.mfa_enrolled && me.factors?.totp !== false) || enroll) && (
               <>
                 <label>
                   6-digit code

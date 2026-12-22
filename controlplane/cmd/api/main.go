@@ -106,6 +106,7 @@ func serve(logger *slog.Logger) error {
 	}
 	s := &api.Server{Pool: p, Sealer: sealer, Logger: logger, BundlesDir: os.Getenv("BUNDLES_DIR"), RulesDir: os.Getenv("RULES_DIR"),
 		StaticDir: os.Getenv("STATIC_DIR"), SecureCookies: os.Getenv("SECURE_COOKIES") == "true",
+		SpoolDir: os.Getenv("SPOOL_DIR"), ControlOnly: os.Getenv("CONTROL_ONLY") == "true",
 		ACME:      sitecfg.ACME{Email: os.Getenv("ACME_EMAIL"), CA: os.Getenv("ACME_CA")},
 		IntelURLs: &intel.Fetcher{AllowPrivate: os.Getenv("INTEL_ALLOW_PRIVATE") == "true", AllowHTTP: os.Getenv("INTEL_ALLOW_HTTP") == "true"}}
 	if f := os.Getenv("SIGNING_KEY_FILE"); f != "" {
@@ -121,6 +122,26 @@ func serve(logger *slog.Logger) error {
 	addr := os.Getenv("LISTEN")
 	if addr == "" {
 		addr = ":8443"
+	}
+	// Security keys (ADR-0020): the relying party is the dashboard's host name as the browser sees
+	// it; "localhost" matches the SSH-tunnel access (L-027). WEBAUTHN_RP_ID=off disables them.
+	if rp := os.Getenv("WEBAUTHN_RP_ID"); rp != "off" {
+		if rp == "" {
+			rp = "localhost"
+		}
+		var origins []string
+		for _, o := range strings.Split(os.Getenv("WEBAUTHN_ORIGINS"), ",") {
+			if o = strings.TrimSpace(o); o != "" {
+				origins = append(origins, o)
+			}
+		}
+		if len(origins) == 0 {
+			_, port, _ := strings.Cut(addr, ":")
+			origins = []string{"http://" + rp + ":" + port}
+		}
+		if s.WebAuthn, err = api.NewWebAuthn(rp, origins); err != nil {
+			return fmt.Errorf("WEBAUTHN_RP_ID / WEBAUTHN_ORIGINS: %w", err)
+		}
 	}
 	srv := &http.Server{Addr: addr, Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 30 * time.Second,
 		WriteTimeout: 60 * time.Second, IdleTimeout: 2 * time.Minute, MaxHeaderBytes: 64 << 10}

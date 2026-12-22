@@ -41,13 +41,22 @@ const (
 )
 
 func (p *Puller) do(ctx context.Context, method, rel string, body io.Reader) (*http.Response, error) {
+	var hdr map[string]string
+	if body != nil {
+		hdr = map[string]string{"Content-Type": "application/json"}
+	}
+	return p.doWith(ctx, method, rel, body, hdr)
+}
+
+// doWith is do with explicit request headers.
+func (p *Puller) doWith(ctx context.Context, method, rel string, body io.Reader, hdr map[string]string) (*http.Response, error) {
 	req, err := http.NewRequestWithContext(ctx, method, strings.TrimSuffix(p.URL, "/")+rel, body)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+p.Token)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+	for k, v := range hdr {
+		req.Header.Set(k, v)
 	}
 	c := p.Client
 	if c == nil {

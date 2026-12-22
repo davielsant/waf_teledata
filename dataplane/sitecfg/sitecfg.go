@@ -79,6 +79,9 @@ type Site struct {
 	// ResponseInspection enables CRS response rules (950-956: SQL, Java, PHP, IIS errors, web shells,
 	// data leakage) for this site (L-014). nil or disabled: response bodies are not inspected.
 	ResponseInspection *ResponseInspection `json:"response_inspection,omitempty"`
+	// ResponseHeaders adds security headers to every response of the site and removes
+	// fingerprinting headers (L-048, headers.go). nil: responses keep the origin's headers.
+	ResponseHeaders *HeaderPolicy `json:"response_headers,omitempty"`
 	// Behavioural policy (Phase 5): rate_limits, login_protection, bot, traffic_baseline.
 	behavior.Policy
 }
@@ -284,6 +287,11 @@ func (c *Config) normalize() error {
 			s.InspectMax < 1 || s.InspectMax > MaxInspectMax {
 			return fmt.Errorf("site %s: limits out of range", s.Name)
 		}
+		if hp := s.ResponseHeaders; hp != nil {
+			if err := hp.validate(); err != nil {
+				return fmt.Errorf("site %s: %w", s.Name, err)
+			}
+		}
 		if ri := s.ResponseInspection; ri != nil {
 			if ri.MaxBytes == 0 {
 				ri.MaxBytes = DefaultResponseMaxBytes
@@ -427,6 +435,18 @@ var funcs = template.FuncMap{
 	},
 	"jsonDepth": func() int { return MaxJSONDepth },
 	"respOn":    func(s Site) bool { return s.ResponseInspection != nil && s.ResponseInspection.Enabled },
+	"headerLines": func(s Site) []string {
+		if s.ResponseHeaders == nil {
+			return nil
+		}
+		return s.ResponseHeaders.caddyLines()
+	},
+	"errorHeaderLines": func(s Site) []string {
+		if s.ResponseHeaders == nil {
+			return nil
+		}
+		return s.ResponseHeaders.errorLines()
+	},
 	// Coraza refuses a body limit below the in-memory limit (128 KiB in coraza.conf-recommended).
 	"memLimit": func(maxBody int64) int64 { return min(maxBody, 131072) },
 	"crossField": func(s Site) string {
@@ -651,6 +671,22 @@ http://:8081 {
 {{join .Hosts ", "}} {
 {{- if eq .TLS "internal"}}
 	tls internal
+{{- end}}
+{{- with headerLines .}}
+	header {
+{{- range .}}
+		{{.}}
+{{- end}}
+	}
+{{- end}}
+{{- with errorHeaderLines .}}
+	handle_errors {
+		header {
+{{- range .}}
+			{{.}}
+{{- end}}
+		}
+	}
 {{- end}}
 {{- if eq .Mode "maintenance"}}
 	respond "site in maintenance" 503

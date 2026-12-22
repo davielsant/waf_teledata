@@ -15,8 +15,8 @@
 # Certificates: every node must answer ACME challenges for the hosts it serves, or share the
 # certificate storage (caddy_data) with the other nodes (KNOWN_LIMITATIONS L-050).
 #
-# Security events and usage records are written to the local spool volume; ship them to the control
-# plane's ingestor (shared storage or a file transfer) — see the deployment guide.
+# Security events and usage records are written to the local spool volume; waf-agent uploads the
+# completed files to the control plane (POST /api/node/events) and deletes them (ADR-0020).
 
 x-hardened: &hardened
   read_only: true
@@ -69,11 +69,14 @@ services:
       CONTROL_CA_FILE: ${CONTROL_CA_FILE:-}
       # Behaviour state exchanged with the other nodes through the control plane (ADR-0018).
       WAF_STATE_DIR: /state
+      # Events and usage records uploaded to the control plane, then deleted here (ADR-0020).
+      SPOOL_DIR: /spool
     secrets: [node_token]
     volumes:
       - bundles:/bundles
       - admin_sock:/run/caddy
       - behavior_state:/state
+      - spool:/spool
       - ./secrets/bundle.pub:/keys/bundle.pub:ro
     tmpfs: ["/tmp:size=16m,mode=1777"]
     networks: [edge]

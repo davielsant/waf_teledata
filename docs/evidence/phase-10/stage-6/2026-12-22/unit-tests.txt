@@ -1,0 +1,60 @@
+# gofmt -l, go vet and CGO_ENABLED=1 go test -count=1 -race ./... per module (as in CI), Go 1.27.5 in waf-perf:local on bench, 2026-12-22; govulncheck v1.11.0 on controlplane: No vulnerabilities found.
+== dataplane
+gofmt ok
+vet ok
+ok  	github.com/davielsant/waf_teledata/dataplane/agent	7.731s
+ok  	github.com/davielsant/waf_teledata/dataplane/apischema	1.081s
+ok  	github.com/davielsant/waf_teledata/dataplane/behavior	1.029s
+ok  	github.com/davielsant/waf_teledata/dataplane/bundle	1.521s
+?   	github.com/davielsant/waf_teledata/dataplane/cmd/healthcheck	[no test files]
+?   	github.com/davielsant/waf_teledata/dataplane/cmd/lab-origin	[no test files]
+?   	github.com/davielsant/waf_teledata/dataplane/cmd/waf-agent	[no test files]
+?   	github.com/davielsant/waf_teledata/dataplane/cmd/waf-bundle	[no test files]
+ok  	github.com/davielsant/waf_teledata/dataplane/intel	1.045s
+ok  	github.com/davielsant/waf_teledata/dataplane/publish	1.071s
+ok  	github.com/davielsant/waf_teledata/dataplane/rulelint	1.032s
+ok  	github.com/davielsant/waf_teledata/dataplane/sitecfg	1.122s
+== dataplane/caddy/rxengine
+gofmt ok
+vet ok
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/rxengine	3.029s
+== dataplane/caddy/inspectlimit
+gofmt ok
+vet ok
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/inspectlimit	1.263s
+== dataplane/caddy/wafevents
+gofmt ok
+vet ok
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/wafevents	3.813s
+== dataplane/caddy/wafintel
+gofmt ok
+vet ok
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/wafintel	3.410s
+== dataplane/caddy/wafbehavior
+gofmt ok
+vet ok
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/wafbehavior	6.985s
+== controlplane
+gofmt ok
+vet ok
+ok  	github.com/davielsant/waf_teledata/controlplane/api	4.228s
+?   	github.com/davielsant/waf_teledata/controlplane/audit	[no test files]
+ok  	github.com/davielsant/waf_teledata/controlplane/authn	2.517s
+?   	github.com/davielsant/waf_teledata/controlplane/cmd/api	[no test files]
+?   	github.com/davielsant/waf_teledata/controlplane/cmd/ingestor	[no test files]
+?   	github.com/davielsant/waf_teledata/controlplane/cmd/intel-worker	[no test files]
+ok  	github.com/davielsant/waf_teledata/controlplane/ingest	1.018s
+ok  	github.com/davielsant/waf_teledata/controlplane/intel	1.038s
+ok  	github.com/davielsant/waf_teledata/controlplane/response	1.039s
+== learning
+gofmt ok
+vet ok
+ok  	github.com/davielsant/waf_teledata/learning/analyze	1.104s
+?   	github.com/davielsant/waf_teledata/learning/cmd/waf-learn	[no test files]
+?   	github.com/davielsant/waf_teledata/learning/corpus	[no test files]
+ok  	github.com/davielsant/waf_teledata/learning/engine	1.092s
+ok  	github.com/davielsant/waf_teledata/learning/replay	1.243s
+== tests/phase10/softkey
+gofmt ok
+vet ok
+?   	softkey	[no test files]

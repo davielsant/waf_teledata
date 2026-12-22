@@ -11,8 +11,9 @@ import LearningPage from './pages/Learning';
 import ResponsePage from './pages/Response';
 import UsagePage from './pages/Usage';
 import PlatformPage from './pages/Platform';
+import AccountPage from './pages/Account';
 
-type Page = 'overview' | 'events' | 'sites' | 'intel' | 'learning' | 'response' | 'usage' | 'users' | 'audit' | 'platform';
+type Page = 'overview' | 'events' | 'sites' | 'intel' | 'learning' | 'response' | 'usage' | 'users' | 'audit' | 'platform' | 'account';
 
 const NAV: { page: Page; label: string; perm: string }[] = [
   { page: 'overview', label: 'Overview', perm: 'overview:read' },
@@ -25,6 +26,7 @@ const NAV: { page: Page; label: string; perm: string }[] = [
   { page: 'users', label: 'Users', perm: 'users:manage' },
   { page: 'audit', label: 'Audit log', perm: 'audit:read' },
   { page: 'platform', label: 'Platform', perm: 'platform:orgs' },
+  { page: 'account', label: 'My account', perm: '' },
 ];
 
 function currentPage(): Page {
@@ -69,7 +71,7 @@ export default function App() {
   if (loading) return <div className="splash">Loading…</div>;
   if (!me || !me.mfa_passed || me.must_change_password) return <Login me={me} onDone={refresh} />;
 
-  const visible = NAV.filter((n) => can(me, n.perm));
+  const visible = NAV.filter((n) => n.perm === '' || can(me, n.perm));
   const active = visible.some((n) => n.page === page) ? page : visible[0]?.page;
 
   return (
@@ -104,6 +106,7 @@ export default function App() {
         {active === 'usage' && <UsagePage />}
         {active === 'audit' && <AuditPage />}
         {active === 'platform' && <PlatformPage />}
+        {active === 'account' && <AccountPage me={me} />}
       </main>
     </div>
   );

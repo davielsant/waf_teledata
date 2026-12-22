@@ -92,10 +92,17 @@ services:
       POSTGRES_DB: waf
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD_FILE: /run/secrets/pg_superuser_password
-    secrets: [pg_superuser_password, pg_migrator_password, pg_ingestor_password, pg_api_password, pg_intel_password, pg_learning_password]
+    # TLS only on the network, never the superuser there (ADR-0020, L-025; postgres/pg_hba.conf). The
+    # server key is copied with the ownership PostgreSQL requires before the image's entrypoint runs.
+    entrypoint: ["sh", "-c", "install -m 0600 -o postgres -g postgres /run/secrets/pg_server_key /var/lib/postgresql/server.key && exec docker-entrypoint.sh \"$$@\"", "--"]
+    command: ["postgres", "-c", "ssl=on", "-c", "ssl_cert_file=/run/secrets/pg_server_crt", "-c", "ssl_key_file=/var/lib/postgresql/server.key",
+      "-c", "ssl_min_protocol_version=TLSv1.3", "-c", "hba_file=/etc/postgresql/pg_hba.conf"]
+    secrets: [pg_superuser_password, pg_migrator_password, pg_ingestor_password, pg_api_password, pg_intel_password, pg_learning_password,
+      pg_server_crt, pg_server_key]
     volumes:
       - pg_data:/var/lib/postgresql/data
       - ./postgres/init-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+      - ./postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
     networks: [ctrl]
     healthcheck: { test: ["CMD", "pg_isready", "-U", "postgres", "-d", "waf"], interval: 5s, retries: 20 }
     logging: { driver: json-file, options: { max-size: "50m", max-file: "5" } }
@@ -104,8 +111,8 @@ services:
   migrate:
     image: migrate/migrate@sha256:76cc2074cb6642631f34a898ced71e6aeaa6b1a4d78c4daa743275a22e0c5be7 # v4.20.1
     entrypoint: ["/bin/sh", "-c"]
-    command: ['migrate -path /migrations -database "postgres://waf_migrator:$$(cat /run/secrets/pg_migrator_password)@postgres:5432/waf?sslmode=disable" up']
-    secrets: [pg_migrator_password]
+    command: ['migrate -path /migrations -database "postgres://waf_migrator:$$(cat /run/secrets/pg_migrator_password)@postgres:5432/waf?sslmode=verify-full&sslrootcert=/run/secrets/pg_ca_crt" up']
+    secrets: [pg_migrator_password, pg_ca_crt]
     volumes: ["../db/migrations:/migrations:ro"]
     networks: [ctrl]
     depends_on: { postgres: { condition: service_healthy } }
@@ -116,11 +123,11 @@ services:
     image: ${WAF_CONTROL_IMAGE:-waf-teledata/control:phase10}
     build: { context: .., dockerfile: controlplane/Dockerfile }
     environment:
-      DATABASE_URL: postgres://waf_ingestor@postgres:5432/waf?sslmode=disable
+      DATABASE_URL: postgres://waf_ingestor@postgres:5432/waf?sslmode=verify-full&sslrootcert=/run/secrets/pg_ca_crt
       DB_PASSWORD_FILE: /run/secrets/pg_ingestor_password
       # Security events are kept this many days (daily partitions dropped after; TD-20).
       EVENT_RETENTION_DAYS: ${EVENT_RETENTION_DAYS:-90}
-    secrets: [pg_ingestor_password]
+    secrets: [pg_ingestor_password, pg_ca_crt]
     volumes: ["spool:/spool"]
     tmpfs: ["/tmp:size=16m,mode=1777"]
     networks: [ctrl]
@@ -132,7 +139,7 @@ services:
     image: ${WAF_API_IMAGE:-waf-teledata/api:phase10}
     build: { context: .., dockerfile: controlplane/Dockerfile.api }
     environment:
-      DATABASE_URL: postgres://waf_api@postgres:5432/waf?sslmode=disable
+      DATABASE_URL: postgres://waf_api@postgres:5432/waf?sslmode=verify-full&sslrootcert=/run/secrets/pg_ca_crt
       DB_PASSWORD_FILE: /run/secrets/pg_api_password
       MFA_KEY_FILE: /run/secrets/mfa_key
       SIGNING_KEY_FILE: /run/secrets/bundle_signing_key
@@ -141,9 +148,11 @@ services:
       SECURE_COOKIES: ${API_SECURE_COOKIES:-false}
       # CDN / load-balancer ranges whose X-Forwarded-For is trusted (comma-separated CIDRs); empty: none.
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
-    secrets: [pg_api_password, mfa_key, bundle_signing_key]
+      # Pull-mode nodes upload their events into the ingestor's spool (ADR-0020).
+      SPOOL_DIR: /spool
+    secrets: [pg_api_password, mfa_key, bundle_signing_key, pg_ca_crt]
     ports: ["${MGMT_IP:-127.0.0.1}:8443:8443"]
-    volumes: ["bundles:/bundles"]
+    volumes: ["bundles:/bundles", "spool:/spool"]
     tmpfs: ["/tmp:size=16m,mode=1777"]
     networks: [ctrl, mgmt]
     mem_limit: 512m
@@ -155,9 +164,9 @@ services:
     entrypoint: ["/usr/local/bin/intel-worker"]
     command: ["run"]
     environment:
-      DATABASE_URL: postgres://waf_intel@postgres:5432/waf?sslmode=disable
+      DATABASE_URL: postgres://waf_intel@postgres:5432/waf?sslmode=verify-full&sslrootcert=/run/secrets/pg_ca_crt
       DB_PASSWORD_FILE: /run/secrets/pg_intel_password
-    secrets: [pg_intel_password]
+    secrets: [pg_intel_password, pg_ca_crt]
     tmpfs: ["/tmp:size=16m,mode=1777"]
     networks: [ctrl, intel_egress]
     healthcheck: { test: ["CMD", "/usr/local/bin/intel-worker", "health"], interval: 30s, retries: 3 }
@@ -169,10 +178,10 @@ services:
     image: ${WAF_LEARNING_IMAGE:-waf-teledata/learning:phase10}
     build: { context: .., dockerfile: learning/Dockerfile }
     environment:
-      DATABASE_URL: postgres://waf_learning@postgres:5432/waf?sslmode=disable
+      DATABASE_URL: postgres://waf_learning@postgres:5432/waf?sslmode=verify-full&sslrootcert=/run/secrets/pg_ca_crt
       DB_PASSWORD_FILE: /run/secrets/pg_learning_password
       LEARN_INTERVAL: ${LEARN_INTERVAL:-1h}
-    secrets: [pg_learning_password]
+    secrets: [pg_learning_password, pg_ca_crt]
     tmpfs: ["/tmp:size=64m,mode=1777"]
     networks: [ctrl]
     healthcheck: { test: ["CMD", "/usr/local/bin/waf-learn", "health"], interval: 30s, retries: 3 }
@@ -189,6 +198,9 @@ secrets:
   pg_superuser_password: { file: ./secrets/pg_superuser_password }
   pg_migrator_password: { file: ./secrets/pg_migrator_password }
   pg_ingestor_password: { file: ./secrets/pg_ingestor_password }
+  pg_ca_crt: { file: ./secrets/pg_ca.crt }
+  pg_server_crt: { file: ./secrets/pg_server.crt }
+  pg_server_key: { file: ./secrets/pg_server.key }
 
 networks:
   edge: {}

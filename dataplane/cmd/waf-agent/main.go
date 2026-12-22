@@ -117,6 +117,28 @@ func main() {
 			}
 		}()
 	}
+	// Event upload (ADR-0020): a pull-mode node sends its spool to the control plane.
+	if a.SpoolDir = os.Getenv("SPOOL_DIR"); a.SpoolDir != "" && a.Puller != nil && !a.Puller.StateOnly {
+		go func() {
+			t := time.NewTicker(2 * time.Second)
+			defer t.Stop()
+			failing := false
+			for {
+				n, err := a.UploadEvents(ctx)
+				if err != nil && !failing {
+					logger.Warn("event upload failed; events stay in the local spool", "err", err)
+				} else if err == nil && failing {
+					logger.Info("event upload restored", "files", n)
+				}
+				failing = err != nil
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+				}
+			}
+		}()
+	}
 	logger.Info("waf-agent started", "bundles", *dir, "interval", interval.String())
 	t := time.NewTicker(*interval)
 	defer t.Stop()

@@ -221,7 +221,10 @@ type loginReq struct {
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	ip := clientIP(r)
 	now := s.now()
-	if !s.limiter.allow(ip, now) {
+	if ok, err := s.allowLogin(r.Context(), ip, now); err != nil {
+		s.fail(w, r, err)
+		return
+	} else if !ok {
 		writeErr(w, http.StatusTooManyRequests, "too many login attempts, try again later")
 		return
 	}
@@ -315,9 +318,19 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	sess := sessionFrom(r)
+	var totp bool
+	var keys int
+	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
+		return tx.QueryRow(r.Context(), `SELECT u.mfa_enabled AND u.totp_secret_enc IS NOT NULL,
+			(SELECT count(*) FROM webauthn_credentials w WHERE w.user_id = u.id)::int FROM users u WHERE u.id = $1`, sess.UserID).Scan(&totp, &keys)
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"user_id": sess.UserID, "email": sess.Email, "org_id": sess.OrgID, "roles": sess.Roles,
 		"mfa_enrolled": sess.MFAEnabled, "mfa_passed": sess.MFAPassed, "must_change_password": sess.MustChange, "csrf_token": sess.CSRF,
-		"permissions": permissionsOf(sess.Roles)})
+		"permissions": permissionsOf(sess.Roles), "factors": map[string]any{"totp": totp, "security_keys": keys, "webauthn": s.WebAuthn != nil}})
 }
 
 func permissionsOf(roles []string) []string {

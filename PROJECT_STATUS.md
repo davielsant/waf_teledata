@@ -63,7 +63,16 @@ CI of stage 4: green (run 51140040093).
 
 CI of stage 5: green (run 51162720605).
 
-**Next: stage 6.**
+**Stage 6, platform security: done 2026-12-22** (`docs/phase10/stage-6.md`, ADR-0020).
+- **Second factors:** security keys and passkeys (WebAuthn) next to TOTP; administrators reset another user's password and/or second factors.
+- **Login throttle** in PostgreSQL, shared by every API instance.
+- **Response headers:** per-site security header policy, on origin responses and the WAF's own refusals.
+- **Database:** PostgreSQL accepts TLS 1.3 only on the network (verify-full); the superuser is refused there.
+- **Management host without traffic** (`control-only.yaml`): nodes upload their events; the signing key on a host that serves nothing.
+- **Statuses:** L-025, L-029 and L-048 RESUELTA; L-020 and L-028 PARCIALMENTE RESUELTA; L-051 events half done.
+- **Tests:** lab e2e stage 6 38/38; stage 5 regression 38/38; DB 58 (migration 000011); every Go module with `-race`.
+
+**Next: stage 7.**
 
 ## Phase 9 outcome (commercial readiness)
 
@@ -158,14 +167,14 @@ CI of stage 5: green (run 51162720605).
 
 | Item | Tracked | Phase |
 |---|---|---|
-| Shared node resources between organizations (no quotas); additional nodes need shared certificates and spool shipping; node tokens without expiry | L-050, L-051 | Stage 2 |
+| Shared node resources between organizations; additional nodes need shared certificates (events are uploaded since stage 6); node tokens without expiry | L-050, L-051 | Phase 10 stage 1 / 6 (partly), stage 7 |
 | Behaviour state shared approximately and only while the API is reachable; slow credential stuffing below the threshold; crawlers unverified without range sources | L-035–L-037 | Phase 10 stage 4 (partly) / 7 |
 | API schema subset, challenges need a browser, no LLM | L-043, L-044, L-046 | — |
 | Learning: shadow measures only requests that produce events; replay from redacted events; multi-rule false positives need a report; an attack seen only by an excluded rule stays unseen | L-038–L-041 | Phase 10 stage 5 (partly) |
 | Crawler allow ranges disabled until their terms are reviewed; Tor list without published terms | L-034 | Terms review |
-| Management over HTTP + SSH tunnel; TOTP only; per-instance login limiter | L-027–L-029 | Stage 2 |
+| Management over HTTP + SSH tunnel (L-027); no self-service password reset (L-028); login throttle shared since stage 6 (L-029) | L-027–L-029 | Phase 10 stage 6 (partly) |
 | 0.5 KB JSON p95 overhead +11 to +13 ms vs ≤ 10 ms; 904-field JSON far above | PERFORMANCE_AUDIT, R17 | 8 |
-| No load balancer in front of the nodes (proxy restart ~5 s outage on one node); origin response headers; go-jose v3 accepted | L-047–L-049 | Stage 2 |
+| No load balancer in front of the nodes (proxy restart ~5 s outage on one node); go-jose v3 accepted; origin response headers configurable since stage 6 | L-047–L-049 | Stage 7 / Phase 10 stage 6 |
 | ACME only tested with Pebble; external origin firewall untested | L-021, L-022 | First production site |
 | Licence of own code | LICENSE_AUDIT | Before distribution |
 

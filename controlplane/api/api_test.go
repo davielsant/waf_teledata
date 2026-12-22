@@ -60,6 +60,11 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Every test signs in from 127.0.0.1: each starts with an empty login throttle (ADR-0020), as it
+	// did when the throttle was in each server's memory.
+	if _, err := a.Exec(ctx, `DELETE FROM login_throttle`); err != nil {
+		t.Fatal(err)
+	}
 	sealer, _ := authn.NewSealer(strings.Repeat("11", 32))
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
 	e := &env{t: t, admin: a, pub: pub, clock: time.Now(), prefix: fmt.Sprintf("t%d", time.Now().UnixNano()%1e9)}
