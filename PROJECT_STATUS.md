@@ -61,6 +61,8 @@ CI of stage 4: green (run 51140040093).
 - **Statuses:** L-038 and L-040 PARCIALMENTE RESUELTA; L-041 MITIGADA; L-042 RESUELTA.
 - **Tests:** lab e2e stage 5 38/38; Phase 6 regression 39/39; DB 55 (migration 000010); every Go module with `-race`.
 
+CI of stage 5: green (run 51162720605).
+
 **Next: stage 6.**
 
 ## Phase 9 outcome (commercial readiness)

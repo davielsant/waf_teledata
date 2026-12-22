@@ -1,5 +1,7 @@
 # Phase 10 — Stage 5: continuous learning
 
+CI of the stage 5 commit (41773c0): green, run 51162720605.
+
 Stage 5 covers L-038, L-040, L-041 and L-042. Design: ADR-0019. Evidence: `docs/evidence/phase-10/stage-5/2026-12-22/`.
 
 **Status labels:** RESUELTA, PARCIALMENTE RESUELTA, MITIGADA, NO RESUELTA, EXTERNA, NO APLICABLE.
