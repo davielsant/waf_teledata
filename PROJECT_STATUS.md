@@ -51,6 +51,8 @@ CI of the soak commit: green (run 50920002110).
 - **Statuses:** L-035, L-036 and L-044 PARCIALMENTE RESUELTA.
 - **Tests:** lab e2e stage 4 36/36 (two nodes); every Go module with `-race`.
 
+CI of stage 4: green (run 51140040093).
+
 **Next: stage 5.**
 
 ## Phase 9 outcome (commercial readiness)

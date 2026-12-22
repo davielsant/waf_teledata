@@ -1,5 +1,7 @@
 # Phase 10 — Stage 4: shared behaviour state, login protection, challenges
 
+CI of the stage 4 commit (10810a2): green, run 51140040093.
+
 Stage 4 covers L-035, L-036 and L-044. Design: ADR-0018. Evidence: `docs/evidence/phase-10/stage-4/2026-12-22/`.
 
 **Tests:** lab e2e stage 4 **36/36** on two nodes (`lab-e2e-stage4.txt`); gofmt, vet and `go test -race` pass in every Go module (`unit-tests.txt`). Earlier runs are kept: run 3 (31/36) shows the test defect found below, run 4 (35/36) the 403-before-429 finding.
