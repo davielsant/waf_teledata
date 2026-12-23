@@ -14,8 +14,8 @@
 # does not take the address back from a healthy one (no second interruption).
 set -eu
 
-: "${HA_VIP:?HA_VIP (address/prefix) is required}"
-: "${HA_PEERS:?HA_PEERS (the other nodes' addresses) is required}"
+: "${HA_VIP:?HA_VIP is required, as address/prefix}"
+: "${HA_PEERS:?HA_PEERS is required, the addresses of the other nodes}"
 HA_PRIORITY=${HA_PRIORITY:-100}
 HA_ROUTER_ID=${HA_ROUTER_ID:-51}
 HA_HEALTH_URL=${HA_HEALTH_URL:-http://127.0.0.1:8081/healthz}
