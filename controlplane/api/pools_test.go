@@ -92,7 +92,8 @@ func TestNodePools(t *testing.T) {
 	}
 	var pools string
 	e.asOrg(orgA, func(tx pgx.Tx) error {
-		return tx.QueryRow(ctx, `SELECT pools::text FROM bundle_publications WHERE version = $1`, v).Scan(&pools)
+		// Test environments share a clock, so another test may have published the same version.
+		return tx.QueryRow(ctx, `SELECT pools::text FROM bundle_publications WHERE version = $1 ORDER BY id DESC LIMIT 1`, v).Scan(&pools)
 	})
 	var counts map[string]int // organization B may have sites from other tests
 	if json.Unmarshal([]byte(pools), &counts) != nil || counts[pool] < 1 || counts["shared"] < 1 {
