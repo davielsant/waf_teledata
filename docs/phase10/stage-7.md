@@ -2,6 +2,8 @@
 
 Stage 7 covers L-047 and L-050. Design: ADR-0021. Evidence: `docs/evidence/phase-10/stage-7/2026-12-23/`.
 
+CI: the stage 7 commit (e0f1c86) failed in `scripts` (shellcheck misread an apostrophe in a `${VAR:?message}` of `waf-ha.sh`; every other job green, run 51366358963). After the fix (2fe71b4): green, run 51368797140.
+
 **Status labels:** RESUELTA, PARCIALMENTE RESUELTA, MITIGADA, NO RESUELTA, EXTERNA, NO APLICABLE.
 
 **Tests:**

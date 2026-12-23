@@ -120,7 +120,7 @@ Every migration was tested up, down and up again on PostgreSQL 17 with the produ
 | 4 | 36/36 (two nodes) | — | every Go module `-race` | green (51140040093) |
 | 5 | 38/38 | 55 | Phase 6 39/39 | green (51162720605) |
 | 6 | 38/38 (run 2; run 1 35/38) | 58 | stage 5 38/38 | green (51184579625) |
-| 7 | 55/55 (run 3; run 1 48/52, run 2 54/55) | 59 | stage 6 38/38; every Go module `-race` (22 packages) | see `stage-7.md` |
+| 7 | 55/55 (run 3; run 1 48/52, run 2 54/55) | 59 | stage 6 38/38; every Go module `-race` (22 packages) | red on shellcheck (51366358963), green after the fix (51368797140) |
 
 Failed runs are kept in the evidence with their causes. Each was either a product defect, fixed (listed in each stage's "Defects" table), or a test defect, fixed and explained.
 

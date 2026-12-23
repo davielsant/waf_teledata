@@ -1,8 +1,8 @@
 # PROJECT_STATUS — resume point
 
-Last updated: 2026-12-22. **Phases 0–9 complete** (tags `phase-0-complete` … `phase-9-complete`; CI green). The roadmap's phases are done; next work is Stage 2 (see Residual items).
+Last updated: 2026-12-23. **Phases 0–9 complete** (tags `phase-0-complete` … `phase-9-complete`; CI green). The roadmap's phases are done; next work is Stage 2 (see Residual items).
 
-## Phase 10 — category A limitations (in progress)
+## Phase 10 — category A limitations (complete 2026-12-23)
 
 Owner request of 2026-12-16: implement, test and document the category A limitations in seven stages. Report per stage in `docs/phase10/`.
 
@@ -81,8 +81,9 @@ CI of stage 5: green (run 51162720605).
 - **Defects fixed:** keepalived silently disabled its readiness check without SETUID/SETGID; the agent forgot its bundle when it caught a stopping proxy (race present before this stage).
 - **Statuses:** L-050 RESUELTA; L-047 PARCIALMENTE RESUELTA.
 - **Tests:** lab e2e stage 7 55/55 (run 3); stage 6 regression 38/38; DB 59 (migration 000012); every Go module with `-race`.
+- **CI of stage 7:** red on shellcheck (run 51366358963), green after the fix (run 51368797140).
 
-**Next: final Phase 10 report** (`docs/phase10/final-report.md`).
+**Phase 10 complete: final report in `docs/phase10/final-report.md`** (16 points; pending work in its §15).
 
 ## Phase 9 outcome (commercial readiness)
 
