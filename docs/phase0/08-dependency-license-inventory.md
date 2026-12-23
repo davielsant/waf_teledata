@@ -171,6 +171,18 @@ New dependency of `controlplane` (security keys and passkeys, ADR-0020). Licence
 
 All permissive, compatible with commercial distribution; no service is contacted (attestation is not verified against the FIDO metadata service). PostgreSQL TLS uses the image's OpenSSL and `openssl` on the host for the private CA (already required by `install.sh`). The lab's software authenticator (`tests/phase10/softkey`) uses the standard library only.
 
+## 3.15 Phase 10, stage 7 (verified 2026-12-23)
+
+Optional image `waf-teledata/keepalived` (shared service address between data-plane nodes, ADR-0021, `deploy/ha.yaml`). Licences read from the packages' copyright files in the built image:
+
+| Component | Version | Licence | Use |
+|---|---|---|---|
+| debian:trixie-slim | digest `sha256:faa19aad…48979` | DFSG (per package) | base image |
+| keepalived | 2.3.3-1 (Debian 13) | GPL-2.0-or-later | VRRP, run as its own process; not linked with or modified by the product |
+| iproute2 | 6.15.0-1 (Debian 13) | GPL-2.0 | `ip`, used by the entry script to find the interface |
+
+Neither is linked into the product: they run unmodified in their own container (mere aggregation), like PostgreSQL. The image is optional (single-node installations do not use it) and contacts no service. `waf-start` and `waf-ready` are the project's own code, standard library only.
+
 ## 4. Test / dev tools (not shipped)
 
 | Name | License | Note |

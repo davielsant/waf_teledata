@@ -67,9 +67,10 @@ func (s *Server) handlePlatformOrgs(w http.ResponseWriter, r *http.Request) {
 		Sites           int        `json:"sites"`
 		LastPublication *time.Time `json:"last_publication"`
 		MaxInspections  *int       `json:"max_inspections"`
+		NodePool        *string    `json:"node_pool"`
 	}
 	rows, err := s.Pool.Query(r.Context(), `SELECT id::text, name, slug, status, provider, created_at, users::int, sites::int, last_publication,
-		max_inspections FROM platform_orgs()`)
+		max_inspections, node_pool FROM platform_orgs()`)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -182,6 +183,58 @@ func (s *Server) handlePlatformOrgUpdate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": req.Status, "publish_required": true})
+}
+
+// handlePlatformOrgPool places an organization on a dedicated node pool, or back on the shared one
+// (null), ADR-0021. Its sites then reach only that pool's nodes and leave every other node, at the
+// next publication. A dedicated pool must have an enabled node, or the sites would be served nowhere.
+func (s *Server) handlePlatformOrgPool(w http.ResponseWriter, r *http.Request) {
+	sess := sessionFrom(r)
+	id := r.PathValue("id")
+	var req struct {
+		Pool   *string `json:"pool"`
+		Reason string  `json:"reason"`
+	}
+	if err := decode(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if req.Pool != nil && *req.Pool == SharedPool {
+		req.Pool = nil
+	}
+	if (req.Pool != nil && !poolRE.MatchString(*req.Pool)) || !reasonRE.MatchString(strings.TrimSpace(req.Reason)) {
+		writeErr(w, http.StatusBadRequest, "pool of 2-63 lower-case letters, digits or dashes (or null for the shared pool), and a reason of 3-500 characters required")
+		return
+	}
+	if _, _, err := s.targetOrg(r.Context(), id); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	detail := map[string]any{"pool": req.Pool, "reason": req.Reason}
+	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
+		if req.Pool != nil {
+			var n int
+			if err := tx.QueryRow(r.Context(), `SELECT count(*) FROM waf_nodes WHERE pool = $1 AND disabled_at IS NULL`, *req.Pool).Scan(&n); err != nil {
+				return err
+			}
+			if n == 0 {
+				return errf(http.StatusConflict, "pool %s has no enabled node: enrol one first", *req.Pool)
+			}
+		}
+		if _, err := tx.Exec(r.Context(), `UPDATE organizations SET node_pool = $2 WHERE id = $1`, id, req.Pool); err != nil {
+			return err
+		}
+		return s.record(r.Context(), tx, sess, "platform.org.pool", "organization", id, detail)
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if err := s.recordFor(r.Context(), id, sess, "platform.org.pool", "organization", id, detail); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "node_pool": req.Pool, "publish_required": true})
 }
 
 // handlePlatformOrgLimits sets an organization's share of every node: how many of its requests may
@@ -392,8 +445,9 @@ func (s *Server) handleNodes(w http.ResponseWriter, r *http.Request) {
 		DisabledAt *time.Time      `json:"disabled_at"`
 		LastSeenAt *time.Time      `json:"last_seen_at"`
 		Reported   json.RawMessage `json:"reported"`
+		Pool       string          `json:"pool"`
 	}
-	rows, err := s.Pool.Query(r.Context(), `SELECT id::text, name, created_at, disabled_at, last_seen_at, reported FROM waf_nodes ORDER BY name`)
+	rows, err := s.Pool.Query(r.Context(), `SELECT id::text, name, created_at, disabled_at, last_seen_at, reported, pool FROM waf_nodes ORDER BY pool, name`)
 	if err != nil {
 		s.fail(w, r, err)
 		return
@@ -403,7 +457,11 @@ func (s *Server) handleNodes(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"nodes": list, "latest_bundle": latestArchive(s.archiveDir("bundles")),
+	latest := map[string]string{SharedPool: latestArchive(s.poolArchiveDir(SharedPool))}
+	for _, n := range list {
+		latest[n.Pool] = latestArchive(s.poolArchiveDir(n.Pool))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"nodes": list, "latest_bundle": latest[SharedPool], "latest_bundles": latest,
 		"latest_intel": latestArchive(s.archiveDir("intel"))})
 }
 
@@ -411,13 +469,17 @@ func (s *Server) handleNodeCreate(w http.ResponseWriter, r *http.Request) {
 	sess := sessionFrom(r)
 	var req struct {
 		Name string `json:"name"`
+		Pool string `json:"pool"`
 	}
 	if err := decode(r, &req); err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	if !nodeNameRE.MatchString(req.Name) {
-		writeErr(w, http.StatusBadRequest, "node name: 2-63 lower-case letters, digits or dashes")
+	if req.Pool == "" {
+		req.Pool = SharedPool
+	}
+	if !nodeNameRE.MatchString(req.Name) || !poolRE.MatchString(req.Pool) {
+		writeErr(w, http.StatusBadRequest, "node name and pool: 2-63 lower-case letters, digits or dashes")
 		return
 	}
 	token, err := authn.Token(32)
@@ -427,21 +489,78 @@ func (s *Server) handleNodeCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	var id string
 	err = s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
-		err := tx.QueryRow(r.Context(), `INSERT INTO waf_nodes (name, token_sha256, created_by) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING RETURNING id::text`,
-			req.Name, tokenHash(token), sess.UserID).Scan(&id)
+		err := tx.QueryRow(r.Context(), `INSERT INTO waf_nodes (name, token_sha256, created_by, pool) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id::text`,
+			req.Name, tokenHash(token), sess.UserID, req.Pool).Scan(&id)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errf(http.StatusConflict, "a node with this name exists")
 		}
 		if err != nil {
 			return err
 		}
-		return s.record(r.Context(), tx, sess, "platform.node.create", "node", id, map[string]any{"name": req.Name})
+		return s.record(r.Context(), tx, sess, "platform.node.create", "node", id, map[string]any{"name": req.Name, "pool": req.Pool})
 	})
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"id": id, "name": req.Name, "token": token})
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "name": req.Name, "pool": req.Pool, "token": token})
+}
+
+// handleNodePool moves a node to another pool (ADR-0021). The node keeps what it runs until the next
+// publication, which builds every pool's bundle under one new version (agents refuse older ones).
+// The last enabled node of a pool that still has organizations cannot leave it.
+func (s *Server) handleNodePool(w http.ResponseWriter, r *http.Request) {
+	sess := sessionFrom(r)
+	id := r.PathValue("id")
+	var req struct {
+		Pool   string `json:"pool"`
+		Reason string `json:"reason"`
+	}
+	if err := decode(r, &req); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	if !uuidRE.MatchString(id) {
+		writeErr(w, http.StatusNotFound, "node not found")
+		return
+	}
+	if !poolRE.MatchString(req.Pool) || !reasonRE.MatchString(strings.TrimSpace(req.Reason)) {
+		writeErr(w, http.StatusBadRequest, "pool of 2-63 lower-case letters, digits or dashes and a reason of 3-500 characters required")
+		return
+	}
+	err := s.withOrg(r.Context(), sess.OrgID, func(tx pgx.Tx) error {
+		var from string
+		var disabled bool
+		err := tx.QueryRow(r.Context(), `SELECT pool, disabled_at IS NOT NULL FROM waf_nodes WHERE id = $1 FOR UPDATE`, id).Scan(&from, &disabled)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errf(http.StatusNotFound, "node not found")
+		}
+		if err != nil {
+			return err
+		}
+		if from == req.Pool {
+			return errf(http.StatusConflict, "the node is already in pool %s", req.Pool)
+		}
+		if from != SharedPool && !disabled {
+			var others, orgs int
+			if err := tx.QueryRow(r.Context(), `SELECT (SELECT count(*) FROM waf_nodes WHERE pool = $1 AND disabled_at IS NULL AND id <> $2),
+				(SELECT count(*) FROM organizations WHERE node_pool = $1)`, from, id).Scan(&others, &orgs); err != nil {
+				return err
+			}
+			if others == 0 && orgs > 0 {
+				return errf(http.StatusConflict, "the last node of pool %s cannot leave it while organizations are placed there", from)
+			}
+		}
+		if _, err := tx.Exec(r.Context(), `UPDATE waf_nodes SET pool = $2 WHERE id = $1`, id, req.Pool); err != nil {
+			return err
+		}
+		return s.record(r.Context(), tx, sess, "platform.node.pool", "node", id, map[string]any{"from": from, "pool": req.Pool, "reason": req.Reason})
+	})
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "pool": req.Pool, "publish_required": true})
 }
 
 func (s *Server) handleNodeDisable(w http.ResponseWriter, r *http.Request) {
@@ -489,6 +608,31 @@ func (s *Server) nodeAuth(next func(http.ResponseWriter, *http.Request, string))
 }
 
 func (s *Server) archiveDir(kind string) string { return filepath.Join(s.BundlesDir, "archive", kind) }
+
+// SharedPool is the node pool of every node and organization not placed elsewhere (ADR-0021).
+const SharedPool = "shared"
+
+var poolRE = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,62}$`)
+
+// poolArchiveDir holds a pool's bundle archives; the shared pool keeps the original location.
+func (s *Server) poolArchiveDir(pool string) string {
+	if pool == SharedPool {
+		return s.archiveDir("bundles")
+	}
+	return filepath.Join(s.BundlesDir, "archive", "pools", pool, "bundles")
+}
+
+// nodePoolDir is the bundle archive directory of the authenticated node's pool.
+func (s *Server) nodePoolDir(ctx context.Context, id string) (string, error) {
+	var pool string
+	if err := s.Pool.QueryRow(ctx, `SELECT pool FROM waf_nodes WHERE id = $1`, id).Scan(&pool); err != nil {
+		return "", err
+	}
+	if !poolRE.MatchString(pool) {
+		return "", fmt.Errorf("invalid pool %q", pool)
+	}
+	return s.poolArchiveDir(pool), nil
+}
 
 // latestArchive returns the highest version archived (versions sort as strings).
 func latestArchive(dir string) string {
@@ -570,18 +714,31 @@ func archiveBundle(src, dir, version string) error {
 	return nil
 }
 
-func (s *Server) handleNodeSync(w http.ResponseWriter, r *http.Request, _ string) {
-	writeJSON(w, http.StatusOK, map[string]string{"bundle": latestArchive(s.archiveDir("bundles")), "intel": latestArchive(s.archiveDir("intel"))})
+func (s *Server) handleNodeSync(w http.ResponseWriter, r *http.Request, id string) {
+	dir, err := s.nodePoolDir(r.Context(), id)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"bundle": latestArchive(dir), "intel": latestArchive(s.archiveDir("intel"))})
 }
 
 func (s *Server) nodeDownload(kind string) func(http.ResponseWriter, *http.Request, string) {
-	return func(w http.ResponseWriter, r *http.Request, _ string) {
+	return func(w http.ResponseWriter, r *http.Request, id string) {
 		v := r.PathValue("version")
 		if !bundle.ValidVersion(v) {
 			writeErr(w, http.StatusNotFound, "not found")
 			return
 		}
-		f, err := os.Open(filepath.Join(s.archiveDir(kind), v+".tar.gz"))
+		dir := s.archiveDir(kind)
+		if kind == "bundles" { // only the node's own pool (ADR-0021)
+			var err error
+			if dir, err = s.nodePoolDir(r.Context(), id); err != nil {
+				s.fail(w, r, err)
+				return
+			}
+		}
+		f, err := os.Open(filepath.Join(dir, v+".tar.gz"))
 		if err != nil {
 			writeErr(w, http.StatusNotFound, "not found")
 			return

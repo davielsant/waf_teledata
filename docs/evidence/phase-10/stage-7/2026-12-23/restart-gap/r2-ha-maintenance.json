@@ -1,0 +1,15 @@
+{
+  "restart_command_s": 43.065,
+  "restart_rc": 0,
+  "requests": 1782,
+  "before_restart_unexpected": 0,
+  "unexpected": 4,
+  "codes_unexpected": {
+    "-2": 4
+  },
+  "gap_s": 0.008,
+  "first_unexpected_after_restart_s": 1.209,
+  "last_unexpected_after_restart_s": 1.218,
+  "attacks": 355,
+  "attack_passes": 0
+}

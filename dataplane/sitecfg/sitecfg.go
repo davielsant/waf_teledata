@@ -202,12 +202,21 @@ const (
 )
 
 // Parse decodes and validates a configuration, applying defaults.
-func Parse(raw []byte) (*Config, error) {
+func Parse(raw []byte) (*Config, error) { return parse(raw, false) }
+
+// ParsePool is Parse for one node pool's bundle (ADR-0021), which may have no sites: its nodes then
+// serve only the health endpoint and refuse every host.
+func ParsePool(raw []byte) (*Config, error) { return parse(raw, true) }
+
+func parse(raw []byte, allowEmpty bool) (*Config, error) {
 	var c Config
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&c); err != nil {
 		return nil, fmt.Errorf("parse site config: %w", err)
+	}
+	if len(c.Sites) == 0 && !allowEmpty {
+		return nil, fmt.Errorf("no sites")
 	}
 	if err := c.normalize(); err != nil {
 		return nil, err
@@ -216,9 +225,6 @@ func Parse(raw []byte) (*Config, error) {
 }
 
 func (c *Config) normalize() error {
-	if len(c.Sites) == 0 {
-		return fmt.Errorf("no sites")
-	}
 	if c.NodeMaxInspect == 0 {
 		c.NodeMaxInspect = DefaultNodeMaxInspect
 	}

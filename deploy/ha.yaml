@@ -1,0 +1,43 @@
+# Overlay: one shared service address for two or more data-plane nodes (ADR-0021, L-047).
+# keepalived moves PUBLIC_IP to a node whose proxy runs a signed bundle; a node that is down or on the
+# fail-closed bootstrap gives it up. Use on every node of the group (first node: compose.yaml, other
+# nodes: node/compose.yaml):
+#
+#   1. On every host: sysctl -w net.ipv4.ip_nonlocal_bind=1 (persist it in /etc/sysctl.d/), so the
+#      proxy's ports can be published on the shared address on the node that does not hold it.
+#   2. In .env: PUBLIC_IP=<shared address>, HA_VIP=<shared address>/<prefix>, HA_PEERS=<the other
+#      nodes' own addresses>, HA_PRIORITY (different per node, e.g. 110 and 100), HA_ROUTER_ID (the
+#      same in the group, unique on the segment).
+#   3. docker compose -f compose.yaml -f ha.yaml up -d   (or -f node/compose.yaml -f ha.yaml)
+#
+# All nodes must be on one layer-2 segment, VRRP (IP protocol 112) allowed between them, and hold the
+# certificates of the sites they serve (shared Caddy storage or DNS-01; L-051). Planned maintenance:
+# stop keepalived on the holder first (docker compose stop keepalived), then restart its proxy.
+
+services:
+  waf-proxy:
+    ports:
+      # The health endpoint for keepalived's readiness check, on the host's loopback only.
+      - "127.0.0.1:${WAF_HEALTH_PORT:-8081}:8081/tcp"
+
+  keepalived:
+    image: ${WAF_HA_IMAGE:-waf-teledata/keepalived:phase10}
+    build: { context: ../dataplane, dockerfile: ha/Dockerfile }
+    restart: unless-stopped
+    network_mode: host
+    read_only: true
+    tmpfs: ["/run:size=1m", "/tmp:size=1m"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+    # SETUID/SETGID: keepalived runs the readiness check as "nobody"; without them it disables the
+    # check and would hold the address even on a node that serves nothing (waf-ha then exits).
+    cap_add: [NET_ADMIN, NET_RAW, NET_BROADCAST, SETUID, SETGID]
+    environment:
+      HA_VIP: ${HA_VIP:?set HA_VIP (shared address/prefix) in .env}
+      HA_PEERS: ${HA_PEERS:?set HA_PEERS (the other nodes' addresses) in .env}
+      HA_PRIORITY: ${HA_PRIORITY:-100}
+      HA_ROUTER_ID: ${HA_ROUTER_ID:-51}
+      HA_HEALTH_URL: http://127.0.0.1:${WAF_HEALTH_PORT:-8081}/healthz
+    mem_limit: 64m
+    cpus: 0.25
+    depends_on: [waf-proxy]

@@ -73,7 +73,16 @@ CI of stage 5: green (run 51162720605).
 - **Tests:** lab e2e stage 6 38/38; stage 5 regression 38/38; DB 58 (migration 000011); every Go module with `-race`.
 - **CI of stage 6:** green (run 51184579625).
 
-**Next: stage 7.**
+**Stage 7, availability: done 2026-12-23** (`docs/phase10/stage-7.md`, ADR-0021).
+- **Proxy start:** the proxy starts on the last verified bundle (`waf-start`), the agent runs its probes once per start; a tampered release is never started.
+- **Shared address:** keepalived (`deploy/ha.yaml`) moves one service address to a node whose proxy runs a signed bundle. Lab: node failure 0.6–1.7 s, node on the bootstrap 1.0–1.4 s, planned maintenance 0 s; no attack passed.
+- **Negative result:** a single node's restart is not faster (9–22 s; Docker's stop and start dominate).
+- **Node pools:** an organization can be placed on dedicated nodes; one signed bundle per pool.
+- **Defects fixed:** keepalived silently disabled its readiness check without SETUID/SETGID; the agent forgot its bundle when it caught a stopping proxy (race present before this stage).
+- **Statuses:** L-050 RESUELTA; L-047 PARCIALMENTE RESUELTA.
+- **Tests:** lab e2e stage 7 55/55 (run 3); stage 6 regression 38/38; DB 59 (migration 000012); every Go module with `-race`.
+
+**Next: final Phase 10 report** (`docs/phase10/final-report.md`).
 
 ## Phase 9 outcome (commercial readiness)
 

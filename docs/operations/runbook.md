@@ -103,6 +103,9 @@ The restore verifies the checksums first. The proxy starts fail-closed and serve
 | A user lost their password or second factor | Users → Reset password and/or Reset second factors (with a reason). Every session of the user ends; the temporary password is shown once; the user enrols a factor again at the next sign-in. An administrator cannot reset their own account: ask another administrator. |
 | Many failed logins from one address | 30 attempts in 5 minutes per address are refused (429), counted in PostgreSQL for every API instance; accounts lock after repeated failures. `docker compose exec postgres psql -U postgres -d waf -c 'select * from login_throttle'` shows the counts. |
 | A node is lost or its token leaked | Platform → Nodes → Disable (the token stops working at once), then enrol a replacement. A disabled node keeps serving its last bundle until stopped. |
+| A node holding the shared address fails (Phase 10 stage 7) | keepalived moves the address to a healthy node within seconds; nothing to do at once. Repair the node; it does not take the address back (`nopreempt`). `docker compose logs keepalived` on each node shows who holds it. |
+| Planned maintenance of a node with the shared address | `docker compose stop keepalived` on that node first (the address moves at once), then restart or upgrade its proxy, then `docker compose start keepalived`. |
+| A customer needs its own node | Enrol a node in a new pool (Platform → Nodes, pool name), start it, place the organization on that pool, publish, and point the customer's DNS at the node. Back: set the pool to empty (shared) and publish; the dedicated node then serves nothing. |
 | Disk filling | `docker system df`. Event retention (`EVENT_RETENTION_DAYS`, default 90) drops old partitions daily. Check the `spool` volume if the ingestor is down. |
 
 ## 7. Vulnerability management

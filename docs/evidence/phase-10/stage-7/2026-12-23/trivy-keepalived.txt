@@ -1,0 +1,31 @@
+Trivy (pinned image, CRITICAL,HIGH) on waf-teledata/keepalived:phase10, 2026-12-23
+CRITICAL: 0  HIGH: 68
+by status: {'affected': 65, 'fix_deferred': 3}
+HIGH bsdutils 4
+HIGH dpkg 1
+HIGH libacl1 1
+HIGH libblkid1 4
+HIGH libc-bin 1
+HIGH libc6 1
+HIGH libgssapi-krb5-2 3
+HIGH libk5crypto3 3
+HIGH libkrb5-3 3
+HIGH libkrb5support0 3
+HIGH liblastlog2-2 4
+HIGH libmount1 4
+HIGH libperl5.40 1
+HIGH libsmartcols1 4
+HIGH libsnmp-base 1
+HIGH libsnmp40t64 1
+HIGH libsqlite3-0 6
+HIGH libsystemd0 1
+HIGH libtinfo6 1
+HIGH libudev1 1
+HIGH libuuid1 4
+HIGH login 4
+HIGH mount 4
+HIGH ncurses-base 1
+HIGH ncurses-bin 1
+HIGH perl-base 1
+HIGH perl-modules-5.40 1
+HIGH util-linux 4

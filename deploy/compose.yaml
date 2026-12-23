@@ -58,6 +58,8 @@ services:
       - caddy_data:/data
       - admin_sock:/run/caddy
       - bundles:/bundles:ro
+      # The proxy starts on the last bundle whose signature verifies (waf-start, ADR-0021).
+      - ./secrets/bundle.pub:/keys/bundle.pub:ro
       - spool:/spool
       - behavior_state:/state
     tmpfs: ["/tmp:size=64m,mode=1777", "/config:size=8m,uid=65532,gid=65532"]

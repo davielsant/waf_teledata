@@ -32,7 +32,10 @@ RUN CGO_ENABLED=1 XCADDY_GO_BUILD_FLAGS="-tags=re2_cgo" xcaddy build ${CADDY_VER
       --output /out/caddy
 COPY go.mod /src/dp/go.mod
 COPY cmd/healthcheck /src/dp/cmd/healthcheck
-RUN cd /src/dp && CGO_ENABLED=0 go build -trimpath -o /out/healthcheck ./cmd/healthcheck
+COPY cmd/waf-start /src/dp/cmd/waf-start
+COPY bundle /src/dp/bundle
+COPY boot /src/dp/boot
+RUN cd /src/dp && CGO_ENABLED=0 go build -trimpath -o /out/healthcheck ./cmd/healthcheck  && CGO_ENABLED=0 go build -trimpath -o /out/waf-start ./cmd/waf-start
 RUN { go version; /out/caddy version; /out/caddy build-info; dpkg-query -W libre2-11; } > /out/versions.txt
 # libre2 and the libraries it links that the distroless base lacks (Debian 13: Abseil), with their
 # copyright files. The list comes from ldd, so a new dependency cannot be missed silently.
@@ -51,6 +54,7 @@ COPY --from=build /out/lib/ /usr/lib/x86_64-linux-gnu/
 COPY --from=build /out/copyright/ /usr/share/doc/
 COPY --from=build /out/caddy /caddy
 COPY --from=build /out/healthcheck /healthcheck
+COPY --from=build /out/waf-start /waf-start
 COPY --from=build /out/versions.txt /versions.txt
 COPY --from=build /out/crs /etc/caddy/crs
 COPY --from=build --chown=65532:65532 /out/dirs/ /
@@ -60,4 +64,5 @@ ENV XDG_DATA_HOME=/data XDG_CONFIG_HOME=/config WAF_RX_ENGINE=re2
 USER 65532:65532
 EXPOSE 80 443/tcp 443/udp
 HEALTHCHECK --interval=10s --timeout=4s --retries=3 CMD ["/healthcheck"]
-ENTRYPOINT ["/caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile"]
+# Starts Caddy on the last verified bundle (or the fail-closed bootstrap without one; ADR-0021).
+ENTRYPOINT ["/waf-start"]

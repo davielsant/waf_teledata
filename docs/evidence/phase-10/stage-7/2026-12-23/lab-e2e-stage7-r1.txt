@@ -1,0 +1,71 @@
+PASS administrator signed in
+PASS platform user signed in
+PASS schema at migration 12
+PASS bundle published and applied -> 20261223T134531Z-000
+PASS proxy healthy after a restart
+PASS waf-start chose the current bundle (signature verified), not the bootstrap -> {"level":"INFO","logger":"waf-start","msg":"starting on the last verified bundle","time":"2026-12-23T13:45:41.422628759Z","version":"20261223T134531Z-000"}
+PASS the agent ran the bundle's probes once for that start (boot_verified), without reloading it -> ['boot_verified', 'applied', 'boot_verified', 'reapplied']
+  restart 1 after: {'gap_s': 9.665, 'unexpected': 273, 'codes_unexpected': {'-2': 1, '-1': 272}, 'attack_passes': 0, 'requests': 864, 'restart_command_s': 11.655}
+  restart 2 after: {'gap_s': 9.247, 'unexpected': 274, 'codes_unexpected': {'-2': 3, '-1': 271}, 'attack_passes': 0, 'requests': 966, 'restart_command_s': 12.052}
+  restart 3 after: {'gap_s': 14.51, 'unexpected': 405, 'codes_unexpected': {'-2': 4, '-1': 401}, 'attack_passes': 0, 'requests': 1069, 'restart_command_s': 16.795}
+  restart 1 before: {'gap_s': 13.743, 'unexpected': 497, 'codes_unexpected': {'-2': 2, '-1': 495}, 'attack_passes': 0, 'requests': 1183, 'restart_command_s': 10.898}
+  restart 2 before: {'gap_s': 8.955, 'unexpected': 259, 'codes_unexpected': {'-1': 259}, 'attack_passes': 0, 'requests': 1115, 'restart_command_s': 12.672}
+  restart 3 before: {'gap_s': 9.433, 'unexpected': 265, 'codes_unexpected': {'-1': 265}, 'attack_passes': 0, 'requests': 1017, 'restart_command_s': 10.707}
+PASS NEGATIVE: no attack answered without a 403 during any restart
+PASS no fail-closed 503 window after a restart (the proxy serves the bundle as soon as it listens) -> [{'-2': 1, '-1': 272}, {'-2': 3, '-1': 271}, {'-2': 4, '-1': 401}]
+FAIL median restart gap lower than before (before 9.433 s, after 9.665 s)
+PASS node 2 started (pull mode, shared pool) -> 1 Creating 
+ Container wafnode2-waf-proxy-1 Created 
+ Container wafnode2-waf-agent-1 Creating 
+ Container wafnode2-waf-agent-1 Created 
+ Container wafnode2-waf-proxy-1 Starting 
+ Container wafnode2-waf-proxy-1 Started 
+ Container wafnode2-waf-agent-1 Starting 
+ Container wafnode2-waf-agent-1 Started
+PASS node 2 applied the publication -> 20261223T134843Z-000
+PASS both nodes serve the site directly
+PASS keepalived started on both nodes
+PASS the shared address is held by exactly one node (the higher priority) -> ['s7-ka1']
+PASS the site answers on the shared address
+PASS an attack on the shared address is refused (403)
+  node failure: {'gap_s': 0.63, 'unexpected': 27, 'codes_unexpected': {'-2': 7, '-1': 20}, 'attack_passes': 0, 'requests': 596, 'restart_command_s': 4.576}
+PASS node failure: node 2 holds the address -> ['s7-ka2']
+PASS node failure: service back within 10 s, no attack passed -> {'gap_s': 0.63, 'unexpected': 27, 'codes_unexpected': {'-2': 7, '-1': 20}, 'attack_passes': 0, 'requests': 596, 'restart_command_s': 4.576}
+PASS node 1 back and healthy
+PASS no preemption: node 2 keeps the address after node 1 recovers -> ['s7-ka2']
+  node on bootstrap: {'gap_s': 24.092, 'unexpected': 774, 'codes_unexpected': {'-2': 1, '-1': 773}, 'attack_passes': 0, 'requests': 1407, 'restart_command_s': 26.909}
+FAIL a node on the bootstrap configuration gives the address up (node 1 holds it) -> ['s7-ka2']
+FAIL bootstrap failover: service back within 10 s, no attack passed -> {'gap_s': 24.092, 'unexpected': 774, 'codes_unexpected': {'-2': 1, '-1': 773}, 'attack_passes': 0, 'requests': 1407, 'restart_command_s': 26.909}
+PASS node 2's agent re-applies the bundle
+  planned maintenance: {'gap_s': 0.0, 'unexpected': 0, 'codes_unexpected': {}, 'attack_passes': 0, 'requests': 992, 'restart_command_s': 13.94}
+PASS planned maintenance: node 2 took the address -> ['s7-ka2']
+PASS planned maintenance: at most 1 s without service, no attack passed -> {'gap_s': 0.0, 'unexpected': 0, 'codes_unexpected': {}, 'attack_passes': 0, 'requests': 992, 'restart_command_s': 13.94}
+PASS keepalived removed; the lab's networks are as before
+PASS customer organization and administrator created
+PASS customer site created
+PASS customer published
+PASS NEGATIVE: placement on a pool without nodes refused (409) -> (409, 'pool s7-033488 has no enabled node: enrol one first')
+PASS NEGATIVE: the organization cannot place itself (403) -> 403
+PASS node 2 moved to the dedicated pool -> (200, None)
+PASS customer placed on the dedicated pool -> (200, None)
+PASS node 2 applied its pool's bundle -> 20261223T135403Z-000
+PASS customer site served by the dedicated node
+PASS customer attack refused on the dedicated node (403)
+PASS customer site no longer served by the shared node -> 0
+PASS the provider's site is not served by the dedicated node -> 0
+PASS the provider's site still served by the shared node
+PASS NEGATIVE: the last node of a pool in use cannot leave it (409) -> 409
+PASS customer back on the shared pool
+PASS node 2 applied the pool's empty bundle -> 20261223T135812Z-000
+PASS customer site served by the shared node again
+PASS the dedicated node serves no site (empty bundle, fail closed) -> 0
+PASS the dedicated node is healthy on its signed empty bundle -> ok bundle-version:20261223T135812Z-000
+PASS publication records sites per pool -> {"shared": 13, "s7-033488": 1}
+PASS pool changes audited -> 5
+FAIL NEGATIVE: tampered release refused at start, fail-closed bootstrap -> {"level":"INFO","logger":"waf-start","msg":"starting on the last verified bundle","time":"2026-12-23T14:01:38.925198423Z","version":"20261223T140016Z-000"}
+PASS NEGATIVE: nothing is served uninspected meanwhile -> 403
+PASS a new publication restores service -> 20261223T140231Z-000
+PASS audit hash chain verifies -> {'records': 1262, 'ok': True}
+
+48/52 checks passed
+E2E_EXIT=1

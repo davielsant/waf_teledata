@@ -55,9 +55,11 @@ jobs:
         run: |
           docker build -f dataplane/Dockerfile.agent --target agent -t waf-teledata/agent:ci dataplane
           docker build -f dataplane/Dockerfile.agent --target lab-origin -t waf-teledata/lab-origin:ci dataplane
+      - name: build keepalived (shared address, ADR-0021)
+        run: docker build -f dataplane/ha/Dockerfile -t waf-teledata/keepalived:ci dataplane
       - name: no CRITICAL vulnerabilities in the images (Trivy)
         run: |
-          for i in proxy control api agent learning; do
+          for i in proxy control api agent learning keepalived; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36               image -q --scanners vuln --severity CRITICAL --exit-code 1 waf-teledata/$i:ci
           done
       - name: proxy starts fail-closed
@@ -89,4 +91,4 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: shellcheck
-        run: shellcheck -S warning deploy/scripts/*.sh deploy/postgres/*.sh tests/phase1/*.sh tests/phase2/*.sh tests/dos/*.sh tests/phase8/*.sh && python3 -m py_compile tests/phase3/e2e.py tests/phase4/e2e.py tests/phase5/e2e.py tests/phase6/e2e.py tests/phase7/e2e.py tests/phase9/e2e.py tests/phase10/e2e_stage1.py tests/phase10/e2e_stage2.py tests/phase10/e2e_stage3.py tests/phase10/e2e_stage4.py tests/phase10/e2e_stage5.py tests/phase10/e2e_stage6.py tests/phase10/soak/soak.py tests/phase8/portscan.py tests/phase8/trivy-summary.py
+        run: shellcheck -S warning dataplane/ha/waf-ha.sh deploy/scripts/*.sh deploy/postgres/*.sh tests/phase1/*.sh tests/phase2/*.sh tests/dos/*.sh tests/phase8/*.sh && python3 -m py_compile tests/phase3/e2e.py tests/phase4/e2e.py tests/phase5/e2e.py tests/phase6/e2e.py tests/phase7/e2e.py tests/phase9/e2e.py tests/phase10/e2e_stage1.py tests/phase10/e2e_stage2.py tests/phase10/e2e_stage3.py tests/phase10/e2e_stage4.py tests/phase10/e2e_stage5.py tests/phase10/e2e_stage6.py tests/phase10/e2e_stage7.py tests/phase10/restart_gap.py tests/phase10/soak/soak.py tests/phase8/portscan.py tests/phase8/trivy-summary.py

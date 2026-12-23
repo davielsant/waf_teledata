@@ -6,6 +6,7 @@ WORKDIR /src
 COPY go.mod ./
 COPY agent agent
 COPY bundle bundle
+COPY boot boot
 COPY sitecfg sitecfg
 COPY publish publish
 COPY intel intel

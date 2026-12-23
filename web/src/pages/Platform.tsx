@@ -12,6 +12,7 @@ interface Org {
   sites: number;
   last_publication: string | null;
   max_inspections: number | null;
+  node_pool: string | null;
 }
 
 interface OrgUsage {
@@ -31,6 +32,7 @@ interface Node {
   disabled_at: string | null;
   last_seen_at: string | null;
   reported: { current?: string; intel_current?: string; agent?: string } | null;
+  pool: string;
 }
 
 // The provider's view across organizations: metadata, counts and nodes only, never tenant content
@@ -39,23 +41,23 @@ export default function PlatformPage() {
   const [orgs, setOrgs] = useState<Org[] | null>(null);
   const [usage, setUsage] = useState<Record<string, OrgUsage>>({});
   const [nodes, setNodes] = useState<Node[]>([]);
-  const [latest, setLatest] = useState({ bundle: '', intel: '' });
+  const [latest, setLatest] = useState<{ bundles: Record<string, string>; intel: string }>({ bundles: {}, intel: '' });
   const [error, setError] = useState('');
   const [secret, setSecret] = useState('');
   const [newOrg, setNewOrg] = useState({ name: '', slug: '' });
-  const [newNode, setNewNode] = useState('');
+  const [newNode, setNewNode] = useState({ name: '', pool: '' });
 
   const load = useCallback(async () => {
     try {
       const [o, u, n] = await Promise.all([
         api<{ organizations: Org[] }>('GET', '/api/platform/orgs'),
         api<{ usage: OrgUsage[] }>('GET', '/api/platform/usage?days=30'),
-        api<{ nodes: Node[]; latest_bundle: string; latest_intel: string }>('GET', '/api/platform/nodes'),
+        api<{ nodes: Node[]; latest_bundles: Record<string, string>; latest_intel: string }>('GET', '/api/platform/nodes'),
       ]);
       setOrgs(o.organizations);
       setUsage(Object.fromEntries((u.usage ?? []).map((x) => [x.org_id, x])));
       setNodes(n.nodes ?? []);
-      setLatest({ bundle: n.latest_bundle, intel: n.latest_intel });
+      setLatest({ bundles: n.latest_bundles ?? {}, intel: n.latest_intel });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -102,6 +104,30 @@ export default function PlatformPage() {
       setSecret(`Inspection share of ${o.name} saved; it applies at the next publication.`);
     });
   };
+  // Node pools (ADR-0021): an organization in a dedicated pool is served only by that pool's nodes.
+  const setPool = (o: Org) => {
+    const v = window.prompt(
+      `Node pool for ${o.name} (a pool with at least one enabled node; empty for the shared pool):`,
+      o.node_pool ?? '',
+    );
+    if (v === null) return;
+    const reason = window.prompt('Reason for the change:');
+    if (!reason) return;
+    run(async () => {
+      await api('PUT', `/api/platform/orgs/${o.id}/pool`, { pool: v.trim() === '' ? null : v.trim(), reason });
+      setSecret(`Node pool of ${o.name} saved; its sites move at the next publication.`);
+    });
+  };
+  const moveNode = (n: Node) => {
+    const v = window.prompt(`Pool for node ${n.name}:`, n.pool);
+    if (!v || v.trim() === n.pool) return;
+    const reason = window.prompt('Reason for the change:');
+    if (!reason) return;
+    run(async () => {
+      await api('PUT', `/api/platform/nodes/${n.id}/pool`, { pool: v.trim(), reason });
+      setSecret(`Node ${n.name} moved to pool ${v.trim()}; it applies that pool's bundle at its next synchronisation.`);
+    });
+  };
   const addAdmin = (o: Org) => {
     const email = window.prompt(`Email of the first administrator of ${o.name}:`);
     if (!email) return;
@@ -113,9 +139,12 @@ export default function PlatformPage() {
   const enrolNode = (ev: FormEvent) => {
     ev.preventDefault();
     run(async () => {
-      const r = await api<{ name: string; token: string }>('POST', '/api/platform/nodes', { name: newNode });
+      const r = await api<{ name: string; token: string }>('POST', '/api/platform/nodes', {
+        name: newNode.name,
+        pool: newNode.pool.trim() || undefined,
+      });
       setSecret(`Token for node ${r.name} (shown once; store it as the agent's NODE_TOKEN_FILE): ${r.token}`);
-      setNewNode('');
+      setNewNode({ name: '', pool: '' });
     });
   };
   const disableNode = (n: Node) => {
@@ -156,6 +185,7 @@ export default function PlatformPage() {
                   <th title="Requests refused because inspection was saturated">Refused (30 d)</th>
                   <th title="Security events dropped by the proxies (buffer or spool full) and the fullest spool seen">Events dropped / spool</th>
                   <th title="Concurrent inspections per node across the organization's sites">Share</th>
+                  <th title="Nodes that serve the organization's sites">Node pool</th>
                   <th>Last publication</th>
                   <th />
                 </tr>
@@ -180,6 +210,11 @@ export default function PlatformPage() {
                     <td>
                       <button className="ghost" onClick={() => setLimit(o)}>
                         {o.max_inspections ?? 'none'}
+                      </button>
+                    </td>
+                    <td>
+                      <button className="ghost" onClick={() => setPool(o)}>
+                        {o.node_pool ?? 'shared'}
                       </button>
                     </td>
                     <td className="nowrap">{fmtTime(o.last_publication)}</td>
@@ -209,10 +244,11 @@ export default function PlatformPage() {
       <div className="card">
         <h3>Nodes</h3>
         <p className="muted">
-          Latest bundle <span className="mono">{latest.bundle || '—'}</span> · latest intel <span className="mono">{latest.intel || '—'}</span>
+          Latest bundle <span className="mono">{latest.bundles.shared || '—'}</span> · latest intel <span className="mono">{latest.intel || '—'}</span>
         </p>
         <form className="filters" onSubmit={enrolNode}>
-          <input placeholder="node name" value={newNode} onChange={(e) => setNewNode(e.target.value)} required />
+          <input placeholder="node name" value={newNode.name} onChange={(e) => setNewNode({ ...newNode, name: e.target.value })} required />
+          <input placeholder="pool (shared)" value={newNode.pool} onChange={(e) => setNewNode({ ...newNode, pool: e.target.value })} />
           <button type="submit">Enrol node</button>
         </form>
         <div className="table-wrap">
@@ -220,6 +256,7 @@ export default function PlatformPage() {
             <thead>
               <tr>
                 <th>Node</th>
+                <th>Pool</th>
                 <th>Applied bundle</th>
                 <th>Applied intel</th>
                 <th>Last seen</th>
@@ -228,11 +265,20 @@ export default function PlatformPage() {
             </thead>
             <tbody>
               {nodes.map((n) => {
-                const inSync = !!n.reported?.current && n.reported.current === latest.bundle;
+                const inSync = !!n.reported?.current && n.reported.current === latest.bundles[n.pool];
                 return (
                   <tr key={n.id}>
                     <td>
                       {n.name} {n.disabled_at && <span className="badge disabled">disabled</span>}
+                    </td>
+                    <td>
+                      {n.disabled_at ? (
+                        n.pool
+                      ) : (
+                        <button className="ghost" onClick={() => moveNode(n)}>
+                          {n.pool}
+                        </button>
+                      )}
                     </td>
                     <td className="mono">
                       {n.reported?.current || '—'} {n.reported?.current && <span className={`badge ${inSync ? 'active' : 'detected'}`}>{inSync ? 'in sync' : 'behind'}</span>}

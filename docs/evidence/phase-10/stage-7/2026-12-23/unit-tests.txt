@@ -1,0 +1,61 @@
+== dataplane
+gofmt ok
+vet ok
+ok  	github.com/davielsant/waf_teledata/dataplane/agent	8.662s
+ok  	github.com/davielsant/waf_teledata/dataplane/apischema	1.076s
+ok  	github.com/davielsant/waf_teledata/dataplane/behavior	1.024s
+ok  	github.com/davielsant/waf_teledata/dataplane/boot	1.684s
+ok  	github.com/davielsant/waf_teledata/dataplane/bundle	1.252s
+?   	github.com/davielsant/waf_teledata/dataplane/cmd/healthcheck	[no test files]
+?   	github.com/davielsant/waf_teledata/dataplane/cmd/lab-origin	[no test files]
+?   	github.com/davielsant/waf_teledata/dataplane/cmd/waf-agent	[no test files]
+?   	github.com/davielsant/waf_teledata/dataplane/cmd/waf-bundle	[no test files]
+?   	github.com/davielsant/waf_teledata/dataplane/cmd/waf-start	[no test files]
+ok  	github.com/davielsant/waf_teledata/dataplane/intel	1.037s
+ok  	github.com/davielsant/waf_teledata/dataplane/publish	1.121s
+ok  	github.com/davielsant/waf_teledata/dataplane/rulelint	1.030s
+ok  	github.com/davielsant/waf_teledata/dataplane/sitecfg	1.131s
+== dataplane/caddy/rxengine
+gofmt ok
+vet ok
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/rxengine	2.936s
+== dataplane/caddy/inspectlimit
+gofmt ok
+vet ok
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/inspectlimit	1.278s
+== dataplane/caddy/wafevents
+gofmt ok
+vet ok
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/wafevents	3.814s
+== dataplane/caddy/wafintel
+gofmt ok
+vet ok
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/wafintel	3.421s
+== dataplane/caddy/wafbehavior
+gofmt ok
+vet ok
+ok  	github.com/davielsant/waf_teledata/dataplane/caddy/wafbehavior	6.986s
+== controlplane
+gofmt ok
+vet ok
+ok  	github.com/davielsant/waf_teledata/controlplane/api	4.515s
+?   	github.com/davielsant/waf_teledata/controlplane/audit	[no test files]
+ok  	github.com/davielsant/waf_teledata/controlplane/authn	2.525s
+?   	github.com/davielsant/waf_teledata/controlplane/cmd/api	[no test files]
+?   	github.com/davielsant/waf_teledata/controlplane/cmd/ingestor	[no test files]
+?   	github.com/davielsant/waf_teledata/controlplane/cmd/intel-worker	[no test files]
+ok  	github.com/davielsant/waf_teledata/controlplane/ingest	1.035s
+ok  	github.com/davielsant/waf_teledata/controlplane/intel	1.032s
+ok  	github.com/davielsant/waf_teledata/controlplane/response	1.032s
+== learning
+gofmt ok
+vet ok
+ok  	github.com/davielsant/waf_teledata/learning/analyze	1.095s
+?   	github.com/davielsant/waf_teledata/learning/cmd/waf-learn	[no test files]
+?   	github.com/davielsant/waf_teledata/learning/corpus	[no test files]
+ok  	github.com/davielsant/waf_teledata/learning/engine	1.088s
+ok  	github.com/davielsant/waf_teledata/learning/replay	1.275s
+== tests/phase10/softkey
+gofmt ok
+vet ok
+?   	softkey	[no test files]

@@ -297,6 +297,18 @@ Start with `log`, watch the events, then switch to `block`.
   2. Every data-plane node runs `deploy/node/compose.yaml` (pull mode, above). Nodes upload their events, so the management host's ingestor stores everything.
   3. Bundle status per node: Platform → Nodes (the Overview's local bundle status shows the last local node, if any).
 
+## 3.13 Availability (Phase 10 stage 7, ADR-0021)
+
+- **Proxy start.** The proxy starts on the newest bundle the agent applied whose signature and files still verify (`waf-start`; it reads `secrets/bundle.pub`, mounted read-only), else on the fail-closed bootstrap. The agent then runs that bundle's probes once for the start (history: `boot_verified`, or `boot_probe_failed` and a fallback). A proxy restarted while its agent is down therefore serves the bundle instead of refusing everything.
+- **Shared address** (`deploy/ha.yaml`, two or more nodes on one layer-2 segment):
+  1. On every host: `sysctl -w net.ipv4.ip_nonlocal_bind=1` and persist it (`/etc/sysctl.d/90-waf-ha.conf`).
+  2. In each node's `.env`: `PUBLIC_IP=<shared address>`, `HA_VIP=<shared address>/<prefix>`, `HA_PEERS=<other nodes' own addresses>`, `HA_PRIORITY` (e.g. 110 on the first node, 100 on the others), the same `HA_ROUTER_ID` everywhere (unique on the segment).
+  3. Allow VRRP (IP protocol 112) between the nodes' own addresses in the host firewall.
+  4. `docker compose -f compose.yaml -f ha.yaml up -d` on the first node, `docker compose -f compose.yaml -f ../ha.yaml up -d` in `node/` on the others.
+
+  The node holding the address is the one whose proxy runs a signed bundle; `docker compose logs keepalived` shows the transitions. Both nodes need the sites' certificates (shared Caddy storage or DNS-01, L-051).
+- **Node pools.** Platform → Nodes: enrol a node with a pool name (or move one: click its pool). Platform → Organizations → Node pool: place a customer on that pool (only a pool with an enabled node), then publish. The customer's sites then reach only that pool's nodes; point its DNS at them. Every pool's bundle shares the publication's version; Platform → Nodes shows each node against its own pool's latest bundle.
+
 ## 4. Backup and restore
 
 ```bash

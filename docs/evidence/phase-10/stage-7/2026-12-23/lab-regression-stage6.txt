@@ -1,0 +1,54 @@
+PASS administrator signed in
+PASS platform user signed in
+PASS every service connection uses TLS 1.3 -> (['waf_api', 'waf_ingestor', 'waf_intel', 'waf_learning'], ['waf_api:true:TLSv1.3', 'waf_api:true:TLSv1.3', 'waf_api:true:TLSv1.3', 'waf_api:true:TLSv1.3', 'waf_ingestor:true:TLSv1.3', 'waf_intel:true:TLSv1.3'])
+PASS a connection without TLS is refused -> 5432 failed: FATAL:  pg_hba.conf rejects connection for host "172.19.0.7", user "waf_api", database "waf", no encryption
+PASS the superuser is refused over the network (even with TLS) -> 32 failed: FATAL:  pg_hba.conf rejects connection for host "172.19.0.7", user "postgres", database "waf", SSL encryption
+PASS a service role connects with verify-full against the lab CA
+PASS verify-full fails against another CA (the server certificate is the lab CA's) -> trusted roots with sslrootcert=system, or change sslmode to disable server certificate verification.
+PASS a policy removing a header outside the allow-list is refused -> site s6-037859-bad: response_headers: "Set-Cookie" cannot be removed (only Server, X-Powered-By, X-AspNet-Version, X-AspNetMvc-Version, X-Generator)
+PASS site with a response header policy accepted
+PASS bundle published and applied -> 20261223T145941Z-000
+PASS security headers added to the origin's response -> (200, {'referrer-policy': 'strict-origin-when-cross-origin', 'strict-transport-security': 'max-age=31536000; includeSubDomains', 'x-content-type-options': 'nosniff'})
+PASS the origin's own X-Frame-Options (DENY) is kept (no override) -> DENY
+PASS fingerprinting headers removed (Server, X-Powered-By) -> (None, None)
+PASS the WAF's own refusal carries the policy too -> (403, 'max-age=31536000; includeSubDomains')
+PASS operator created with a temporary password -> 200
+PASS password alone does not reach the dashboard -> {'add_key_with_password_only': 403, 'change_password': 200, 'enrol_key': 200, 'factors': {'security_keys': 1, 'totp': False, 'webauthn': True}, 'forged_assertion': 401, 'key_assertion': 200, 'login_password': 200, 'login_temporary': 200, 'sites_after_enrol': 200, 'sites_after_forged': 403, 'sites_after_key': 200, 'sites_before_factor': 403}
+PASS a security key enrolled as the first factor
+PASS NEGATIVE: with the password alone no key can be added
+PASS NEGATIVE: an assertion signed by another key is refused
+PASS password + security key signs in -> {'security_keys': 1, 'totp': False, 'webauthn': True}
+PASS administrator reset: new temporary password, second factors removed -> (200, '0', 'f')
+PASS lab switched to the control-only layout (no local proxy or agent) -> Container wafteledata-api-1 Recreate 
+ Container wafteledata-api-1 Recreated 
+ Container wafteledata-api-1 Starting 
+ Container wafteledata-api-1 Started
+PASS API back in control-only mode
+PASS node 2 started with its own spool -> 1 Creating 
+ Container wafnode2-waf-proxy-1 Created 
+ Container wafnode2-waf-agent-1 Creating 
+ Container wafnode2-waf-agent-1 Created 
+ Container wafnode2-waf-proxy-1 Starting 
+ Container wafnode2-waf-proxy-1 Started 
+ Container wafnode2-waf-agent-1 Starting 
+ Container wafnode2-waf-agent-1 Started
+PASS publication archived for the nodes (no local inbox) -> 20261223T150204Z-000
+PASS node 2 applied the publication -> 20261223T150204Z-000
+PASS site served by node 2
+PASS nothing answers on node 1's address (no data plane on the management host)
+PASS an attack on node 2 is refused (403)
+PASS the event reached the control plane through node 2's upload -> (403, [942100, 942190, 942270, 942360, 949110])
+PASS node 2's spool does not keep uploaded files -> [0]
+PASS only the API container holds the signing key; node 2 has the public key only -> ['wafteledata-api-1']
+PASS lab restored (local proxy and agent, API not control-only) ->  Container wafteledata-migrate-1 Started 
+ Container wafteledata-migrate-1 Waiting 
+ Container wafteledata-migrate-1 Exited 
+ Container wafteledata-api-1 Starting 
+ Container wafteledata-api-1 Started
+PASS local node applies publications again -> 20261223T150424Z-000
+PASS 30 failed attempts across an API restart are answered 401 -> (20, 10)
+PASS the 31st attempt is refused (429): the count survived the restart
+PASS attempts are stored per client and minute in login_throttle
+PASS audit hash chain verifies -> {'records': 1366, 'ok': True}
+38/38 checks passed
+E2E_EXIT=0

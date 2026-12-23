@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 	"time"
@@ -68,7 +69,8 @@ func main() {
 		logger.Error("public key", "err", err)
 		os.Exit(1)
 	}
-	a := &agent.Agent{Dir: *dir, PublicKey: pub, Admin: agent.NewAdminClient(*socket), ProbeAddr: *probeAddr, Logger: logger}
+	a := &agent.Agent{Dir: *dir, PublicKey: pub, Admin: agent.NewAdminClient(*socket), ProbeAddr: *probeAddr, Logger: logger,
+		BootDir: filepath.Dir(*socket)}
 	// Pull mode (ADR-0015): CONTROL_URL and NODE_TOKEN_FILE make this node fetch its bundles and
 	// report its state; without them it uses the shared bundles volume (single host).
 	if u := os.Getenv("CONTROL_URL"); u != "" {

@@ -26,7 +26,9 @@ type Input struct {
 	OutDir      string // e.g. /bundles/inbox
 	ReleasesDir string // where the agent stores releases on the node, e.g. /bundles/releases
 	Seq         int
-	Now         time.Time
+	// AllowEmpty accepts a configuration without sites: a node pool with no organization (ADR-0021).
+	AllowEmpty bool
+	Now        time.Time
 }
 
 // GeneratedRule is the effective (approved, not retired) version of a learning-generated rule.
@@ -102,7 +104,11 @@ func SiteRuleFiles(cfg *sitecfg.Config, gen []GeneratedRule) (map[string][]byte,
 
 // Build writes a signed bundle directory under OutDir and returns its version.
 func Build(in Input) (string, error) {
-	cfg, err := sitecfg.Parse(in.SitesJSON)
+	parse := sitecfg.Parse
+	if in.AllowEmpty {
+		parse = sitecfg.ParsePool
+	}
+	cfg, err := parse(in.SitesJSON)
 	if err != nil {
 		return "", err
 	}

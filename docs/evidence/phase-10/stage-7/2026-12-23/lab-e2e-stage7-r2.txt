@@ -1,0 +1,75 @@
+PASS administrator signed in
+PASS platform user signed in
+PASS schema at migration 12
+PASS bundle published and applied -> 20261223T141433Z-000
+PASS proxy healthy after a restart
+PASS waf-start chose the current bundle (signature verified), not the bootstrap -> {"level":"INFO","logger":"waf-start","msg":"starting on the last verified bundle","time":"2026-12-23T14:14:49.924850179Z","version":"20261223T141433Z-000"}
+PASS the agent ran the bundle's probes once for that start (boot_verified), without reloading it -> ['boot_verified', 'applied', 'applied', 'boot_verified']
+  restart 1 after: {'gap_s': 15.556, 'unexpected': 478, 'codes_unexpected': {'-2': 3, '-1': 475}, 'attack_passes': 0, 'requests': 1231, 'restart_command_s': 19.307}
+  restart 2 after: {'gap_s': 12.947, 'unexpected': 353, 'codes_unexpected': {'-1': 353}, 'attack_passes': 0, 'requests': 1018, 'restart_command_s': 15.217}
+  restart 3 after: {'gap_s': 14.076, 'unexpected': 376, 'codes_unexpected': {'-2': 1, '-1': 375}, 'attack_passes': 0, 'requests': 1014, 'restart_command_s': 16.434}
+  restart 1 before: {'gap_s': 13.743, 'unexpected': 497, 'codes_unexpected': {'-2': 2, '-1': 495}, 'attack_passes': 0, 'requests': 1183, 'restart_command_s': 10.898}
+  restart 2 before: {'gap_s': 8.955, 'unexpected': 259, 'codes_unexpected': {'-1': 259}, 'attack_passes': 0, 'requests': 1115, 'restart_command_s': 12.672}
+  restart 3 before: {'gap_s': 9.433, 'unexpected': 265, 'codes_unexpected': {'-1': 265}, 'attack_passes': 0, 'requests': 1017, 'restart_command_s': 10.707}
+PASS NEGATIVE: no attack answered without a 403 during any restart
+PASS no fail-closed 503 window after a restart (the proxy serves the bundle as soon as it listens) -> [{'-2': 3, '-1': 475}, {'-1': 353}, {'-2': 1, '-1': 375}]
+  median restart gap: before 9.433 s, after 14.076 s
+PASS with the agent stopped, a restarted proxy serves the verified bundle and still blocks -> (200, 403)
+FAIL the agent, back, verifies that start (boot_verified) -> ['rolled_back', 'reapply_failed', 'boot_verified']
+PASS node 2 started (pull mode, shared pool) -> 1 Creating 
+ Container wafnode2-waf-proxy-1 Created 
+ Container wafnode2-waf-agent-1 Creating 
+ Container wafnode2-waf-agent-1 Created 
+ Container wafnode2-waf-proxy-1 Starting 
+ Container wafnode2-waf-proxy-1 Started 
+ Container wafnode2-waf-agent-1 Starting 
+ Container wafnode2-waf-agent-1 Started
+PASS node 2 applied the publication -> 20261223T142054Z-000
+PASS both nodes serve the site directly
+PASS keepalived started on both nodes
+PASS the readiness check is active on both nodes (not disabled by keepalived) -> []
+PASS the shared address is held by exactly one node (the higher priority) -> ['s7-ka1']
+PASS the site answers on the shared address
+PASS an attack on the shared address is refused (403)
+  node failure: {'gap_s': 1.17, 'unexpected': 47, 'codes_unexpected': {'-1': 47}, 'attack_passes': 0, 'requests': 977, 'restart_command_s': 17.382}
+PASS node failure: node 2 holds the address -> ['s7-ka2']
+PASS node failure: service back within 10 s, no attack passed -> {'gap_s': 1.17, 'unexpected': 47, 'codes_unexpected': {'-1': 47}, 'attack_passes': 0, 'requests': 977, 'restart_command_s': 17.382}
+PASS node 1 back and healthy
+PASS no preemption: node 2 keeps the address after node 1 recovers -> ['s7-ka2']
+  node on bootstrap: {'gap_s': 1.035, 'unexpected': 43, 'codes_unexpected': {'-1': 43}, 'attack_passes': 0, 'requests': 1644, 'restart_command_s': 39.523}
+PASS a node on the bootstrap configuration gives the address up (node 1 holds it) -> ['s7-ka1']
+PASS bootstrap failover: service back within 10 s, no attack passed -> {'gap_s': 1.035, 'unexpected': 43, 'codes_unexpected': {'-1': 43}, 'attack_passes': 0, 'requests': 1644, 'restart_command_s': 39.523}
+PASS node 2's agent re-applies the bundle
+  planned maintenance: {'gap_s': 0.008, 'unexpected': 4, 'codes_unexpected': {'-2': 4}, 'attack_passes': 0, 'requests': 1782, 'restart_command_s': 43.065}
+PASS planned maintenance: node 2 took the address -> ['s7-ka2']
+PASS planned maintenance: at most 1 s without service, no attack passed -> {'gap_s': 0.008, 'unexpected': 4, 'codes_unexpected': {'-2': 4}, 'attack_passes': 0, 'requests': 1782, 'restart_command_s': 43.065}
+PASS keepalived removed; the lab's networks are as before
+PASS customer organization and administrator created
+PASS customer site created
+PASS customer published
+PASS NEGATIVE: placement on a pool without nodes refused (409) -> (409, 'pool s7-035233 has no enabled node: enrol one first')
+PASS NEGATIVE: the organization cannot place itself (403) -> 403
+PASS node 2 moved to the dedicated pool -> (200, None)
+PASS customer placed on the dedicated pool -> (200, None)
+PASS node 2 applied its pool's bundle -> 20261223T142937Z-000
+PASS customer site served by the dedicated node
+PASS customer attack refused on the dedicated node (403)
+PASS customer site no longer served by the shared node -> 0
+PASS the provider's site is not served by the dedicated node -> 0
+PASS the provider's site still served by the shared node
+PASS NEGATIVE: the last node of a pool in use cannot leave it (409) -> 409
+PASS customer back on the shared pool
+PASS node 2 applied the pool's empty bundle -> 20261223T143212Z-000
+PASS customer site served by the shared node again
+PASS the dedicated node serves no site (empty bundle, fail closed) -> 0
+PASS the dedicated node is healthy on its signed empty bundle -> ok bundle-version:20261223T143212Z-000
+PASS publication records sites per pool -> {"shared": 13, "s7-035233": 1}
+PASS pool changes audited -> 10
+PASS release file tampered (test setup)
+PASS NEGATIVE: tampered release refused at start, fail-closed bootstrap -> {"level":"WARN","logger":"waf-start","msg":"starting on the fail-closed bootstrap","reason":"release 20261223T143344Z-000: bundle invalid: hash mismatch for Caddyfile","time":"2026-12-23T14:34:27.095049519Z"}
+PASS NEGATIVE: nothing is served uninspected meanwhile -> 0
+PASS a new publication restores service -> 20261223T143501Z-000
+PASS audit hash chain verifies -> {'records': 1286, 'ok': True}
+
+54/55 checks passed
+E2E_EXIT=1

@@ -1,0 +1,21 @@
+waf-ha: 10.231.250.100/24 on eth1 (10.231.250.20), peers 10.231.250.10, priority 100
+Wed Dec 23 14:47:14 2026: Starting Keepalived v2.3.3 (03/30,2025)
+Wed Dec 23 14:47:14 2026: WARNING - keepalived was built for newer Linux 6.12.21, running on Linux 6.8.0-155-generic #155-Ubuntu SMP PREEMPT_DYNAMIC Wed Dec  2 12:32:28 UTC 2026
+Wed Dec 23 14:47:14 2026: Command line: 'keepalived' '--dont-fork' '--log-console' '--vrrp' '--use-file'
+Wed Dec 23 14:47:14 2026:               '/run/keepalived/keepalived.conf' '--pid' '/run/keepalived/keepalived.pid' '--vrrp_pid'
+Wed Dec 23 14:47:14 2026:               '/run/keepalived/vrrp.pid'
+Wed Dec 23 14:47:14 2026: Configuration file /run/keepalived/keepalived.conf
+Wed Dec 23 14:47:14 2026: NOTICE: setting config option max_auto_priority should result in better keepalived performance
+Wed Dec 23 14:47:14 2026: Starting VRRP child process, pid=30
+Wed Dec 23 14:47:14 2026: Unable to create directory /etc/iproute2 for rt_addrproto keepalived
+Wed Dec 23 14:47:14 2026: Startup complete
+Wed Dec 23 14:47:14 2026: VRRP_Script(waf_ready) succeeded
+Wed Dec 23 14:47:14 2026: (WAF) Entering BACKUP STATE
+Wed Dec 23 14:48:19 2026: (WAF) Entering MASTER STATE
+Wed Dec 23 14:49:49 2026: Script `waf_ready` now returning 1
+Wed Dec 23 14:49:50 2026: VRRP_Script(waf_ready) failed (exited with status 1)
+Wed Dec 23 14:49:50 2026: (WAF) Entering FAULT STATE
+Wed Dec 23 14:50:20 2026: Script `waf_ready` now returning 0
+Wed Dec 23 14:50:21 2026: VRRP_Script(waf_ready) succeeded
+Wed Dec 23 14:50:21 2026: (WAF) Entering BACKUP STATE
+Wed Dec 23 14:50:41 2026: (WAF) Entering MASTER STATE

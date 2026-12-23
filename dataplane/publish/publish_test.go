@@ -1,9 +1,16 @@
 package publish
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/davielsant/waf_teledata/dataplane/bundle"
 	"github.com/davielsant/waf_teledata/dataplane/rulelint"
 	"github.com/davielsant/waf_teledata/dataplane/sitecfg"
 )
@@ -66,5 +73,41 @@ func TestShadowRules(t *testing.T) {
 	}
 	if _, err := SiteRuleFiles(cfg, []GeneratedRule{{Site: "blog", ID: 1100001, Kind: rulelint.KindExclusion, SecLang: exclusion, Mode: "audit"}}); err == nil {
 		t.Fatal("unknown mode accepted")
+	}
+}
+
+// A node pool without organizations (ADR-0021) gets a signed bundle without sites: its nodes serve the
+// health endpoint and refuse every host. Without AllowEmpty, an empty configuration is still refused.
+func TestEmptyPoolBundle(t *testing.T) {
+	_, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := MarshalConfig(sitecfg.ACME{}, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := t.TempDir()
+	in := Input{SitesJSON: raw, Key: priv, OutDir: out, ReleasesDir: "/bundles/releases", Now: time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC)}
+	if _, err := Build(in); err == nil {
+		t.Fatal("empty configuration accepted without AllowEmpty")
+	}
+	in.AllowEmpty = true
+	v, err := Build(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := bundle.Verify(filepath.Join(out, v), priv.Public().(ed25519.PublicKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	caddyfile, err := os.ReadFile(filepath.Join(out, v, m.Entry))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := string(caddyfile)
+	if len(m.Probes) != 0 || !strings.Contains(c, "bundle-version:"+v) || !strings.Contains(c, `respond "unknown host" 421`) ||
+		regexp.MustCompile(`(?m)^\s*reverse_proxy\s`).MatchString(c) || strings.Contains(c, "# site ") {
+		t.Fatalf("empty pool bundle:\n%s", c)
 	}
 }

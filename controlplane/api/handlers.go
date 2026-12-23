@@ -451,8 +451,9 @@ func (s *Server) publishBundle(ctx context.Context, tx pgx.Tx, orgID, userID str
 		Org    string
 		Config json.RawMessage
 		OrgMax *int
+		Pool   string
 	}
-	rows, err := tx.Query(ctx, `SELECT org_id::text, config, org_max_inspections FROM node_site_configs()`)
+	rows, err := tx.Query(ctx, `SELECT org_id::text, config, org_max_inspections, node_pool FROM node_site_configs()`)
 	if err != nil {
 		return res, err
 	}
@@ -463,6 +464,11 @@ func (s *Server) publishBundle(ctx context.Context, tx pgx.Tx, orgID, userID str
 	if len(configs) == 0 {
 		return res, errf(http.StatusConflict, "no sites to publish")
 	}
+	// One bundle per node pool (ADR-0021): an organization in a dedicated pool reaches only that
+	// pool's nodes. A pool with nodes but no organization gets a bundle without sites, so an
+	// organization that left it is removed from its nodes.
+	byPool := map[string][]sitecfg.Site{SharedPool: nil}
+	poolOf := map[string]string{}
 	sites := make([]sitecfg.Site, 0, len(configs))
 	for _, c := range configs {
 		var st sitecfg.Site
@@ -475,10 +481,29 @@ func (s *Server) publishBundle(ctx context.Context, tx pgx.Tx, orgID, userID str
 			st.OrgMaxInspect = *c.OrgMax
 		}
 		sites = append(sites, st)
+		byPool[c.Pool] = append(byPool[c.Pool], st)
+		poolOf[st.Name] = c.Pool
 	}
+	rows, err = tx.Query(ctx, `SELECT DISTINCT pool FROM waf_nodes WHERE disabled_at IS NULL`)
+	if err != nil {
+		return res, err
+	}
+	nodePools, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return res, err
+	}
+	for _, p := range nodePools {
+		if _, ok := byPool[p]; !ok {
+			byPool[p] = nil
+		}
+	}
+	// Every site together, for the publication record and the node-wide checks (host names).
 	raw, err := publish.MarshalConfig(s.ACME, s.TrustedProxies, sites)
 	if err != nil {
 		return res, err
+	}
+	if _, err := sitecfg.Parse(raw); err != nil {
+		return res, errf(http.StatusUnprocessableEntity, "bundle not built: %s", err.Error())
 	}
 	rules, err := s.readRules()
 	if err != nil {
@@ -488,16 +513,22 @@ func (s *Server) publishBundle(ctx context.Context, tx pgx.Tx, orgID, userID str
 	if err != nil {
 		return res, err
 	}
-	var generated []publish.GeneratedRule
+	generated := map[string][]publish.GeneratedRule{}
 	var versionIDs []int64
+	nGenerated := 0
 	for rows.Next() {
 		var g publish.GeneratedRule
 		var vid int64
 		if err := rows.Scan(&vid, &g.Site, &g.ID, &g.Version, &g.Kind, &g.SecLang, &g.Mode); err != nil {
 			return res, err
 		}
-		generated = append(generated, g)
+		p, ok := poolOf[g.Site]
+		if !ok {
+			continue // the site is not published
+		}
+		generated[p] = append(generated[p], g)
 		versionIDs = append(versionIDs, vid)
+		nGenerated++
 	}
 	if err := rows.Err(); err != nil {
 		return res, err
@@ -515,36 +546,62 @@ func (s *Server) publishBundle(ctx context.Context, tx pgx.Tx, orgID, userID str
 		_, e1 := os.Stat(filepath.Join(s.BundlesDir, "inbox", v))
 		_, e2 := os.Stat(filepath.Join(s.BundlesDir, "releases", v))
 		_, e3 := os.Stat(filepath.Join(s.BundlesDir, "staging", v))
-		if errors.Is(e1, os.ErrNotExist) && errors.Is(e2, os.ErrNotExist) && errors.Is(e3, os.ErrNotExist) {
+		_, e4 := os.Stat(filepath.Join(s.archiveDir("bundles"), v+".tar.gz"))
+		if errors.Is(e1, os.ErrNotExist) && errors.Is(e2, os.ErrNotExist) && errors.Is(e3, os.ErrNotExist) && errors.Is(e4, os.ErrNotExist) {
 			break
 		}
 	}
-	res.Version, err = publish.Build(publish.Input{SitesJSON: raw, Rules: rules, Generated: generated, ACMECARoot: s.ACMECARoot, Key: s.SigningKey,
-		OutDir: filepath.Join(s.BundlesDir, "staging"), ReleasesDir: filepath.Join(s.BundlesDir, "releases"), Now: now, Seq: seq})
-	if err != nil {
-		return res, errf(http.StatusUnprocessableEntity, "bundle not built: %s", err.Error())
+	pools := make([]string, 0, len(byPool))
+	counts := map[string]int{}
+	for p, list := range byPool {
+		pools = append(pools, p)
+		counts[p] = len(list)
 	}
-	// Nodes that pull (ADR-0015) download this signed archive; the agent verifies it again.
-	staged := filepath.Join(s.BundlesDir, "staging", res.Version)
-	if err := archiveBundle(staged, s.archiveDir("bundles"), res.Version); err != nil {
-		return res, err
-	}
-	if s.ControlOnly {
-		// No local agent (control-only host, ADR-0020): the nodes pull the archive.
-		if err := os.RemoveAll(staged); err != nil {
+	slices.Sort(pools)
+	for _, p := range pools {
+		poolRaw, err := publish.MarshalConfig(s.ACME, s.TrustedProxies, byPool[p])
+		if err != nil {
 			return res, err
 		}
-	} else if err := os.Rename(staged, filepath.Join(s.BundlesDir, "inbox", res.Version)); err != nil {
-		// Only now does the local agent see it (an atomic rename on the same volume).
+		out := filepath.Join(s.BundlesDir, "staging")
+		if p != SharedPool {
+			out = filepath.Join(out, "pool-"+p)
+			if err := os.MkdirAll(out, 0o755); err != nil {
+				return res, err
+			}
+		}
+		v, err := publish.Build(publish.Input{SitesJSON: poolRaw, Rules: rules, Generated: generated[p], ACMECARoot: s.ACMECARoot, Key: s.SigningKey,
+			OutDir: out, ReleasesDir: filepath.Join(s.BundlesDir, "releases"), Now: now, Seq: seq, AllowEmpty: true})
+		if err != nil {
+			return res, errf(http.StatusUnprocessableEntity, "bundle not built (pool %s): %s", p, err.Error())
+		}
+		res.Version = v
+		// Nodes that pull (ADR-0015) download this signed archive; the agent verifies it again.
+		staged := filepath.Join(out, v)
+		if err := archiveBundle(staged, s.poolArchiveDir(p), v); err != nil {
+			return res, err
+		}
+		if p != SharedPool || s.ControlOnly {
+			// Only the shared pool has a local agent, and none on a control-only host (ADR-0020).
+			if err := os.RemoveAll(staged); err != nil {
+				return res, err
+			}
+		} else if err := os.Rename(staged, filepath.Join(s.BundlesDir, "inbox", v)); err != nil {
+			// Only now does the local agent see it (an atomic rename on the same volume).
+			return res, err
+		}
+	}
+	poolsJSON, err := json.Marshal(counts)
+	if err != nil {
 		return res, err
 	}
-	res.Sites, res.Generated = len(sites), len(generated)
+	res.Sites, res.Generated = len(sites), nGenerated
 	var createdBy *string
 	if userID != "" {
 		createdBy = &userID
 	}
-	if _, err := tx.Exec(ctx, `INSERT INTO bundle_publications (org_id, version, created_by, site_count, sites) VALUES ($1,$2,$3,$4,$5)`,
-		orgID, res.Version, createdBy, res.Sites, raw); err != nil {
+	if _, err := tx.Exec(ctx, `INSERT INTO bundle_publications (org_id, version, created_by, site_count, sites, pools) VALUES ($1,$2,$3,$4,$5,$6)`,
+		orgID, res.Version, createdBy, res.Sites, raw, poolsJSON); err != nil {
 		return res, err
 	}
 	if _, err := tx.Exec(ctx, `SELECT note_rule_deployments($1, $2)`, res.Version, versionIDs); err != nil {

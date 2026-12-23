@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/davielsant/waf_teledata/dataplane/boot"
 	"github.com/davielsant/waf_teledata/dataplane/bundle"
 )
 
@@ -24,6 +25,8 @@ type fakeCaddy struct {
 	mu     sync.Mutex
 	config string
 	loads  int
+	// stopping: the next /load fails and the configuration is unloaded (a proxy shutting down).
+	stopping bool
 }
 
 func (f *fakeCaddy) current() string { f.mu.Lock(); defer f.mu.Unlock(); return f.config }
@@ -32,6 +35,16 @@ func (f *fakeCaddy) admin() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/load", func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
+		f.mu.Lock()
+		stopping := f.stopping
+		if stopping {
+			f.config = "null"
+		}
+		f.mu.Unlock()
+		if stopping {
+			http.Error(w, "server shutting down", http.StatusServiceUnavailable)
+			return
+		}
 		if r.Header.Get("Content-Type") != "text/caddyfile" || strings.Contains(string(b), "INVALID") {
 			http.Error(w, "adapt: bad config", http.StatusBadRequest)
 			return
@@ -194,6 +207,86 @@ func TestFirstBundleFailingFallsBackToBootstrap(t *testing.T) {
 	if st.Current != "" || !strings.Contains(e.fake.current(), "bundle-version:bootstrap") {
 		t.Fatalf("did not fall back to the fail-closed bootstrap: %+v", st)
 	}
+}
+
+// A proxy that started on the current bundle by itself (waf-start, ADR-0021) is not reloaded; the
+// bundle's probes run once for that start, and a failure falls back like a failed apply.
+func TestProxyStartedOnBundle(t *testing.T) {
+	e := newEnv(t)
+	e.a.BootDir = t.TempDir()
+	v1 := e.put(1, "good config")
+	st := e.step()
+	if st.Current != v1 {
+		t.Fatalf("v1 not applied: %+v", st)
+	}
+	restart := func(config string) {
+		e.fake.mu.Lock()
+		e.fake.config = config
+		e.fake.mu.Unlock()
+		if _, err := boot.WriteMarker(e.a.BootDir, v1, time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	running := e.fake.current()
+	restart(running)
+	loads := e.fake.loads
+	st = e.step()
+	if e.fake.loads != loads || lastAction(st) != "boot_verified" || st.ProxyBoot == "" {
+		t.Fatalf("start on the current bundle not verified once: loads %d→%d %+v", loads, e.fake.loads, st)
+	}
+	n := len(st.History)
+	if st = e.step(); len(st.History) != n {
+		t.Fatalf("probes ran again for the same start: %+v", st.History[n:])
+	}
+
+	// The proxy starts on the same bundle but the site is broken (e.g. a new image): fall back.
+	restart("BROKEN " + running)
+	st = e.step()
+	if st.Current != "" || !hasEvent(st, v1, "boot_probe_failed") || !strings.Contains(e.fake.current(), "bundle-version:bootstrap") {
+		t.Fatalf("failed probes after a start did not fall back: %+v", st)
+	}
+}
+
+// A proxy that is stopping answers with no configuration, or goes away during a re-apply: the agent
+// waits for the next round instead of failing, falling back and forgetting its current bundle.
+func TestProxyStoppingIsNotAFailure(t *testing.T) {
+	e := newEnv(t)
+	v1 := e.put(1, "good config")
+	if st := e.step(); st.Current != v1 {
+		t.Fatalf("v1 not applied: %+v", st)
+	}
+	n := len(e.mustState().History)
+	e.fake.mu.Lock()
+	e.fake.config = "null"
+	e.fake.mu.Unlock()
+	st := e.step()
+	if st.Current != v1 || len(st.History) != n || e.fake.loads != 1 {
+		t.Fatalf("an unloaded configuration was treated as a failure: %+v", st.History[n:])
+	}
+	// Not running v1, and the proxy stops while the agent re-applies.
+	e.fake.mu.Lock()
+	e.fake.config, e.fake.stopping = "other", true
+	e.fake.mu.Unlock()
+	st = e.step()
+	if st.Current != v1 || st.LastGood != v1 || hasEvent(st, v1, "reapply_failed") || hasEvent(st, "bootstrap", "rolled_back") {
+		t.Fatalf("a proxy going away made the agent fall back: %+v", st.History[n:])
+	}
+	// Back up on the bootstrap: re-applied as before.
+	e.fake.mu.Lock()
+	e.fake.config, e.fake.stopping = string(BootstrapCaddyfile()), false
+	e.fake.mu.Unlock()
+	if st = e.step(); lastAction(st) != "reapplied" || !strings.Contains(e.fake.current(), v1) {
+		t.Fatalf("not re-applied once the proxy was back: %+v", st)
+	}
+}
+
+func (e *env) mustState() State {
+	e.t.Helper()
+	st, err := e.a.LoadState()
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return st
 }
 
 func hasEvent(st State, v, action string) bool {

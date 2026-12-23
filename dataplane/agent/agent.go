@@ -30,6 +30,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/davielsant/waf_teledata/dataplane/boot"
 	"github.com/davielsant/waf_teledata/dataplane/bundle"
 )
 
@@ -56,6 +57,8 @@ type State struct {
 	// attack (the waf-blocks probe) is recorded as an attack event, so the control plane's response
 	// engine must never block this address (ADR-0014).
 	ProbeSource string `json:"probe_source,omitempty"`
+	// ProxyBoot is the proxy start (boot marker id, ADR-0021) whose bundle the agent has verified.
+	ProxyBoot string `json:"proxy_boot,omitempty"`
 }
 
 // Agent holds the configuration of one data-plane node.
@@ -79,6 +82,8 @@ type Agent struct {
 	// SpoolDir is the proxy's event spool, uploaded to the control plane in pull mode (SPOOL_DIR;
 	// events.go).
 	SpoolDir string
+	// BootDir holds the proxy's boot marker (the admin socket directory; ADR-0021).
+	BootDir string
 }
 
 // NewAdminClient returns an HTTP client bound to Caddy's admin Unix socket.
@@ -205,16 +210,78 @@ func (a *Agent) ensureRunning(ctx context.Context, st *State) {
 		a.Logger.Warn("admin API unreachable", "err", err)
 		return
 	}
+	if noConfig(cfg) {
+		// A stopping proxy still answers for a moment with its configuration already unloaded: not
+		// a reason to re-apply (and fail, and fall back). Checked again next round.
+		a.Logger.Info("proxy has no configuration loaded (starting or stopping)")
+		return
+	}
+	marker, haveMarker, err := a.bootMarker()
+	if err != nil {
+		a.Logger.Warn("boot marker unreadable", "err", err)
+	}
 	if strings.Contains(cfg, "bundle-version:"+st.Current) {
+		if haveMarker && marker.ID != st.ProxyBoot {
+			a.verifyBoot(ctx, st, marker)
+		}
 		return
 	}
 	a.Logger.Warn("proxy is not running the current bundle, re-applying", "version", st.Current)
+	if haveMarker {
+		st.ProxyBoot = marker.ID // apply runs the probes for this start
+	}
 	if err := a.apply(ctx, st.Current); err != nil {
+		if a.proxyGone(ctx) {
+			a.Logger.Warn("proxy went away while re-applying; trying again next round", "err", err)
+			return
+		}
 		st.record(st.Current, "reapply_failed", err.Error())
 		a.fallback(ctx, st, st.Current)
 		return
 	}
 	st.record(st.Current, "reapplied", "proxy was not running it")
+}
+
+// noConfig reports an empty configuration from the admin API (Caddy starting or stopping).
+func noConfig(cfg string) bool {
+	c := strings.TrimSpace(cfg)
+	return c == "" || c == "null" || c == "{}"
+}
+
+// proxyGone reports whether the proxy is restarting: its admin API is unreachable or has no
+// configuration. A failure seen then says nothing about the bundle.
+func (a *Agent) proxyGone(ctx context.Context) bool {
+	cfg, err := a.adminGet(ctx, "/config/")
+	return err != nil || noConfig(cfg)
+}
+
+func (a *Agent) bootMarker() (boot.Marker, bool, error) {
+	if a.BootDir == "" {
+		return boot.Marker{}, false, nil
+	}
+	return boot.ReadMarker(a.BootDir)
+}
+
+// verifyBoot runs the probes of the bundle the proxy started on by itself (waf-start, ADR-0021),
+// once per start: the same checks as after an apply, with the same fallback when they fail.
+func (a *Agent) verifyBoot(ctx context.Context, st *State, marker boot.Marker) {
+	m, err := bundle.Verify(a.path("releases", st.Current), a.PublicKey)
+	if err == nil {
+		err = a.runProbes(ctx, m.Probes)
+	}
+	if err != nil && a.proxyGone(ctx) {
+		a.Logger.Warn("proxy went away during the start probes; trying again", "err", err)
+		return
+	}
+	st.ProxyBoot = marker.ID
+	if err != nil {
+		a.Logger.Error("probes failed on the bundle the proxy started on", "version", st.Current, "err", err)
+		st.record(st.Current, "boot_probe_failed", err.Error())
+		a.fallback(ctx, st, st.Current)
+		return
+	}
+	st.record(st.Current, "boot_verified", "proxy started on it")
+	a.Logger.Info("proxy started on the current bundle, probes passed", "version", st.Current)
 }
 
 func (a *Agent) processInbox(ctx context.Context, st *State) {

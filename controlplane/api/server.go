@@ -139,10 +139,12 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("PUT /api/platform/orgs/{id}", s.auth(stageFull, PermPlatformOrgs, s.handlePlatformOrgUpdate))
 	mux.Handle("POST /api/platform/orgs/{id}/admins", s.auth(stageFull, PermPlatformOrgs, s.handlePlatformOrgAdmin))
 	mux.Handle("PUT /api/platform/orgs/{id}/limits", s.auth(stageFull, PermPlatformOrgs, s.handlePlatformOrgLimits))
+	mux.Handle("PUT /api/platform/orgs/{id}/pool", s.auth(stageFull, PermPlatformOrgs, s.handlePlatformOrgPool))
 	mux.Handle("GET /api/platform/usage", s.auth(stageFull, PermPlatformUsage, s.handlePlatformUsage))
 	mux.Handle("GET /api/platform/nodes", s.auth(stageFull, PermPlatformNodes, s.handleNodes))
 	mux.Handle("POST /api/platform/nodes", s.auth(stageFull, PermPlatformNodes, s.handleNodeCreate))
 	mux.Handle("POST /api/platform/nodes/{id}/disable", s.auth(stageFull, PermPlatformNodes, s.handleNodeDisable))
+	mux.Handle("PUT /api/platform/nodes/{id}/pool", s.auth(stageFull, PermPlatformNodes, s.handleNodePool))
 	// Data-plane nodes in pull mode: bearer token, no session (ADR-0015).
 	mux.Handle("GET /api/node/sync", s.nodeAuth(s.handleNodeSync))
 	mux.Handle("GET /api/node/bundles/{version}", s.nodeAuth(s.nodeDownload("bundles")))
