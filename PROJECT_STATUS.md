@@ -71,6 +71,7 @@ CI of stage 5: green (run 51162720605).
 - **Management host without traffic** (`control-only.yaml`): nodes upload their events; the signing key on a host that serves nothing.
 - **Statuses:** L-025, L-029 and L-048 RESUELTA; L-020 and L-028 PARCIALMENTE RESUELTA; L-051 events half done.
 - **Tests:** lab e2e stage 6 38/38; stage 5 regression 38/38; DB 58 (migration 000011); every Go module with `-race`.
+- **CI of stage 6:** green (run 51184579625).
 
 **Next: stage 7.**
 

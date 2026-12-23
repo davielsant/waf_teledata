@@ -2,6 +2,8 @@
 
 Stage 6 covers L-028, L-029, L-020, L-025 and L-048. Design: ADR-0020. Evidence: `docs/evidence/phase-10/stage-6/2026-12-22/`.
 
+CI of the stage 6 commit (b72ed19): green, run 51184579625.
+
 **Status labels:** RESUELTA, PARCIALMENTE RESUELTA, MITIGADA, NO RESUELTA, EXTERNA, NO APLICABLE.
 
 **Order and dependency.** L-020 (a management host without a data plane) needs events from pull-mode nodes to reach the control plane, which was L-051's event half. That half is done here; certificate sharing (the rest of L-051) is not needed for L-020.
